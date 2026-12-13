@@ -4,7 +4,7 @@ import XCTest
 
 @MainActor final class PerformanceStateTest: XCTestCase {
     func testMinimumSizesSurviveNewStoreAndReset() throws {
-        let suite = "WinMuxX.PerformanceTest.\(UUID().uuidString)"
+        let suite = "AbacaMux.PerformanceTest.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = PersistedAppMinimums(defaults: defaults)
@@ -19,7 +19,7 @@ import XCTest
     }
 
     func testMinimumStoreRejectsInvalidEvidence() throws {
-        let suite = "WinMuxX.PerformanceTest.\(UUID().uuidString)"
+        let suite = "AbacaMux.PerformanceTest.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = PersistedAppMinimums(defaults: defaults)
@@ -29,7 +29,7 @@ import XCTest
     }
 
     func testOldMinimumEvidenceDoesNotSurviveMigrationOrFrozenRestoration() throws {
-        let suite = "WinMuxX.MinimumMigration.\(UUID().uuidString)"
+        let suite = "AbacaMux.MinimumMigration.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(["test.app": [900.0, 800.0]], forKey: "confirmedAppMinimumSizes.v1")

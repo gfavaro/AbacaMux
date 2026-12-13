@@ -48,7 +48,7 @@ final class DoctorCommandTest: XCTestCase {
         let result = try await runDoctor(configUrl: url)
         XCTAssertFalse(result.success)
         XCTAssertTrue(result.stdout.contains("file validation: ERROR (running config retained)"))
-        XCTAssertTrue(result.stdout.contains("WinMuxX doctor"))
+        XCTAssertTrue(result.stdout.contains("AbacaMux doctor"))
     }
 
     func testUnreadableConfigExitsNonZero() async throws {

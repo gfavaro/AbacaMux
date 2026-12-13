@@ -2,7 +2,7 @@ import AppKit
 import Common
 import SwiftUI
 
-/// One thing WinMuxX needs from macOS, and how to fix it when it is missing.
+/// One thing AbacaMux needs from macOS, and how to fix it when it is missing.
 struct SetupCheckItem: Equatable, Identifiable {
     let id: String
     let title: String
@@ -35,7 +35,7 @@ private let trackpadSettings = "x-apple.systempreferences:com.apple.Trackpad-Set
 func setupCheckItems(_ input: SetupCheckInput) -> [SetupCheckItem] {
     var items = [
         SetupCheckItem(id: "accessibility", title: "Accessibility permission", ok: input.accessibilityGranted,
-                       detail: input.accessibilityGranted ? "Granted." : "WinMuxX cannot move or resize windows without it. Turn on WinMuxX in Privacy & Security › Accessibility.",
+                       detail: input.accessibilityGranted ? "Granted." : "AbacaMux cannot move or resize windows without it. Turn on AbacaMux in Privacy & Security › Accessibility.",
                        fixURL: input.accessibilityGranted ? nil : accessibilitySettings),
         SetupCheckItem(id: "other-window-managers", title: "No other window manager", ok: input.otherWindowManagers.isEmpty,
                        detail: input.otherWindowManagers.isEmpty ? "None running." : "\(input.otherWindowManagers.joined(separator: ", ")) also moves windows; quit it so the two do not fight."),
@@ -45,7 +45,7 @@ func setupCheckItems(_ input: SetupCheckInput) -> [SetupCheckItem] {
         items.append(SetupCheckItem(id: "three-finger-swipe", title: "Three-finger swipe up and down", ok: input.macThreeFingerVerticalSwipe,
             detail: input.macThreeFingerVerticalSwipe
                 ? "Three fingers up or down move to the workspace below or above, in sidebar order, with macOS's own recognition. Mission Control stays on its keyboard shortcut."
-                : "Set Trackpad › More Gestures › Mission Control to three fingers; WinMuxX switches workspaces with that swipe.",
+                : "Set Trackpad › More Gestures › Mission Control to three fingers; AbacaMux switches workspaces with that swipe.",
             fixURL: input.macThreeFingerVerticalSwipe ? nil : trackpadSettings))
     }
     return items

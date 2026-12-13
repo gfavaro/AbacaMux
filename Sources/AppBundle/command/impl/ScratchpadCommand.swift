@@ -6,7 +6,7 @@ struct ScratchpadCommand: Command {
 
     func run(_ env: CmdEnv, _ io: CmdIo) async throws -> Bool {
         guard config.scratchpadEnabled else {
-            return io.err("Enable scratchpad-enabled in your WinMuxX configuration first.")
+            return io.err("Enable scratchpad-enabled in your AbacaMux configuration first.")
         }
         let action = args.action.val
         if action == .stash {

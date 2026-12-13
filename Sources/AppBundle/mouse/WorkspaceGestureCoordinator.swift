@@ -10,7 +10,7 @@ final class WorkspaceGestureCoordinator {
     static let shared = WorkspaceGestureCoordinator()
     private var trackpadGestures: [Int] = []
 
-    /// macOS's three-finger gesture settings, which decide whether WinMuxX reads macOS's swipes.
+    /// macOS's three-finger gesture settings, which decide whether AbacaMux reads macOS's swipes.
     private static func readTrackpadGestures() -> [Int] {
         ["TrackpadThreeFingerVertSwipeGesture", "TrackpadThreeFingerHorizSwipeGesture"].map(macTrackpadGesture)
     }

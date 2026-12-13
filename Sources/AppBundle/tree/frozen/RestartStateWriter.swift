@@ -14,7 +14,7 @@ final class RestartStateWriter: Sendable {
         var running = false
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
-    private let queue = DispatchQueue(label: "WinMuxX.restart-state", qos: .utility)
+    private let queue = DispatchQueue(label: "AbacaMux.restart-state", qos: .utility)
     private let write: Write
     // Accessed exclusively on queue.
     nonisolated(unsafe) private var lastSaved: Request?
@@ -45,7 +45,7 @@ final class RestartStateWriter: Sendable {
             return pending
         }) {
             do { try save(request) }
-            catch { NSLog("WinMuxX: unable to save workspace state: %@", error.localizedDescription) }
+            catch { NSLog("AbacaMux: unable to save workspace state: %@", error.localizedDescription) }
         }
     }
 

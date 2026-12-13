@@ -540,7 +540,7 @@ struct SettingsWindowRulesView: View {
             case .invalidName(let name):
                 "'\(name)' is not a valid workspace name "
                     + "(\(WorkspaceName.parse(name).failureOrNil ?? "invalid workspace name")), "
-                    + "so WinMuxX cannot save this rule or pin this workspace. "
+                    + "so AbacaMux cannot save this rule or pin this workspace. "
                     + "Edit the workspace name and create the rule again."
         }
     }

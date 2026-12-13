@@ -28,7 +28,7 @@ final class DockSwipeTrackerTest: XCTestCase {
         tracker.receive(phase: phase.rawValue, progress: progress, endVelocity: velocity, timestamp: time, to: receiver)
     }
 
-    func testASwipeWinMuxXCanTakeIsKeptFromTheDockAndFollowsMacOSProgress() {
+    func testASwipeAbacaMuxCanTakeIsKeptFromTheDockAndFollowsMacOSProgress() {
         XCTAssertEqual(send(.began, at: 0), .hold)
         XCTAssertEqual(send(.changed, 0.02, at: 0.01), .hold, "Touchdown wobble does not choose a direction")
         XCTAssertEqual(send(.changed, -0.1, at: 0.02), .swallow)
@@ -122,7 +122,7 @@ final class DockSwipeTrackerTest: XCTestCase {
         XCTAssertEqual(tracker.summary.outcome, "left to macOS")
     }
 
-    func testWhenWinMuxXIsNotTakingSwipesNothingIsHeld() {
+    func testWhenAbacaMuxIsNotTakingSwipesNothingIsHeld() {
         receiver.mayStart = .unavailable
         XCTAssertEqual(send(.began, at: 0), .pass)
         XCTAssertEqual(send(.changed, 0.3, at: 0.1), .pass)

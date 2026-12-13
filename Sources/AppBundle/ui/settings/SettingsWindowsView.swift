@@ -106,13 +106,13 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
                 SettingsStepper(.fullscreenWidth, value: Binding(
                     get: { Int((fullscreenWidth * 100).rounded()) },
                     set: { fullscreenWidth = Double($0) / 100 }), range: 10...100,
-                    help: "Share of the available width for a lone tiled window or WinMuxX fullscreen. A display can use its own width in Settings › General › Displays, and that takes priority.", unit: "%") {
+                    help: "Share of the available width for a lone tiled window or AbacaMux fullscreen. A display can use its own width in Settings › General › Displays, and that takes priority.", unit: "%") {
                     persistConfig(section: nil, key: "fullscreen-width", value: String(format: "%.2f", fullscreenWidth))
                 }
                 SettingsStepper(.fullscreenHeight, value: Binding(
                     get: { Int((fullscreenHeight * 100).rounded()) },
                     set: { fullscreenHeight = Double($0) / 100 }), range: 10...100,
-                    help: "Share of available height for a lone tiled window or WinMuxX fullscreen.", unit: "%") {
+                    help: "Share of available height for a lone tiled window or AbacaMux fullscreen.", unit: "%") {
                     persistConfig(section: nil, key: "fullscreen-height", value: String(format: "%.2f", fullscreenHeight))
                 }
                 Text("Applies after sidebar and outer gaps. Lone windows and fullscreen stay centered.")
@@ -131,7 +131,7 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
             masterSettingsSection
             SettingsSection("Scratchpad") {
                 SettingsToggle(.scratchpadEnabled, isOn: $scratchpadEnabled,
-                    help: "Stash a floating or tiled window and summon it as a float on any workspace (scratchpad stash / toggle / tile-here / return). Also in the menu bar Scratchpad submenu and on a window's hover bar; bind keys in Settings \u{2192} Shortcuts \u{2192} Scratchpad. Membership lasts until WinMuxX restarts or you turn this off.") {
+                    help: "Stash a floating or tiled window and summon it as a float on any workspace (scratchpad stash / toggle / tile-here / return). Also in the menu bar Scratchpad submenu and on a window's hover bar; bind keys in Settings \u{2192} Shortcuts \u{2192} Scratchpad. Membership lasts until AbacaMux restarts or you turn this off.") {
                     persistRootBool("scratchpad-enabled", scratchpadEnabled)
                 }
             }
@@ -197,7 +197,7 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
         .confirmationDialog("Forget all learned minimum sizes?", isPresented: $confirmsForgetAllMinimums, titleVisibility: .visible) {
             Button("Forget All", role: .destructive) { minimums.forgetAll() }
         } message: {
-            Text("WinMuxX will relearn app minimums from future resize attempts.")
+            Text("AbacaMux will relearn app minimums from future resize attempts.")
         }
         .confirmationDialog("Forget this app's learned minimum size?", isPresented: Binding(
             get: { confirmsForgetApp != nil },
@@ -352,7 +352,7 @@ private func minimumSizeDescription(_ size: CGSize) -> String {
     return "\(width) × \(height)"
 }
 
-/// The pointer and trackpad gestures WinMuxX responds to, listed on Settings → Windows.
+/// The pointer and trackpad gestures AbacaMux responds to, listed on Settings → Windows.
 /// They have no controls of their own, so they were only discoverable from the README.
 func windowMouseGestures(shakeEnabled: Bool, labsEnabled: Bool = true) -> [(gesture: String, effect: String)] {
     var gestures: [(gesture: String, effect: String)] = [

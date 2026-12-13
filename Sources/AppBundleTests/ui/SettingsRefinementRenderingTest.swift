@@ -46,7 +46,7 @@ final class SettingsRefinementRenderingTest: WorkspaceTestCase {
             }
             let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: bitmap)
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("WinMuxX-settings-previews")
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("AbacaMux-settings-previews")
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
                 .write(to: directory.appendingPathComponent("rules-\(Int(width))x\(Int(size.height)).png"))

@@ -73,8 +73,8 @@ final class Dinky019AdoptionTest: XCTestCase {
     }
 
     func testHookPathKeepsConfiguredVariablesAndHandlesFinderEnvironment() {
-        let finder = execEnvironment([:], context: ["WINMUX_DISPLAYS": "2"], cliDirectory: "/Applications/WinMuxX.app/Contents/Helpers")
-        XCTAssertEqual(finder["PATH"], "/Applications/WinMuxX.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin")
+        let finder = execEnvironment([:], context: ["WINMUX_DISPLAYS": "2"], cliDirectory: "/Applications/AbacaMux.app/Contents/Helpers")
+        XCTAssertEqual(finder["PATH"], "/Applications/AbacaMux.app/Contents/Helpers:/usr/bin:/bin:/usr/sbin:/sbin")
         XCTAssertEqual(finder["WINMUX_DISPLAYS"], "2")
         let custom = execEnvironment(["PATH": "/custom/bin", "KEEP": "yes"], context: [:], cliDirectory: "/bundle/Helpers")
         XCTAssertEqual(custom["PATH"], "/bundle/Helpers:/custom/bin")

@@ -4,17 +4,17 @@ import Common
 // macOS's own three-finger up/down swipe drives workspace swipes, so
 // recognition (start distance, resting palms and thumbs, flicks, taking a swipe back) is
 // exactly native. macOS turns each gesture into private Dock swipe events; a session event
-// tap keeps the ones WinMuxX acts on from the Dock and hands the rest back untouched.
+// tap keeps the ones AbacaMux acts on from the Dock and hands the rest back untouched.
 // Interception after InstantSpaceSwitcher (MIT, jurplel) and iss (ISC, joshuarli); the
 // macOS 27 handling of the final event and the vertical direction follow both and Space
 // Rabbit's measurements. A gesture macOS assigns to four fingers or turns off is not read.
 
 enum DockSwipeStart: Equatable {
-    /// WinMuxX previews and may act.
+    /// AbacaMux previews and may act.
     case started
-    /// WinMuxX owns the swipe but does nothing with it (Option held, a switch settling).
+    /// AbacaMux owns the swipe but does nothing with it (Option held, a switch settling).
     case ignored
-    /// Nothing for WinMuxX that way, or WinMuxX is not taking swipes: macOS gets the swipe.
+    /// Nothing for AbacaMux that way, or AbacaMux is not taking swipes: macOS gets the swipe.
     case unavailable
 }
 
@@ -28,13 +28,13 @@ protocol DockSwipeReceiver: AnyObject {
     func dockSwipeEnded(commit: Bool, progress: Double, velocity: Double, timestamp: Double)
 }
 
-/// One Dock swipe at a time: whether WinMuxX or macOS owns it, and when WinMuxX releases
+/// One Dock swipe at a time: whether AbacaMux or macOS owns it, and when AbacaMux releases
 /// it, whether it completes. Progress is macOS's travel since touchdown, signed by direction.
 @MainActor
 struct DockSwipeTracker {
     enum Verdict: Equatable {
         case pass
-        /// Kept from the Dock until WinMuxX knows the swipe is its own.
+        /// Kept from the Dock until AbacaMux knows the swipe is its own.
         case hold
         case swallow
         /// macOS gets the swipe after all: post what was held, then this event.
@@ -59,7 +59,7 @@ struct DockSwipeTracker {
         self.dockNeedsEnd = dockNeedsEnd
     }
 
-    /// WinMuxX owns the swipe, so the generic gesture events that come with it stay away from the Dock.
+    /// AbacaMux owns the swipe, so the generic gesture events that come with it stay away from the Dock.
     var ownsGesture: Bool {
         switch state {
             case .claimed, .ignoring: true
@@ -78,7 +78,7 @@ struct DockSwipeTracker {
     /// A flick, in macOS's own release velocity (progress per second).
     static let flickSpeed = 1.5
 
-    /// Ends a swipe WinMuxX owns without completing it, when its events stop arriving.
+    /// Ends a swipe AbacaMux owns without completing it, when its events stop arriving.
     mutating func abandon(_ receiver: some DockSwipeReceiver) {
         if case .claimed = state {
             receiver.dockSwipeEnded(commit: false, progress: progress, velocity: 0, timestamp: sampleTime)
@@ -292,7 +292,7 @@ final class DockWorkspaceSwipeSource {
     private var envelopeTap: (port: CFMachPort, source: CFRunLoopSource)?
     private var envelopeEnabled = false
     private var wakeObservers: [NSObjectProtocol] = []
-    /// Times macOS switched a tap off because WinMuxX took too long to answer an event, since
+    /// Times macOS switched a tap off because AbacaMux took too long to answer an event, since
     /// launch. Each one drops the swipe in progress.
     private(set) var tapTimeouts = 0
 
@@ -312,7 +312,7 @@ final class DockWorkspaceSwipeSource {
         let dock = makeTap(type: Self.dockControl)
         guard let dock, let envelope = makeTap(type: Self.gesture) else {
             dock.map(discard)
-            status = "WinMuxX could not listen for swipes. Check Accessibility access in Diagnostics."
+            status = "AbacaMux could not listen for swipes. Check Accessibility access in Diagnostics."
             return
         }
         dockTap = dock
@@ -405,8 +405,8 @@ final class DockWorkspaceSwipeSource {
         let phase = event.getIntegerValueField(Self.field(Self.phase))
         let progress = event.getDoubleValueField(Self.field(Self.progress))
         let time = Double(event.timestamp) / 1_000_000_000
-        // A late event means WinMuxX's main thread was busy: the preview stalls, then jumps.
-        WorkspaceMotionDiagnostics.record("macOS swipe event to WinMuxX", milliseconds: (CACurrentMediaTime() - time) * 1000)
+        // A late event means AbacaMux's main thread was busy: the preview stalls, then jumps.
+        WorkspaceMotionDiagnostics.record("macOS swipe event to AbacaMux", milliseconds: (CACurrentMediaTime() - time) * 1000)
         let verdict: DockSwipeTracker.Verdict
         switch event.getIntegerValueField(Self.field(Self.swipeMotion)) {
             case Self.motionVertical where readsVertical:
@@ -439,7 +439,7 @@ final class DockWorkspaceSwipeSource {
         }
     }
 
-    /// Generic gesture events arrive for every trackpad touch, so that tap runs only during a swipe WinMuxX may keep.
+    /// Generic gesture events arrive for every trackpad touch, so that tap runs only during a swipe AbacaMux may keep.
     private func setEnvelope(_ enabled: Bool) {
         guard enabled != envelopeEnabled, let envelopeTap else { return }
         envelopeEnabled = enabled

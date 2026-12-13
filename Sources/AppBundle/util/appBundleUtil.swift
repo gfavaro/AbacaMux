@@ -52,10 +52,10 @@ private func terminationSignalHandler(_ number: Int32, deadline: DispatchTimeInt
         Task { @MainActor in
             defer { completed.signal() }
             do { try await terminationHandler.performTerminationCleanup() }
-            catch { NSLog("WinMuxX termination: %@", String(describing: error)) }
+            catch { NSLog("AbacaMux termination: %@", String(describing: error)) }
         }
         if completed.wait(timeout: .now() + deadline) == .timedOut {
-            NSLog("WinMuxX: termination cleanup exceeded deadline; recovery will run at next launch")
+            NSLog("AbacaMux: termination cleanup exceeded deadline; recovery will run at next launch")
             _exit(number)
         }
         exit(number)
@@ -121,7 +121,7 @@ public final class WinMuxApplicationDelegate: NSObject, NSApplicationDelegate {
         SideFilteredHotkeys.shared.stopRecovery()
         Task { @MainActor in
             do { try await terminationHandler.performTerminationCleanup() }
-            catch { NSLog("WinMuxX termination: %@", String(describing: error)) }
+            catch { NSLog("AbacaMux termination: %@", String(describing: error)) }
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

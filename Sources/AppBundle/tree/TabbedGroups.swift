@@ -36,7 +36,7 @@ final class TabbedGroup {
     }
 
     /// The tabs its bar shows: windows in the workspace's tiled tree, without any kept only while
-    /// WinMuxX has briefly lost track of them.
+    /// AbacaMux has briefly lost track of them.
     var shownWindowIds: [UInt32] { windowIds.filter { Window.get(byId: $0)?.parent is TilingContainer } }
 
     /// The group whose area and bar show this one: itself, or the one it is folded into.
@@ -247,8 +247,8 @@ extension Workspace {
             tabbedState.layout = windows.isEmpty ? nil : .group(TabbedGroup(windowIds: windows, activeWindowId: rootTilingContainer.mostRecentWindowRecursive?.windowId))
             return
         }
-        // A window WinMuxX lost track of for a moment (Accessibility dropped it) keeps its place, so
-        // its group and split come back with it. One that closed, or that WinMuxX still has
+        // A window AbacaMux lost track of for a moment (Accessibility dropped it) keeps its place, so
+        // its group and split come back with it. One that closed, or that AbacaMux still has
         // elsewhere (another workspace, floating), has left the group.
         for group in layout.groups {
             group.windowIds.removeAll { !present.contains($0) && !keepsTabbedPlace($0) }
@@ -355,7 +355,7 @@ extension Workspace {
         return "No room: these windows need \(Int(needed.rounded())) pt \(across ? "across" : "down"), and there are \(Int(available))"
     }
 
-    /// Whether a window out of the tiled tree keeps its tab: while WinMuxX briefly lost track of it,
+    /// Whether a window out of the tiled tree keeps its tab: while AbacaMux briefly lost track of it,
     /// or while macOS holds it minimized, hidden with its app, or in native fullscreen. A window
     /// that closed, floats, or went to another workspace has left.
     @MainActor private func keepsTabbedPlace(_ windowId: UInt32) -> Bool {

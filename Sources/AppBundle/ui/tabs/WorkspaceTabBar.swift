@@ -19,7 +19,7 @@ struct WorkspaceTabBarModel: Equatable, Identifiable {
 }
 
 extension Workspace {
-    /// WinMuxX fullscreen, of a window or of a tab group's tab, which `layoutWorkspace` lays out
+    /// AbacaMux fullscreen, of a window or of a tab group's tab, which `layoutWorkspace` lays out
     /// before any arrangement: no bar is reserved then, so none may cover the window.
     @MainActor var presentsManagedFullscreen: Bool {
         rootTilingContainer.allTabbedContainersRecursive.contains(where: \.hasFullscreenTab)

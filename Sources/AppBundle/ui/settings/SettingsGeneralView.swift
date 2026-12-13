@@ -26,7 +26,7 @@ struct ShortcutGeneralSettingsView: View, SettingsPersisting {
                     Spacer()
                     Button(enabled ? "Pause Window Management" : "Resume Window Management") { toggleManagement() }
                 }
-                SettingsToggle(.startAtLogin, isOn: $startAtLogin, help: "Launch WinMuxX after you sign in.") {
+                SettingsToggle(.startAtLogin, isOn: $startAtLogin, help: "Launch AbacaMux after you sign in.") {
                     persistRootBool("start-at-login", startAtLogin)
                 }
             }

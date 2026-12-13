@@ -164,18 +164,18 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
             statusItem?.button?.font = .monospacedDigitSystemFont(ofSize: 14, weight: .medium)
             if state.indicator == .allDisplays, state.displays.count > 1 {
                 let shown = state.displays.map(\.text).joined(separator: ", ")
-                statusItem?.button?.toolTip = "WinMuxX · Workspaces \(shown) · Focused \(workspaceTitle(state.name))" + arrangementDescription + modeDescription
-                statusItem?.button?.setAccessibilityLabel("WinMuxX, workspaces \(shown), focused \(workspaceTitle(state.name)), \(arrangementName) layout" + modeDescription)
+                statusItem?.button?.toolTip = "AbacaMux · Workspaces \(shown) · Focused \(workspaceTitle(state.name))" + arrangementDescription + modeDescription
+                statusItem?.button?.setAccessibilityLabel("AbacaMux, workspaces \(shown), focused \(workspaceTitle(state.name)), \(arrangementName) layout" + modeDescription)
                 return
             }
-            statusItem?.button?.toolTip = "WinMuxX · \(workspaceTitle(state.name)) · Focused display" + arrangementDescription + modeDescription
-            statusItem?.button?.setAccessibilityLabel("WinMuxX, \(workspaceTitle(state.name)), focused display, \(arrangementName) layout" + modeDescription)
+            statusItem?.button?.toolTip = "AbacaMux · \(workspaceTitle(state.name)) · Focused display" + arrangementDescription + modeDescription
+            statusItem?.button?.setAccessibilityLabel("AbacaMux, \(workspaceTitle(state.name)), focused display, \(arrangementName) layout" + modeDescription)
             return
         }
         statusItem?.length = NSStatusItem.squareLength
         statusItem?.button?.imagePosition = .imageOnly
         statusItem?.button?.attributedTitle = NSAttributedString(string: "")
-        statusItem?.button?.setAccessibilityLabel(model.isEnabled ? "WinMuxX, \(arrangementName) layout" + modeDescription : "WinMuxX disabled")
+        statusItem?.button?.setAccessibilityLabel(model.isEnabled ? "AbacaMux, \(arrangementName) layout" + modeDescription : "AbacaMux disabled")
         let image = menuBarIconImage(
             enabled: model.isEnabled,
             arrangement: state.arrangement,
@@ -184,7 +184,7 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
         )
         image?.size = NSSize(width: 18, height: 18)
         statusItem?.button?.image = image
-        statusItem?.button?.toolTip = "WinMuxX" + arrangementDescription + modeDescription
+        statusItem?.button?.toolTip = "AbacaMux" + arrangementDescription + modeDescription
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -196,7 +196,7 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
             return QuickFloatingRuleTarget(window: app, focus: focus, bundleId: bundleId,
                 pid: app.macApp.pid, launchDate: app.macApp.launchDate, workspaceId: focus.workspace.id)
         }
-        menu.addItem(NSMenuItem(title: "WinMuxX · \(menuWorkspaceTitle(focus.workspace))", action: nil, keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "AbacaMux · \(menuWorkspaceTitle(focus.workspace))", action: nil, keyEquivalent: ""))
         if activeMode != mainModeId {
             menu.addItem(NSMenuItem(title: "Mode: \(activeMode ?? "none")", action: nil, keyEquivalent: ""))
         }
@@ -276,7 +276,7 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
             item.isEnabled = !WindowRecoveryController.shared.isRecovering
             menu.addItem(item)
         }
-        menu.addItem(callbackItem("About WinMuxX", #selector(showAbout)))
+        menu.addItem(callbackItem("About AbacaMux", #selector(showAbout)))
         let settingsItem = callbackItem("Settings…", #selector(openSettings))
         settingsItem.image = nil
         if #available(macOS 27.0, *) { settingsItem.preferredImageVisibility = .hidden }
@@ -285,7 +285,7 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
         menu.addItem(callbackItem("Open Config…", #selector(openConfigFile)))
         menu.addItem(callbackItem("Diagnostics…", #selector(openDiagnostics)))
         _ = addCommand(TrayMenuModel.shared.isEnabled ? "Pause Window Management" : "Resume Window Management", script: "enable toggle", to: menu, requiresWindow: false, allowDisabled: true)
-        menu.addItem(callbackItem("Quit WinMuxX", #selector(quit)))
+        menu.addItem(callbackItem("Quit AbacaMux", #selector(quit)))
         normalizeActionMenuSeparators(menu)
     }
 
@@ -676,7 +676,7 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
     @objc private func recoverWindows() {
         let alert = NSAlert()
         alert.messageText = "Recover windows from a previous session?"
-        alert.informativeText = "WinMuxX will pause tiling and restore their original positions and sizes. Windows whose app identity changed or whose original display is disconnected will be skipped."
+        alert.informativeText = "AbacaMux will pause tiling and restore their original positions and sizes. Windows whose app identity changed or whose original display is disconnected will be skipped."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Pause Tiling and Recover")
         guard alert.runModal() == .alertSecondButtonReturn else { return }
@@ -741,12 +741,12 @@ func menuWorkspaceTitle(_ workspace: Workspace) -> String {
 
 /// Credits under the version in the About panel: the fork, its upstream and the repository.
 func aboutPanelCredits() -> NSAttributedString {
-    let repository = "https://github.com/gfavaro/WinMuxX"
+    let repository = "https://github.com/gfavaro/AbacaMux"
     let text = NSMutableAttributedString(
         string: "Personal fork by gfavaro of WinMux by Zimeng Xiong, MIT License.\n",
         attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor],
     )
-    text.append(NSAttributedString(string: "github.com/gfavaro/WinMuxX", attributes: [
+    text.append(NSAttributedString(string: "github.com/gfavaro/AbacaMux", attributes: [
         .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
         .link: URL(string: repository)!,
     ]))

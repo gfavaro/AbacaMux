@@ -54,7 +54,7 @@ struct AgentCommand: Command {
     }
 }
 
-/// A socket caller may name any `--path`; refuse to clobber WinMuxX's own
+/// A socket caller may name any `--path`; refuse to clobber AbacaMux's own
 /// config/state files or system locations. The atomic write already replaces
 /// a symlink itself rather than following it.
 @MainActor
@@ -95,10 +95,10 @@ private func describeAgentJsonError(_ error: Error) -> String {
 private let agentSkillText = """
     ---
     name: winmux-agent
-    description: Use when arranging WinMuxX windows through the agent JSON interface. Query to a file, read that exact file, edit it, then apply that exact file.
+    description: Use when arranging AbacaMux windows through the agent JSON interface. Query to a file, read that exact file, edit it, then apply that exact file.
     ---
 
-    # WinMuxX Agent
+    # AbacaMux Agent
 
     You MUST use the file workflow. Do not guess operation names. Do not search the repository for docs. This skill is the command reference.
 
@@ -121,7 +121,7 @@ private let agentSkillText = """
 
     The file includes a `worldId` freshness guard. If windows move, close, change fullscreen state, or the user manually changes the layout, discard the file and query again.
 
-    For small changes, replace the entire `edit.operations` array. Do not append to old operations unless the user asked for one multi-step batch. Prefer operations for focus, moving one window, moving one tab group, swapping, placing one pane, setting WinMuxX fullscreen, closing, or parking windows.
+    For small changes, replace the entire `edit.operations` array. Do not append to old operations unless the user asked for one multi-step batch. Prefer operations for focus, moving one window, moving one tab group, swapping, placing one pane, setting AbacaMux fullscreen, closing, or parking windows.
 
     For full workspace setup, edit `edit.layout.workspaces`. Use layout mode for requests like "set up my coding workspace" or "organize all windows into workspaces".
 
@@ -182,7 +182,7 @@ private let agentSkillText = """
 
     Relations for `placePane`: `leftOf`, `rightOf`, `above`, `below`.
 
-    WinMuxX fullscreen is not macOS native fullscreen. Use `setWinMuxFullscreen`.
+    AbacaMux fullscreen is not macOS native fullscreen. Use `setWinMuxFullscreen`.
 
     If the user wants a window not to show in the current workspace but does not ask to close it, use `parkWindow` or `moveWindowToWorkspace`, not native minimize.
 
@@ -197,7 +197,7 @@ private let agentSkillText = """
     - Tab group node: `{ "kind": "tabGroup", "tabs": [123, 456], "activeWindowId": 123, "size": 0.5 }`
     - Directions: `horizontal`, `vertical`.
     - `size` is a proportional share of the parent split. Use `0.8` for 80%. `80` and `sizePercent: 80` are also accepted. If a sibling omits `size`, it receives an equal share of the remaining space.
-    - For `setPaneSize`, add `"axis": "vertical"` when resizing a top/bottom split and `"axis": "horizontal"` when resizing a left/right split. Without `axis`, WinMuxX uses the nearest split containing the pane.
+    - For `setPaneSize`, add `"axis": "vertical"` when resizing a top/bottom split and `"axis": "horizontal"` when resizing a left/right split. Without `axis`, AbacaMux uses the nearest split containing the pane.
     - For "Chrome 80%, IDE column 20%, terminal below IDE", use a horizontal root split with Chrome tab group `size: 0.8` and a vertical split `size: 0.2` containing the IDE tab group and terminal.
 
     For a full layout redesign, the `edit` object in the queried file should look like this. Keep the rest of the queried file unchanged:

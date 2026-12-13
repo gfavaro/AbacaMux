@@ -96,7 +96,7 @@ final class WindowRecoveryController {
         journal?.forget(identity, deferSave: true)
     }
 
-    /// Startup-only recovery for exact journal matches that remain at a known WinMuxX parking point.
+    /// Startup-only recovery for exact journal matches that remain at a known AbacaMux parking point.
     /// Visible or uncertain windows stay in the journal for the explicit recovery command.
     func restoreParkedOrphanBeforeRestartMatching(_ window: MacWindow) async -> Bool {
         guard isStartup, TrayMenuModel.shared.isEnabled, !isTerminating,

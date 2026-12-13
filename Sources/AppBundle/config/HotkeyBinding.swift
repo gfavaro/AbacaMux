@@ -208,7 +208,7 @@ struct UnknownModeError: LocalizedError {
         || targetBindings.values.contains(where: { config.modifierSides.restricts($0.modifiers) })
     if needsTap {
         if !SideFilteredHotkeys.shared.install() {
-            MessageModel.shared.message = Message(description: "Keyboard shortcuts", body: "Could not install keyboard event handling for sequence shortcuts, side-filtered shortcuts or exiting on unbound keys. Check WinMuxX Accessibility access, then reload the configuration.")
+            MessageModel.shared.message = Message(description: "Keyboard shortcuts", body: "Could not install keyboard event handling for sequence shortcuts, side-filtered shortcuts or exiting on unbound keys. Check AbacaMux Accessibility access, then reload the configuration.")
         }
     } else if hotkeyState.unboundPassthroughKeyCode != nil {
         SideFilteredHotkeys.shared.disableAfterUnboundPassThrough()
@@ -484,7 +484,7 @@ func exitModeForUnboundKey(keyCode: Int64, flags: NSEvent.ModifierFlags) -> Bool
     owner.task {
         guard hotkeyState.modeSession.generation == generation, hotkeyState.pendingUnboundModeExit else { return }
         do { try await activateMode(mainModeId, preservingUnboundKey: true) }
-        catch { NSLog("WinMuxX unbound-key mode exit failed: %@", String(describing: error)) }
+        catch { NSLog("AbacaMux unbound-key mode exit failed: %@", String(describing: error)) }
     }
     return true
 }

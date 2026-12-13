@@ -11,7 +11,7 @@ public let shortcutSettingsWindowId = "\(winMuxAppName).shortcutSettings"
 
 @MainActor
 public func getShortcutSettingsWindow(model: ShortcutSettingsModel) -> some Scene {
-    SwiftUI.Window("WinMuxX Settings", id: shortcutSettingsWindowId) {
+    SwiftUI.Window("AbacaMux Settings", id: shortcutSettingsWindowId) {
         ShortcutSettingsWindowContent(model: model)
             .frame(minWidth: settingsWindowWidth,
                    minHeight: settingsWindowMinimumHeight, maxHeight: .infinity)
@@ -34,7 +34,7 @@ public func getShortcutSettingsWindow(model: ShortcutSettingsModel) -> some Scen
     // suppression guard. Route explicit menu opens through the tray's path.
     .commandsReplaced {
         CommandGroup(after: .windowArrangement) {
-            Button("WinMuxX Settings") { model.requestWindowOpen() }
+            Button("AbacaMux Settings") { model.requestWindowOpen() }
         }
     }
 }

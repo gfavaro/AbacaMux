@@ -13,7 +13,7 @@ public final class ShortcutSettingsModel {
     var assignments: [String: String] = [:] { didSet { conflictMessages = nil } }
     var tapBindings: [Summary] = []
     var customBindings: [Summary] = [] { didSet { conflictMessages = nil } }
-    /// macOS's own shortcuts, read when Settings loads; never changed by WinMuxX.
+    /// macOS's own shortcuts, read when Settings loads; never changed by AbacaMux.
     var systemShortcuts: [SystemShortcut] = isUnitTest ? [] : SystemShortcuts.current() { didSet { conflictMessages = nil } }
     private var conflictMessages: [String: String]?
 

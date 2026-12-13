@@ -6,9 +6,9 @@ import Foundation
     Task {
         do { try await startAppBundle() }
         catch {
-            NSLog("WinMuxX startup failed: %@", String(describing: error))
+            NSLog("AbacaMux startup failed: %@", String(describing: error))
             MessageModel.shared.message = Message(
-                description: "WinMuxX Startup Error",
+                description: "AbacaMux Startup Error",
                 body: error.localizedDescription,
             )
         }
@@ -71,9 +71,9 @@ func runStartupSessions(restoredWorld: Bool) async {
     do {
         try await runRefreshSessionBlocking(.startup, layoutWorkspaces: false)
     } catch {
-        NSLog("WinMuxX startup window discovery failed: %@", error.localizedDescription)
+        NSLog("AbacaMux startup window discovery failed: %@", error.localizedDescription)
         MessageModel.shared.message = Message(
-            description: "WinMuxX Startup Error",
+            description: "AbacaMux Startup Error",
             body: "Window discovery failed: \(error.localizedDescription)",
         )
     }
@@ -84,9 +84,9 @@ func runStartupSessions(restoredWorld: Bool) async {
             _ = try await config.afterStartupCommand.runCmdSeq(hookEnvironment(event: "startup"), .emptyStdin)
         }
     } catch {
-        NSLog("WinMuxX startup layout failed: %@", error.localizedDescription)
+        NSLog("AbacaMux startup layout failed: %@", error.localizedDescription)
         MessageModel.shared.message = Message(
-            description: "WinMuxX Startup Error",
+            description: "AbacaMux Startup Error",
             body: "Startup layout failed: \(error.localizedDescription)",
         )
     }
@@ -173,11 +173,11 @@ struct ServerArgs: Sendable {
 }
 
 private let serverHelp = """
-    USAGE: \(CommandLine.arguments.first ?? "WinMuxX.app/Contents/MacOS/WinMuxX") [<options>]
+    USAGE: \(CommandLine.arguments.first ?? "AbacaMux.app/Contents/MacOS/AbacaMux") [<options>]
 
     OPTIONS:
       -h, --help              Print help
-      -v, --version           Print WinMuxX.app version
+      -v, --version           Print AbacaMux.app version
       --config-path <path>    Config path. Takes priority over ${XDG_CONFIG_HOME}/winmuxx/winmux.toml
                               (defaults to ~/.config/winmuxx/winmux.toml).
     """

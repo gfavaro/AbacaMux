@@ -198,7 +198,7 @@ final class MacWindow: Window {
             if macApp.isTerminated {
                 rememberRestartWindowBeforeAppTermination(self)
             } else if !skipClosedWindowsCache {
-                // A native closure, not a WinMuxX close command or project deletion.
+                // A native closure, not a AbacaMux close command or project deletion.
                 rememberWindowClosedByRunningApp(self, pid: macApp.pid)
             }
         }

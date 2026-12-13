@@ -128,7 +128,7 @@ final class WindowBorderController {
                 }
             }
         }) {
-            print("WinMuxX: Mission Control WindowServer notifications unavailable")
+            print("AbacaMux: Mission Control WindowServer notifications unavailable")
         }
         missionControlChanged()
     }

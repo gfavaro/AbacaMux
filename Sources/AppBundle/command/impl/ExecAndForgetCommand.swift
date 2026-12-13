@@ -17,7 +17,7 @@ struct ExecAndForgetCommand: Command {
     }
 }
 
-// A separate Helpers directory avoids a case-insensitive collision with WinMuxX.
+// A separate Helpers directory avoids a case-insensitive collision with AbacaMux.
 private var bundledCliDirectory: String? {
     let directory = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers")
     return FileManager.default.isExecutableFile(atPath: directory.appendingPathComponent("winmuxx").path)

@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Displays showing native fullscreen content, by display UUID. WinMuxX chrome (sidebar,
+/// Displays showing native fullscreen content, by display UUID. AbacaMux chrome (sidebar,
 /// borders) stays off them. Decided from what is on screen, not from the focused
 /// window: a fullscreen video keeps covering its display while another app is focused.
 /// After WinMux PR #31 by Ilya Kudravets.

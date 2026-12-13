@@ -183,7 +183,7 @@ final class WorkspaceSwipeControllerTest: XCTestCase {
         XCTAssertNil(controller.pending, "No workspace beyond the last: the queued swipe ends quietly")
     }
 
-    func testWhileWinMuxXCannotSwitchADragOrTheOverviewKeepsTheSwipeFromMacOS() {
+    func testWhileAbacaMuxCannotSwitchADragOrTheOverviewKeepsTheSwipeFromMacOS() {
         navigationAllowed = false
         XCTAssertEqual(controller.dockSwipeMayStart(), .unavailable)
         XCTAssertEqual(controller.beginDockSwipe(incomingFromBelow: true, progress: 0.1, timestamp: 1), .unavailable)

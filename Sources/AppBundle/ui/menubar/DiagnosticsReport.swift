@@ -17,7 +17,7 @@ struct DiagnosticsReport {
 func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted()) async -> DiagnosticsReport {
     var hasError = false
     let io = CmdIo(stdin: .emptyStdin)
-    io.out("WinMuxX doctor — git \(gitShortHash)")
+    io.out("AbacaMux doctor — git \(gitShortHash)")
     io.out("")
 
     io.out("Configuration:")
@@ -77,7 +77,7 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted()) a
     io.out("  macOS automatically rearranges Spaces: \(dockDiagnosticSetting("mru-spaces"))")
     io.out("  macOS switches to an app's Space on activation: \(dockDiagnosticSetting("workspaces-auto-swoosh"))")
     io.out("  macOS displays have separate Spaces: \(separateSpacesDiagnosticSetting())")
-    io.out("  These settings are informational; WinMuxX does not change them.")
+    io.out("  These settings are informational; AbacaMux does not change them.")
     io.out("")
     io.out("Private API paths:")
     io.out("  WindowServer frame read: \(MacWindow.allWindows.first.map { String(describing: privateWindowFrameDiagnostic($0.windowId)) } ?? "inconclusive (no tracked window)")")

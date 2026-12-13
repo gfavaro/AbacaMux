@@ -30,7 +30,7 @@ public func dieT<T>(
     let message =
         """
         Please report to:
-            https://github.com/gfavaro/WinMuxX/issues
+            https://github.com/gfavaro/AbacaMux/issues
             Please describe what you did to trigger this error
 
         Message: \(_message)
@@ -56,7 +56,7 @@ public func dieT<T>(
             filenameIfConsoleApp: recursionDetectorDuringTermination
                 ? "winmuxx-runtime-error-recursion.txt"
                 : "winmuxx-runtime-error.txt",
-            title: "WinMuxX Runtime Error",
+            title: "AbacaMux Runtime Error",
             message: message,
         )
     }
@@ -85,7 +85,7 @@ func runTerminationCleanupBlocking(deadline: DispatchTimeInterval = .seconds(10)
         do {
             try await terminationHandler.performTerminationCleanup()
         } catch {
-            NSLog("WinMuxX fatal-error cleanup: %@", String(describing: error))
+            NSLog("AbacaMux fatal-error cleanup: %@", String(describing: error))
         }
     }
     let limit = DispatchTime.now() + deadline
@@ -93,13 +93,13 @@ func runTerminationCleanupBlocking(deadline: DispatchTimeInterval = .seconds(10)
         // Cleanup runs on MainActor. Keep servicing it instead of deadlocking it.
         while semaphore.wait(timeout: .now()) != .success {
             if DispatchTime.now() >= limit {
-                NSLog("WinMuxX: fatal-error cleanup exceeded deadline; recovery will run at next launch")
+                NSLog("AbacaMux: fatal-error cleanup exceeded deadline; recovery will run at next launch")
                 _exit(1)
             }
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
         }
     } else if semaphore.wait(timeout: limit) == .timedOut {
-        NSLog("WinMuxX: fatal-error cleanup exceeded deadline; recovery will run at next launch")
+        NSLog("AbacaMux: fatal-error cleanup exceeded deadline; recovery will run at next launch")
         _exit(1)
     }
 }

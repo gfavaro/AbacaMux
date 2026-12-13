@@ -76,7 +76,7 @@ final class ModeSession {
                 owner.task {
                     guard self.generation == token, self.deadlineGeneration == deadline, self.acceptedBindings.isEmpty else { return }
                     do { try await activateMode(mainModeId) }
-                    catch { NSLog("WinMuxX mode timeout activation failed: %@", String(describing: error)) }
+                    catch { NSLog("AbacaMux mode timeout activation failed: %@", String(describing: error)) }
                 }
             }
         }

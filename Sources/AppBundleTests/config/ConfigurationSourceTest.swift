@@ -8,7 +8,7 @@ final class ConfigurationSourceTest: WorkspaceTestCase {
     private func fixture(_ text: String) throws -> (URL, UserDefaults) {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let suite = "WinMuxX.ConfigurationSourceTest." + UUID().uuidString
+        let suite = "AbacaMux.ConfigurationSourceTest." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         let file = directory.appending(path: "config.toml")
         try text.write(to: file, atomically: true, encoding: .utf8)

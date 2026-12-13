@@ -14,7 +14,7 @@ final class TestWriteGuardTest: XCTestCase {
 }
 
 final class MacAppTeardownTest: XCTestCase {
-    /// A thread-guarded value left out of destroy() crashes WinMuxX whenever an app quits.
+    /// A thread-guarded value left out of destroy() crashes AbacaMux whenever an app quits.
     func testEveryThreadGuardedValueIsDestroyed() throws {
         let source = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appending(path: "AppBundle/tree/MacApp.swift")

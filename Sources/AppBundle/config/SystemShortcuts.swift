@@ -96,7 +96,7 @@ struct ShortcutKey: Hashable {
     }
 }
 
-/// Other modifiers for the same key that neither macOS nor WinMuxX uses, best first.
+/// Other modifiers for the same key that neither macOS nor AbacaMux uses, best first.
 func freeShortcutAlternatives(keyCode: Int, taken: Set<ShortcutKey>, system: [SystemShortcut], limit: Int = 2) -> [NSEvent.ModifierFlags] {
     let candidates: [NSEvent.ModifierFlags] = [
         .option, [.control, .option], [.option, .shift], [.command, .option], [.control, .shift],
@@ -108,7 +108,7 @@ func freeShortcutAlternatives(keyCode: Int, taken: Set<ShortcutKey>, system: [Sy
     }.prefix(limit))
 }
 
-/// One message per WinMuxX action whose shortcut clashes with macOS or another WinMuxX
+/// One message per AbacaMux action whose shortcut clashes with macOS or another AbacaMux
 /// shortcut, naming the owner and suggesting free modifiers for the same key.
 func shortcutConflictMessages(assignments: [String: String], titles: [String: String],
                               customNotations: [String], system: [SystemShortcut]) -> [String: String] {

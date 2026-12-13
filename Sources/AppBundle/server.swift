@@ -9,7 +9,7 @@ func startUnixSocketServer() {
     if FileManager.default.fileExists(atPath: socketPath) {
         let owner = (try? FileManager.default.attributesOfItem(atPath: socketPath))?[.ownerAccountName] as? String
         guard owner == unixUserName else {
-            NSLog("WinMuxX: refusing to replace socket owned by another user at %@", socketPath)
+            NSLog("AbacaMux: refusing to replace socket owned by another user at %@", socketPath)
             return
         }
         try? FileManager.default.removeItem(atPath: socketPath)
@@ -20,7 +20,7 @@ func startUnixSocketServer() {
     do {
         listener = try NWListener(using: params)
     } catch {
-        NSLog("WinMuxX: cannot bind socket %@: %@", socketPath, error.localizedDescription)
+        NSLog("AbacaMux: cannot bind socket %@: %@", socketPath, error.localizedDescription)
         return
     }
     listener.stateUpdateHandler = { state in
@@ -48,7 +48,7 @@ func toggleReleaseServerIfDebug(_ state: EnableCmdArgs.State) async {
     let socketFile = socketPath
     let connection = NWConnection(to: NWEndpoint.unix(path: socketFile), using: .tcp)
     defer { connection.cancel() }
-    if await connection.startBlocking().error != nil { // Can't connect, WinMuxX.app is not running
+    if await connection.startBlocking().error != nil { // Can't connect, AbacaMux.app is not running
         return
     }
 
@@ -155,7 +155,7 @@ private func newConnection(_ connection: NWConnection) async { // todo add exit 
                     serverVersionAndHash: serverVersionAndHash,
                 )
             if request.windowId == nil || request.workspace == nil {
-                answer.stderr += "\n\nWinMuxX client has sent incomplete JSON request. 'windowId' or/and 'workspace' fields are missing. Please forward WINMUX_WINDOW_ID and WINMUX_WORKSPACE to these JSON fields. If the appropriate environment variables are empty, pass explicit 'null' in the JSON."
+                answer.stderr += "\n\nAbacaMux client has sent incomplete JSON request. 'windowId' or/and 'workspace' fields are missing. Please forward WINMUX_WINDOW_ID and WINMUX_WORKSPACE to these JSON fields. If the appropriate environment variables are empty, pass explicit 'null' in the JSON."
             }
             await answerToClient(answer)
             continue

@@ -39,7 +39,7 @@ func migratingLegacyMinimumWorkspaceCount(in text: String) throws -> String {
     return result
 }
 
-/// Keys WinMuxX no longer reads. Each either accepted only one value or was an alias, so
+/// Keys AbacaMux no longer reads. Each either accepted only one value or was an alias, so
 /// dropping them changes nothing; `use-liquid-glass` becomes `chrome-style` unless that is set.
 func removingRetiredConfigKeys(in text: String) throws -> String {
     var result = text

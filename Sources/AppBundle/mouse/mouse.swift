@@ -296,8 +296,8 @@ func shouldIgnoreAxObserverEventForPostDragSuppression(windowId: UInt32?, notif:
     let global = hasActiveGlobalPostDragAxObserverSuppression()
     guard global || windowId.map(hasActivePostDragAxObserverSuppression(for:)) == true else { return false }
     // Within the window after a drop, only our own settling is ignored: an event that leaves the
-    // window somewhere else than where WinMuxX put it is the app's own change, and counts.
-    // Where WinMuxX last measured it and where layout last put it: right after a drop either may
+    // window somewhere else than where AbacaMux put it is the app's own change, and counts.
+    // Where AbacaMux last measured it and where layout last put it: right after a drop either may
     // lag the other, so matching one is ours.
     if let windowId, let window = Window.get(byId: windowId),
        case let ours = [window.lastKnownActualRect, window.lastAppliedLayoutPhysicalRect].compactMap({ $0 }), !ours.isEmpty,

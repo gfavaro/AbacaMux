@@ -65,7 +65,7 @@ extension Workspace {
     }
 }
 
-// TileLayoutGeometry already uses WinMuxX's top-left coordinate system.
+// TileLayoutGeometry already uses AbacaMux's top-left coordinate system.
 // CGRect.toRect() is for AppKit coordinates and would move these slots down.
 private extension CGRect {
     var layoutRect: Rect {

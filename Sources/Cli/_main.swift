@@ -37,15 +37,15 @@ struct Main {
             print(
                 """
                 winmuxx CLI client version: \(cliClientVersionAndHash)
-                WinMuxX.app server version: \(serverVersionAndHash ?? "Unknown. The server is not running")
+                AbacaMux.app server version: \(serverVersionAndHash ?? "Unknown. The server is not running")
                 """,
             )
             if serverVersionAndHash != nil && cliClientVersionAndHash != serverVersionAndHash {
                 eprint(
                     """
-                    Warning: WinMuxX client/server versions don't match. Possible fixes:
-                      - Restart WinMuxX.app (server restart is required after each update)
-                      - Reinstall and restart WinMuxX (corrupted installation)
+                    Warning: AbacaMux client/server versions don't match. Possible fixes:
+                      - Restart AbacaMux.app (server restart is required after each update)
+                      - Reinstall and restart AbacaMux (corrupted installation)
                     """,
                 )
             }
@@ -65,7 +65,7 @@ struct Main {
         let connection = NWConnection(to: NWEndpoint.unix(path: socketPath), using: .tcp)
 
         if let e = await connection.startBlocking().error {
-            exit(1, err: "Can't connect to WinMuxX server. Is WinMuxX.app running?\n\(e.localizedDescription)")
+            exit(1, err: "Can't connect to AbacaMux server. Is AbacaMux.app running?\n\(e.localizedDescription)")
         }
 
         var stdin = ""
@@ -110,12 +110,12 @@ struct Main {
         if ans.exitCode != 0 && ans.serverVersionAndHash != cliClientVersionAndHash {
             eprint(
                 """
-                Warning: WinMuxX client/server versions don't match
+                Warning: AbacaMux client/server versions don't match
                   - winmuxx CLI client version: \(cliClientVersionAndHash)
-                  - WinMuxX.app server version: \(ans.serverVersionAndHash)
+                  - AbacaMux.app server version: \(ans.serverVersionAndHash)
                   Possible fixes:
-                  - Restart WinMuxX.app (server restart is required after each update)
-                  - Reinstall and restart WinMuxX (corrupted installation)
+                  - Restart AbacaMux.app (server restart is required after each update)
+                  - Reinstall and restart AbacaMux (corrupted installation)
                 """,
             )
         }

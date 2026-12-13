@@ -10,7 +10,7 @@ struct WorkspaceSwipeDependencies {
     let reversed: () -> Bool
     let navigate: (@escaping @MainActor () -> Bool) async throws -> Bool
     let navigationFailed: (any Error) -> Void
-    /// While WinMuxX cannot switch, whether a macOS swipe is still WinMuxX's to keep
+    /// While AbacaMux cannot switch, whether a macOS swipe is still AbacaMux's to keep
     /// (a drag) rather than macOS's to act on.
     var keepsSwipe: () -> Bool = { false }
 

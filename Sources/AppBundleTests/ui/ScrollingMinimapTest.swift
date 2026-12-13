@@ -210,8 +210,8 @@ final class ScrollingMinimapTest: WorkspaceTestCase {
         windows[0].scrollingColumnWidth = 0.25
         windows[1].scrollingColumnWidth = 0.5
         windows[2].scrollingColumnWidth = 0.75
-        let titles = ["Design system", "WinMuxX · scrolling workspaces", "Research and references"]
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("WinMuxX-minimap-previews")
+        let titles = ["Design system", "AbacaMux · scrolling workspaces", "Research and references"]
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("AbacaMux-minimap-previews")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             let host = MinimapPreviewHost(frame: CGRect(x: 0, y: 0, width: 640,

@@ -250,7 +250,7 @@ func persistFrozenWorldForRestartIfPossible() {
         let url = try persistedFrozenWorldUrl()
         try recovery.restartWriter.flush(makeRestartEnvelope(), to: url)
     } catch {
-        NSLog("WinMuxX: unable to save workspace state: %@", error.localizedDescription)
+        NSLog("AbacaMux: unable to save workspace state: %@", error.localizedDescription)
     }
 }
 
@@ -347,7 +347,7 @@ func schedulePersistedFrozenWorldSave() {
             let url = try persistedFrozenWorldUrl()
             recovery.restartWriter.submit(makeRestartEnvelope(), to: url)
         } catch {
-            NSLog("WinMuxX: unable to schedule workspace state save: %@", error.localizedDescription)
+            NSLog("AbacaMux: unable to schedule workspace state save: %@", error.localizedDescription)
         }
     }
 }
@@ -363,7 +363,7 @@ func loadPersistedFrozenWorldForStartupIfPresent() -> Bool {
             preparePersistedFrozenWorldForStartup(envelope)
             return true
         }
-    } catch { NSLog("WinMuxX: unable to load workspace state: %@", error.localizedDescription) }
+    } catch { NSLog("AbacaMux: unable to load workspace state: %@", error.localizedDescription) }
     return false
 }
 
@@ -425,7 +425,7 @@ func preparePersistedFrozenWorldForStartup(_ envelope: PersistedFrozenWorldEnvel
 @MainActor
 func expireLateRestartTreeRestoration() {
     let unmatched = recovery.restartSnapshots.flatMap { $0.snapshot.remainingWindowIds }
-    if !unmatched.isEmpty { NSLog("WinMuxX restore: gave up on saved windows %@", unmatched.sorted().map(String.init).joined(separator: ",")) }
+    if !unmatched.isEmpty { NSLog("AbacaMux restore: gave up on saved windows %@", unmatched.sorted().map(String.init).joined(separator: ",")) }
     recovery.lateRestartTreeDeadline = nil
     for index in recovery.restartSnapshots.indices { recovery.restartSnapshots[index].matchedWindows.removeAll() }
     recovery.lateRestartTreeExpiry = nil
@@ -733,7 +733,7 @@ private func logRestartMiss(_ window: Window, _ reason: String) -> Bool {
         }
     }
     if recovery.lateRestartTreeDeadline != nil, hasSavedCounterpart {
-        NSLog("WinMuxX restore: window %u not restored: %@", window.windowId, reason)
+        NSLog("AbacaMux restore: window %u not restored: %@", window.windowId, reason)
     }
     return false
 }

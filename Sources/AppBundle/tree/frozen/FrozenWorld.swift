@@ -36,7 +36,7 @@ struct LossyDecodableArray<Element: Decodable>: Decodable {
                 skipped += 1
             }
         }
-        if skipped > 0 { NSLog("WinMuxX: left out %d unreadable saved %@ entries", skipped, String(describing: Element.self)) }
+        if skipped > 0 { NSLog("AbacaMux: left out %d unreadable saved %@ entries", skipped, String(describing: Element.self)) }
         self.elements = elements
         self.skipped = skipped
     }

@@ -82,7 +82,7 @@ final class ActionMenuTest: XCTestCase {
         let menu = NSMenu()
         NativeActionMenu().menuNeedsUpdate(menu)
         let header = try XCTUnwrap(menu.items.first).title
-        XCTAssertEqual(header, "WinMuxX · \(menuWorkspaceTitle(focus.workspace))")
+        XCTAssertEqual(header, "AbacaMux · \(menuWorkspaceTitle(focus.workspace))")
         XCTAssertFalse(header.contains("Workspace Workspace"), header)
     }
 
@@ -90,7 +90,7 @@ final class ActionMenuTest: XCTestCase {
         let menu = NSMenu()
         NativeActionMenu().menuNeedsUpdate(menu)
         let titles = menu.items.map(\.title)
-        let about = try XCTUnwrap(titles.firstIndex(of: "About WinMuxX"))
+        let about = try XCTUnwrap(titles.firstIndex(of: "About AbacaMux"))
         XCTAssertEqual(titles[about + 1], "Settings…")
         if #available(macOS 27.0, *) {
             XCTAssertEqual(menu.items[about + 1].preferredImageVisibility, .hidden)
@@ -99,7 +99,7 @@ final class ActionMenuTest: XCTestCase {
         let credits = aboutPanelCredits()
         XCTAssertTrue(credits.string.contains("WinMux by Zimeng Xiong"), credits.string)
         let link = credits.attribute(.link, at: credits.length - 1, effectiveRange: nil) as? URL
-        XCTAssertEqual(link?.absoluteString, "https://github.com/gfavaro/WinMuxX")
+        XCTAssertEqual(link?.absoluteString, "https://github.com/gfavaro/AbacaMux")
     }
 
     func testMenuLeadsWithThreeEverydayTasks() throws {
@@ -109,7 +109,7 @@ final class ActionMenuTest: XCTestCase {
         let menu = NSMenu()
         NativeActionMenu().menuNeedsUpdate(menu)
         let titles = menu.items.map(\.title)
-        for title in ["Go to Workspace", "Send Window To", "Arrange Windows", "Commands", "About WinMuxX", "Settings…", "Quit WinMuxX"] {
+        for title in ["Go to Workspace", "Send Window To", "Arrange Windows", "Commands", "About AbacaMux", "Settings…", "Quit AbacaMux"] {
             XCTAssertTrue(titles.contains(title), title)
         }
         for title in ["Window Borders", "Focus Follows Pointer", "Balance Sizes", "Split", "Resize", "Window Group", "Workspace Arrangement", "Focus", "Move Window", "Retile", "Fullscreen", "Float / Tile Window"] {
@@ -311,7 +311,7 @@ final class ActionMenuTest: XCTestCase {
     }
 
     func testProcessConflictsIncludeDaemonsAndIgnoreUnrelatedProcesses() {
-        XCTAssertEqual(otherTilingManagerProcesses(["AeroSpace", "aerospace", "yabai", "KiwiDesk", "Dinky", "WinMux", "WinMuxX", "Dock"]), ["AeroSpace", "Dinky", "KiwiDesk", "WinMux", "WinMuxX", "yabai"])
+        XCTAssertEqual(otherTilingManagerProcesses(["AeroSpace", "aerospace", "yabai", "KiwiDesk", "Dinky", "WinMux", "AbacaMux", "Dock"]), ["AbacaMux", "AeroSpace", "Dinky", "KiwiDesk", "WinMux", "yabai"])
         XCTAssertTrue(otherTilingManagerProcesses([]).isEmpty)
     }
 
@@ -365,7 +365,7 @@ final class ActionMenuTest: XCTestCase {
         TrayMenuModel.shared.isEnabled = false
         let menu = NSMenu()
         NativeActionMenu().menuNeedsUpdate(menu)
-        for title in ["Resume Window Management", "Settings…", "Quit WinMuxX"] {
+        for title in ["Resume Window Management", "Settings…", "Quit AbacaMux"] {
             XCTAssertTrue(try XCTUnwrap(menu.items.first { $0.title == title }).isEnabled, title)
         }
         let commands = try submenu("Commands", in: menu)

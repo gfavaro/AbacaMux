@@ -130,7 +130,7 @@ enum WinMuxURLScheme {
                     if url.scheme?.lowercased() == scheme {
                         NoticePanel.shared.show(
                             title: "URL action did not run",
-                            body: "winmuxx://\(url.host ?? "") is not a recognized WinMuxX URL action.",
+                            body: "winmuxx://\(url.host ?? "") is not a recognized AbacaMux URL action.",
                             seconds: 2.5,
                         )
                     }

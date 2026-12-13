@@ -41,7 +41,7 @@ actor PointerFocusNativeHitTester {
                 as? [[String: Any]] else { return nil }
         let ownPid = Int(ProcessInfo.processInfo.processIdentifier)
         for info in windows {
-            // WinMuxX's own panels (borders, the pin line) sit over other windows.
+            // AbacaMux's own panels (borders, the pin line) sit over other windows.
             if (info[kCGWindowOwnerPID as String] as? NSNumber)?.intValue == ownPid { continue }
             guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds), frame.contains(point),
