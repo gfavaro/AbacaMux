@@ -1,5 +1,6 @@
-// FILE IS GENERATED FROM docs/winmux-*.adoc files
-// TO REGENERATE THE FILE RUN generate.sh
+// Hand-maintained help text. Upstream generated this from docs/*.adoc via a
+// generate.sh that no longer exists in this fork; keep these strings in sync
+// with the parsers in Sources/Common/cmdArgs when commands or help change.
 
 let balance_sizes_help_generated = """
     USAGE: balance-sizes [-h|--help] [--workspace <workspace>]
@@ -62,7 +63,15 @@ let join_with_help_generated = """
     """
 let layout_help_generated = """
     USAGE: layout [-h|--help] [--window-id <window-id>]
-                  (h_tiles|v_tiles|h_tab_group|v_tab_group|tiles|tab-group|horizontal|vertical|tiling|floating)...
+                  (h_tiles|v_tiles|h_tab_group|v_tab_group|tiles|tab-group|horizontal|vertical|auto|tiling|floating)...
+       OR: layout [-h|--help] --for-next-detected-window (tiling|floating)
+
+    Change the focused window's container, or float/tile the window.
+    The retired 'accordion', 'stacked' and 'strip' names (and 'tabbed') now
+    give a tab group, so existing bindings keep working.
+    In master layout this changes the focused window's own container.
+    Multiple choices cycle after the last matching state, wrapping to the first.
+    Use 'workspace-layout dwindle master' to switch workspace modes, or 'workspace-layout tabbed' to show every window as a tab.
     """
 let list_apps_help_generated = """
     USAGE: list-apps [-h|--help] [--macos-native-hidden [no]] [--format <output-format>] [--count] [--json]
@@ -111,7 +120,11 @@ let move_node_to_monitor_help_generated = """
     """
 let move_node_to_project_help_generated = """
     USAGE: move-node-to-project [-h|--help] [--window-id <window-id>] [--focus-follows-window]
-                                [--wrap-around] [--fail-if-noop] (<project-index>|next|prev)
+                                [--wrap-around] [--fail-if-noop] (<project-index>|default|next|prev)
+
+    Legacy stub: projects were removed and there is one flat workspace
+    list. This command still parses so old bindings load, but always
+    fails. Remove it from your config or script.
     """
 let move_node_to_workspace_help_generated = """
     USAGE: move-node-to-workspace [-h|--help] [--focus-follows-window] [--wrap-around]
@@ -119,6 +132,9 @@ let move_node_to_workspace_help_generated = """
                                   (next|prev)
        OR: move-node-to-workspace [-h|--help] [--focus-follows-window] [--fail-if-noop]
                                   [--window-id <window-id>] <workspace-name>
+    """
+let move_workspace_order_help_generated = """
+    USAGE: move-workspace-order [-h|--help] [--workspace <workspace>] (up|down)
     """
 let move_workspace_to_monitor_help_generated = """
     USAGE: move-workspace-to-monitor [-h|--help] [--workspace <workspace>] [--wrap-around] (left|down|up|right)
@@ -129,7 +145,11 @@ let move_help_generated = """
     USAGE: move [-h|--help] [--window-id <window-id>] [--boundaries <boundary>] [--boundaries-action <boundary-action>] (left|down|up|right)
     """
 let project_help_generated = """
-    USAGE: project [-h|--help] [--wrap-around] [--fail-if-noop] (<project-index>|next|prev)
+    USAGE: project [-h|--help] [--wrap-around] [--fail-if-noop] (<project-index>|default|next|prev)
+
+    Legacy stub: projects were removed and there is one flat workspace
+    list. This command still parses so old bindings load, but always
+    fails. Remove it from your config or script.
     """
 let reload_config_help_generated = """
     USAGE: reload-config [-h|--help] [--no-gui] [--dry-run]
@@ -145,6 +165,7 @@ let stack_with_help_generated = """
     """
 let subscribe_help_generated = """
     USAGE: subscribe [-h|--help] [--all] [--no-send-initial] [<event>...]
+    Request state-changed explicitly for versioned snapshots; --all retains legacy events.
     """
 let summon_workspace_help_generated = """
     USAGE: summon-workspace [-h|--help] [--fail-if-noop] <workspace>
@@ -157,15 +178,11 @@ let swap_help_generated = """
 let trigger_binding_help_generated = """
     USAGE: trigger-binding [-h|--help] <binding> --mode <mode-id>
     """
-let volume_help_generated = """
-    USAGE: volume [-h|--help] (up|down) [--no-gui]
-       OR: volume [-h|--help] (mute-toggle|mute-off|mute-on) [--no-gui]
-       OR: volume [-h|--help] set <number> [--no-gui]
-    """
 let workspace_back_and_forth_help_generated = """
     USAGE: workspace-back-and-forth [-h|--help]
     """
 let workspace_help_generated = """
-    USAGE: workspace [-h|--help] [--auto-back-and-forth] [--fail-if-noop] <workspace-name>
-       OR: workspace [-h|--help] [--wrap-around] [--stdin|--no-stdin] (next|prev)
-    """
+    USAGE: workspace [-h|--help] [--monitor <monitor-pattern>] [--name <workspace-name>] [--auto-back-and-forth] [--fail-if-noop] <workspace-name>
+       OR: workspace [-h|--help] [--monitor <monitor-pattern>] [--wrap-around] [--stdin|--no-stdin] (next|prev)
+       OR: workspace [-h|--help] [--monitor <monitor-pattern>] --name <workspace-name>
+"""

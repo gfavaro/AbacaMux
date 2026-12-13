@@ -8,8 +8,8 @@ public struct FocusCmdArgs: CmdArgs {
         flags: [
             "--ignore-floating": falseBoolFlag(\.floatingAsTiling),
             "--window-id": ArgParser(\.windowId, upcastArgParserFun(parseUInt32SubArg)),
-            "--dfs-index": ArgParser(\.dfsIndex, upcastArgParserFun(parseUInt32SubArg)),
-            "--tab-index": ArgParser(\.tabIndex, upcastArgParserFun(parseTabIndexSubArg)),
+            "--dfs-index": ArgParser(\.dfsIndex, upcastArgParserFun(parseOneBasedIndexSubArg)),
+            "--tab-index": ArgParser(\.tabIndex, upcastArgParserFun(parseOneBasedIndexSubArg)),
 
             "--boundaries": ArgParser(\.rawBoundaries, upcastArgParserFun(parseBoundaries)),
             "--boundaries-action": ArgParser(\.rawBoundariesAction, upcastArgParserFun(parseBoundariesAction)),
@@ -149,7 +149,7 @@ private func parseFocusTargetArg(i: PosArgParserInput) -> ParsedCliArgs<FocusTar
     .init(parseEnum(i.arg, FocusTargetArg.self), advanceBy: 1)
 }
 
-private func parseTabIndexSubArg(i: SubArgParserInput) -> ParsedCliArgs<UInt32> {
+private func parseOneBasedIndexSubArg(i: SubArgParserInput) -> ParsedCliArgs<UInt32> {
     parseUInt32SubArg(i: i).flatMap { rawIndex in
         rawIndex > 0
             ? .succ(rawIndex, advanceBy: 1)

@@ -7,11 +7,17 @@ struct Gaps: ConvenienceCopyable, Equatable, Sendable {
 
     static let zero = Gaps(inner: .zero, outer: .zero)
 
+    /// Canonical gaps when `[gaps]` (or one of its sides) is absent or
+    /// partial, matching the starter config. `.zero` remains the explicit
+    /// borderless choice.
+    static let `default` = Gaps(inner: .default, outer: .default)
+
     struct Inner: ConvenienceCopyable, Equatable, Sendable {
         var vertical: DynamicConfigValue<Int>
         var horizontal: DynamicConfigValue<Int>
 
         static let zero = Inner(vertical: 0, horizontal: 0)
+        static let `default` = Inner(vertical: 8, horizontal: 8)
 
         init(vertical: Int, horizontal: Int) {
             self.vertical = .constant(vertical)
@@ -31,6 +37,7 @@ struct Gaps: ConvenienceCopyable, Equatable, Sendable {
         var right: DynamicConfigValue<Int>
 
         static let zero = Outer(left: 0, bottom: 0, top: 0, right: 0)
+        static let `default` = Outer(left: 12, bottom: 12, top: 12, right: 12)
 
         init(left: Int, bottom: Int, top: Int, right: Int) {
             self.left = .constant(left)
@@ -89,25 +96,25 @@ private let gapsParser: [String: any ParserProtocol<Gaps>] = [
 ]
 
 private let innerParser: [String: any ParserProtocol<Gaps.Inner>] = [
-    "vertical": Parser(\.vertical) { value, backtrace, errors in parseDynamicValue(value, Int.self, 0, backtrace, &errors) },
-    "horizontal": Parser(\.horizontal) { value, backtrace, errors in parseDynamicValue(value, Int.self, 0, backtrace, &errors) },
+    "vertical": Parser(\.vertical) { value, backtrace, errors in parseDynamicValue(value, Int.self, 8, backtrace, &errors) },
+    "horizontal": Parser(\.horizontal) { value, backtrace, errors in parseDynamicValue(value, Int.self, 8, backtrace, &errors) },
 ]
 
 private let outerParser: [String: any ParserProtocol<Gaps.Outer>] = [
-    "left": Parser(\.left) { value, backtrace, errors in parseDynamicValue(value, Int.self, 0, backtrace, &errors) },
-    "bottom": Parser(\.bottom) { value, backtrace, errors in parseDynamicValue(value, Int.self, 0, backtrace, &errors) },
-    "top": Parser(\.top) { value, backtrace, errors in parseDynamicValue(value, Int.self, 0, backtrace, &errors) },
-    "right": Parser(\.right) { value, backtrace, errors in parseDynamicValue(value, Int.self, 0, backtrace, &errors) },
+    "left": Parser(\.left) { value, backtrace, errors in parseDynamicValue(value, Int.self, 12, backtrace, &errors) },
+    "bottom": Parser(\.bottom) { value, backtrace, errors in parseDynamicValue(value, Int.self, 12, backtrace, &errors) },
+    "top": Parser(\.top) { value, backtrace, errors in parseDynamicValue(value, Int.self, 12, backtrace, &errors) },
+    "right": Parser(\.right) { value, backtrace, errors in parseDynamicValue(value, Int.self, 12, backtrace, &errors) },
 ]
 
 func parseGaps(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace, _ errors: inout [TomlParseError]) -> Gaps {
-    parseTable(raw, .zero, gapsParser, backtrace, &errors)
+    parseTable(raw, .default, gapsParser, backtrace, &errors)
 }
 
 func parseInner(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace, _ errors: inout [TomlParseError]) -> Gaps.Inner {
-    parseTable(raw, Gaps.Inner.zero, innerParser, backtrace, &errors)
+    parseTable(raw, Gaps.Inner.default, innerParser, backtrace, &errors)
 }
 
 func parseOuter(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace, _ errors: inout [TomlParseError]) -> Gaps.Outer {
-    parseTable(raw, Gaps.Outer.zero, outerParser, backtrace, &errors)
+    parseTable(raw, Gaps.Outer.default, outerParser, backtrace, &errors)
 }

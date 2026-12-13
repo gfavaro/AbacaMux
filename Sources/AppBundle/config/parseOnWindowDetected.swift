@@ -26,18 +26,34 @@ struct WindowDetectedCallback: ConvenienceCopyable, Equatable {
     }
 }
 
+/// A matcher regex with its source pattern. `Regex` exposes no pattern and
+/// is not Equatable, so equality (and diagnostics) go through the pattern
+/// the user wrote; matching uses the compiled, case-insensitive regex.
+struct MatcherRegex: Equatable {
+    let pattern: String
+    let regex: Regex<AnyRegexOutput>
+
+    static func == (lhs: MatcherRegex, rhs: MatcherRegex) -> Bool {
+        lhs.pattern == rhs.pattern
+    }
+}
+
 struct WindowDetectedCallbackMatcher: ConvenienceCopyable, Equatable {
     var appId: String?
-    var appNameRegexSubstring: Regex<AnyRegexOutput>?
-    var windowTitleRegexSubstring: Regex<AnyRegexOutput>?
+    var appIdRegex: MatcherRegex?
+    var appNameRegexSubstring: MatcherRegex?
+    var windowTitleRegexSubstring: MatcherRegex?
     var workspace: String?
     var duringWinMuxStartup: Bool?
+    /// False matches only an app's first window, as when it launches; true only its later ones.
+    var appHasOtherWindows: Bool?
 
     var debugJson: Json {
         var resultParts: [String] = []
         if let appId {
             resultParts.append("appId=\"\(appId)\"")
         }
+        if appIdRegex != nil { resultParts.append("appIdRegex=Regex") }
         if appNameRegexSubstring != nil {
             resultParts.append("appNameRegexSubstrin=Regex")
         }
@@ -50,17 +66,20 @@ struct WindowDetectedCallbackMatcher: ConvenienceCopyable, Equatable {
         if let duringWinMuxStartup {
             resultParts.append("duringWinMuxStartup=\(duringWinMuxStartup)")
         }
+        if let appHasOtherWindows {
+            resultParts.append("appHasOtherWindows=\(appHasOtherWindows)")
+        }
         return .string(resultParts.joined(separator: ", "))
     }
 
     static func == (lhs: WindowDetectedCallbackMatcher, rhs: WindowDetectedCallbackMatcher) -> Bool {
-        check(
-            lhs.appNameRegexSubstring == nil &&
-                lhs.windowTitleRegexSubstring == nil &&
-                rhs.appNameRegexSubstring == nil &&
-                rhs.windowTitleRegexSubstring == nil,
-        )
-        return lhs.appId == rhs.appId
+        lhs.appId == rhs.appId &&
+            lhs.appIdRegex == rhs.appIdRegex &&
+            lhs.appNameRegexSubstring == rhs.appNameRegexSubstring &&
+            lhs.windowTitleRegexSubstring == rhs.windowTitleRegexSubstring &&
+            lhs.workspace == rhs.workspace &&
+            lhs.duringWinMuxStartup == rhs.duringWinMuxStartup &&
+            lhs.appHasOtherWindows == rhs.appHasOtherWindows
     }
 }
 
@@ -72,10 +91,12 @@ private let windowDetectedParser: [String: any ParserProtocol<WindowDetectedCall
 
 private let matcherParsers: [String: any ParserProtocol<WindowDetectedCallbackMatcher>] = [
     "app-id": Parser(\.appId, upcast(parseString)),
+    "app-id-regex": Parser(\.appIdRegex, upcast(parseCasInsensitiveRegex)),
     "workspace": Parser(\.workspace, upcast(parseString)),
     "app-name-regex-substring": Parser(\.appNameRegexSubstring, upcast(parseCasInsensitiveRegex)),
     "window-title-regex-substring": Parser(\.windowTitleRegexSubstring, upcast(parseCasInsensitiveRegex)),
     "during-winmux-startup": Parser(\.duringWinMuxStartup, upcast(parseBool)),
+    "app-has-other-windows": Parser(\.appHasOtherWindows, upcast(parseBool)),
 ]
 
 private func upcast<T>(_ fun: @escaping @Sendable (TOMLValueConvertible, TomlBacktrace) -> ParsedToml<T>) -> @Sendable (TOMLValueConvertible, TomlBacktrace) -> ParsedToml<T?> {
@@ -91,8 +112,10 @@ func parseOnWindowDetectedArray(_ raw: TOMLValueConvertible, _ backtrace: TomlBa
     }
 }
 
-private func parseCasInsensitiveRegex(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<Regex<AnyRegexOutput>> {
-    parseString(raw, backtrace).flatMap { parseCaseInsensitiveRegex($0).toParsedToml(backtrace) }
+private func parseCasInsensitiveRegex(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<MatcherRegex> {
+    parseString(raw, backtrace).flatMap { pattern in
+        parseCaseInsensitiveRegex(pattern).map { MatcherRegex(pattern: pattern, regex: $0) }.toParsedToml(backtrace)
+    }
 }
 
 private func parseMatcher(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace, _ errors: inout [TomlParseError]) -> WindowDetectedCallbackMatcher {

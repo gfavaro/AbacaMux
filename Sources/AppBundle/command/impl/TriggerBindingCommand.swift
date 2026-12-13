@@ -6,12 +6,17 @@ struct TriggerBindingCommand: Command {
     /*conforms*/ let shouldResetClosedWindowsCache = false
 
     func run(_ env: CmdEnv, _ io: CmdIo) async throws -> Bool {
+        let session = runtime.hotkeys.modeSession
+        let token = activeMode == args.mode ? session.begin(expected: session.generation) : nil
+        defer { if let token { session.finish(token) } }
         return if let mode = config.modes[args.mode] {
             if let binding = mode.bindings.values.first(where: { $0.descriptionWithKeyNotation == args.binding.val }) {
                 // refreshSession is not needed since commands are already run in refreshSession
                 try await binding.commands.runCmdSeq(env, io)
             } else if let seqBinding = mode.sequenceBindings.values.first(where: { $0.descriptionWithKeyNotation == args.binding.val }) {
                 try await seqBinding.commands.runCmdSeq(env, io)
+            } else if let tapBinding = mode.tapBindings.values.first(where: { $0.descriptionWithKeyNotation == args.binding.val }) {
+                try await tapBinding.commands.runCmdSeq(env, io)
             } else {
                 io.err("Binding '\(args.binding.val)' is not presented in mode '\(args.mode)'")
             }

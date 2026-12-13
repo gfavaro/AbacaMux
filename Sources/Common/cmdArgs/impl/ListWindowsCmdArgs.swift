@@ -144,6 +144,7 @@ public enum FormatVar: Equatable {
         case workspaceFocused = "workspace-is-focused"
         case workspaceVisible = "workspace-is-visible"
         case workspaceRootContainerLayout = "workspace-root-container-layout"
+        case workspaceLayout = "workspace-layout"
     }
 
     public enum AppFormatVar: String, Equatable, CaseIterable {
@@ -157,6 +158,7 @@ public enum FormatVar: Equatable {
     public enum MonitorFormatVar: String, Equatable, CaseIterable {
         case monitorId_oneBased = "monitor-id"
         case monitorAppKitNsScreenScreensId = "monitor-appkit-nsscreen-screens-id"
+        case monitorUuid = "monitor-uuid"
         case monitorName = "monitor-name"
         case monitorIsMain = "monitor-is-main"
     }

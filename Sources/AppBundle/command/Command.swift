@@ -13,9 +13,16 @@ protocol Command: WinMuxAny, Equatable, Sendable {
     /// Some commands fully update the in-memory model and only need the light-session layout/UI pass.
     /// Native macOS state transitions or arbitrary side effects should keep the follow-up full refresh.
     var canSkipPostCommandRefresh: Bool { get }
+    /// Queries read the established model and do not run layout/UI/persistence passes.
+    var isQuery: Bool { get }
+    /// UI-only actions do not mutate the workspace model or require a layout pass.
+    var isPresentation: Bool { get }
 }
 
 extension Command {
+    var isQuery: Bool { false }
+    var isPresentation: Bool { false }
+
     static func == (lhs: Self, rhs: Self) -> Bool {
         return lhs.args.equals(rhs.args)
     }
@@ -62,9 +69,10 @@ extension Command {
                  is StackWithCommand,
                  is SummonWorkspaceCommand,
                  is SwapCommand,
-                 is VolumeCommand,
+                 is SwapWithMasterCommand,
                  is WorkspaceBackAndForthCommand,
-                 is WorkspaceCommand:
+                 is WorkspaceCommand,
+                 is WorkspaceLayoutCommand:
                 true
             default:
                 false
@@ -94,9 +102,19 @@ extension [Command] {
     func runCmdSeq(_ env: CmdEnv, _ io: sending CmdIo) async throws -> Bool {
         var isSucc = true
         for command in self {
+            if env.isSocketOriginated, command is ExecAndForgetCommand {
+                return io.err("exec-and-forget is prohibited for socket-originated commands")
+            }
+            try WindowDetectionOperations.current?.check()
+            let undoState = LayoutUndoHistory.shared.before(command)
             let commandSucc = try await command.run(env, io)
+            if let undoState { LayoutUndoHistory.shared.commandFinished(undoState) }
             isSucc = commandSucc && isSucc
-            refreshModel()
+            if !command.isQuery && !command.isPresentation {
+                refreshModel()
+                let focusOnly = command is FocusMonitorCommand || command is ModeCommand || command is ExecAndForgetCommand
+                requestPublicStateUpdate(structural: !focusOnly)
+            }
             if commandSucc && command.shouldResetClosedWindowsCache {
                 syncClosedWindowsCacheToCurrentWorld()
             }

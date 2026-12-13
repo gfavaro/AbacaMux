@@ -3,12 +3,17 @@ import Darwin
 import Foundation
 import Network
 
+private let descriptionsByCommand = Dictionary(uniqueKeysWithValues:
+    subcommandDescriptions.map { ($0[0].trimmingCharacters(in: .whitespaces), $0[1]) })
+
 let usage =
     """
-    USAGE: \(CommandLine.arguments.first ?? "winmux") [-h|--help] [-v|--version] <subcommand> [<args>...]
+    USAGE: \(CommandLine.arguments.first ?? "winmuxx") [-h|--help] [-v|--version] <subcommand> [<args>...]
 
     SUBCOMMANDS:
-    \(subcommandDescriptions.sortedBy { $0[0] }.toPaddingTable(columnSeparator: "   ").joined(separator: "\n"))
+    \(cliSubcommandNames.map { ["  " + $0, descriptionsByCommand[$0] ?? ""] }.toPaddingTable(columnSeparator: "   ").joined(separator: "\n"))
+
+    Run 'winmuxx <subcommand> --help' for command details.
     """
 
 @main
@@ -16,10 +21,7 @@ struct Main {
     static func main() async {
         let args = CommandLine.arguments.slice(1...) ?? []
 
-        if args.isEmpty {
-            exit(1, err: usage)
-        }
-        if args.first == "--help" || args.first == "-h" {
+        if args.isEmpty || args.first == "--help" || args.first == "-h" {
             exit(0, out: usage)
         }
 
@@ -34,16 +36,16 @@ struct Main {
             }
             print(
                 """
-                winmux CLI client version: \(cliClientVersionAndHash)
-                WinMux.app server version: \(serverVersionAndHash ?? "Unknown. The server is not running")
+                winmuxx CLI client version: \(cliClientVersionAndHash)
+                WinMuxX.app server version: \(serverVersionAndHash ?? "Unknown. The server is not running")
                 """,
             )
             if serverVersionAndHash != nil && cliClientVersionAndHash != serverVersionAndHash {
                 eprint(
                     """
-                    Warning: WinMux client/server versions don't match. Possible fixes:
-                      - Restart WinMux.app (server restart is required after each update)
-                      - Reinstall and restart WinMux (corrupted installation)
+                    Warning: WinMuxX client/server versions don't match. Possible fixes:
+                      - Restart WinMuxX.app (server restart is required after each update)
+                      - Reinstall and restart WinMuxX (corrupted installation)
                     """,
                 )
             }
@@ -63,7 +65,7 @@ struct Main {
         let connection = NWConnection(to: NWEndpoint.unix(path: socketPath), using: .tcp)
 
         if let e = await connection.startBlocking().error {
-            exit(1, err: "Can't connect to WinMux server. Is WinMux.app running?\n\(e.localizedDescription)")
+            exit(1, err: "Can't connect to WinMuxX server. Is WinMuxX.app running?\n\(e.localizedDescription)")
         }
 
         var stdin = ""
@@ -72,10 +74,10 @@ struct Main {
                 exit(
                     1,
                     err: """
-                        ERROR: Implicit stdin is detected (stdin is not TTY). Implicit stdin was forbidden in AeroSpace v0.20.0.
-                        1. Please supply '--stdin' flag to make stdin explicit and preserve old WinMux behavior
+                        ERROR: Implicit stdin is detected (stdin is not TTY). Implicit stdin is not accepted, as in AeroSpace 0.20.0 and later.
+                        1. Please supply '--stdin' flag to make stdin explicit and preserve the inherited behavior
                         2. You can also use '--no-stdin' flag to behave as if no stdin was supplied
-                        Breaking change issue: https://github.com/nikitabobko/AeroSpace/issues/1683
+                        AeroSpace's breaking change: https://github.com/nikitabobko/AeroSpace/issues/1683
                         """,
                 )
             }
@@ -108,12 +110,12 @@ struct Main {
         if ans.exitCode != 0 && ans.serverVersionAndHash != cliClientVersionAndHash {
             eprint(
                 """
-                Warning: WinMux client/server versions don't match
-                  - winmux CLI client version: \(cliClientVersionAndHash)
-                  - WinMux.app server version: \(ans.serverVersionAndHash)
+                Warning: WinMuxX client/server versions don't match
+                  - winmuxx CLI client version: \(cliClientVersionAndHash)
+                  - WinMuxX.app server version: \(ans.serverVersionAndHash)
                   Possible fixes:
-                  - Restart WinMux.app (server restart is required after each update)
-                  - Reinstall and restart WinMux (corrupted installation)
+                  - Restart WinMuxX.app (server restart is required after each update)
+                  - Reinstall and restart WinMuxX (corrupted installation)
                 """,
             )
         }
@@ -159,6 +161,7 @@ func runSubscribe(_ connection: NWConnection, _ args: StrArrSlice, windowId: UIn
         exit(1, err: "Failed to write to server socket: \(e)")
     }
 
+    // Subscriptions are open-ended streams: no read timeout, ends on disconnect or Ctrl-C.
     while true {
         switch await connection.readNonAtomic() {
             case .success(let data):
@@ -179,7 +182,7 @@ func run(_ connection: NWConnection, _ args: StrArrSlice, stdin: String, windowI
         exit(1, err: "Failed to write to server socket: \(e)")
     }
 
-    switch await connection.readNonAtomic() {
+    switch await connection.readNonAtomic(timeout: .seconds(120)) {
         case .success(let answer):
             return (try? JSONDecoder().decode(ServerAnswer.self, from: answer)) ?? exitT(1, err: "Failed to parse server response: \(String(data: answer, encoding: .utf8).prettyDescription)")
         case .failure(let error):

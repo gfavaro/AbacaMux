@@ -22,8 +22,29 @@ enum DebugWindowsState {
 struct DebugWindowsCommand: Command {
     let args: DebugWindowsCmdArgs
     /*conforms*/ let shouldResetClosedWindowsCache = false
+    var isQuery: Bool { args.eventsStart || args.eventsStop || args.eventsExport || args.checkModel }
 
     func run(_ env: CmdEnv, _ io: CmdIo) async throws -> Bool {
+        let eventFlags = [args.eventsStart, args.eventsStop, args.eventsExport, args.checkModel].filter { $0 }.count
+        if eventFlags > 1 || (eventFlags > 0 && args.windowId != nil) {
+            return io.err("Use only one event/model diagnostic flag, without --window-id")
+        }
+        if args.eventsStart { ActivityCapture.start(); io.out("Event history started"); return true }
+        if args.eventsStop { ActivityCapture.stop(); io.out("Event history stopped and cleared"); return true }
+        if args.checkModel {
+            guard runtime.refresh.activeRefreshTask == nil else {
+                return io.err("A model refresh is in progress; retry after it settles")
+            }
+            let violations = runtime.modelInvariantViolations()
+            io.out(violations.map { "\($0.kind.rawValue): \($0.identity)" }.joined(separator: "\n"))
+            return violations.isEmpty
+        }
+        if args.eventsExport {
+            do {
+                io.out(try ActivityCapture.export().path)
+                return true
+            } catch { return io.err("Event export failed: \(error.localizedDescription)") }
+        }
         if let windowId = args.windowId {
             guard let window = Window.get(byId: windowId) else {
                 return io.err("Can't find window with the specified window-id: \(windowId)")
@@ -34,11 +55,7 @@ struct DebugWindowsCommand: Command {
         }
         switch debugWindowsState {
             case .recording:
-                debugWindowsState = .notRecording
-                io.out(debugWindowsLog.values.joined(separator: "\n\n"))
-                io.out("\n" + disclaimer + "\n")
-                io.out("Debug session finished" + "\n")
-                debugWindowsLog = [:]
+                io.out(finishWindowDebugRecording())
                 return true
             case .notRecording:
                 debugWindowsState = .recording
@@ -47,7 +64,7 @@ struct DebugWindowsCommand: Command {
                     """
                     Debug windows session has started
                     1. Focus the problematic window
-                    2. Run 'winmux debug-windows' once again to finish the session and get the results
+                    2. Run 'winmuxx debug-windows' once again to finish the session and get the results
                     """,
                 )
                 // Make sure that the Terminal window that started the recording is recorded first
@@ -75,7 +92,7 @@ private func dumpWindowDebugInfo(_ window: Window) async throws -> String {
     guard let window = window as? MacWindow else {
         return "Window \(window.windowId) isn't a macOS-backed window"
     }
-    let appInfoDic = window.macApp.nsApp.bundleURL.flatMap { Bundle.init(url: $0) }?.infoDictionary ?? [:]
+    let appInfoDic = window.macApp.nativeApplication?.bundleURL.flatMap { Bundle.init(url: $0) }?.infoDictionary ?? [:]
 
     var result: [String: Json] = try await window.dumpAxInfo()
 
@@ -87,12 +104,13 @@ private func dumpWindowDebugInfo(_ window: Window) async throws -> String {
     result["WinMux.treeNodeParent"] = .string(String(describing: window.parent))
     result["WinMux.macOS.version"] = .string(ProcessInfo().operatingSystemVersionString) // because built-in apps might behave differently depending on the OS version
     result["WinMux.App.appBundleId"] = .stringOrNull(window.app.rawAppBundleId)
+    result["WinMux.App.LSUIElement"] = .bool(window.macApp.isAccessoryApp)
     result["WinMux.App.pid"] = .int(Int(window.app.pid))
     result["WinMux.App.versionShort"] = .stringOrNull(appInfoDic["CFBundleShortVersionString"] as? String)
     result["WinMux.App.version"] = .stringOrNull(appInfoDic["CFBundleVersion"] as? String)
-    result["WinMux.App.nsApp.activationPolicy"] = .string(window.macApp.nsApp.activationPolicy.prettyDescription)
-    result["WinMux.App.nsApp.execPath"] = .stringOrNull(window.macApp.nsApp.executableURL?.description)
-    result["WinMux.App.nsApp.appBundlePath"] = .stringOrNull(window.macApp.nsApp.bundleURL?.description)
+    result["WinMux.App.nsApp.activationPolicy"] = .string(window.macApp.nativeApplication?.activationPolicy.prettyDescription ?? "unavailable")
+    result["WinMux.App.nsApp.execPath"] = .stringOrNull(window.macApp.nativeApplication?.executableURL?.description)
+    result["WinMux.App.nsApp.appBundlePath"] = .stringOrNull(window.macApp.nativeApplication?.bundleURL?.description)
     result["WinMux.AXApp"] = .dict(try await window.macApp.dumpAppAxInfo())
 
     let isDialog = try await window.isDialogHeuristic(windowLevel)
@@ -111,7 +129,10 @@ private func dumpWindowDebugInfo(_ window: Window) async throws -> String {
 }
 
 @MainActor
-func debugWindowsIfRecording(_ window: Window) async throws {
+func debugWindowsIfRecording(
+    _ window: Window,
+    dump: @MainActor (Window) async throws -> String = dumpWindowDebugInfo
+) async throws {
     switch debugWindowsState {
         case .recording: break
         case .notRecording, .recordingAborted: return
@@ -123,5 +144,19 @@ func debugWindowsIfRecording(_ window: Window) async throws {
     if debugWindowsLog.keys.contains(window.windowId) {
         return
     }
-    debugWindowsLog[window.windowId] = try await dumpWindowDebugInfo(window)
+    do { debugWindowsLog[window.windowId] = try await dump(window) }
+    catch is CancellationError { throw CancellationError() }
+    catch {
+        // Optional diagnostics must never block detection, focus or workspace commands.
+        // Retain one failure entry so every subsequent refresh does not retry the dump.
+        debugWindowsLog[window.windowId] = "Window \(window.windowId): diagnostic capture failed: \(error.localizedDescription)"
+    }
+}
+
+@MainActor
+func finishWindowDebugRecording() -> String {
+    let result = debugWindowsLog.values.joined(separator: "\n\n") + "\n" + disclaimer + "\nDebug session finished\n"
+    debugWindowsState = .notRecording
+    debugWindowsLog = [:]
+    return result
 }

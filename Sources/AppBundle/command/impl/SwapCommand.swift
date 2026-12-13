@@ -17,6 +17,13 @@ struct SwapCommand: Command {
         let targetWindow: Window?
         switch args.target.val {
             case .direction(let direction):
+                if target.workspace.arrangement == .master {
+                    targetWindow = dwindleDirectionalFocusTarget(from: currentWindow, direction: direction,
+                        excludingMoveNode: currentWindow.moveNode) ?? (args.wrapAround
+                            ? spatialWrapFocusTarget(in: target.workspace, from: currentWindow, direction: direction,
+                                excludingMoveNode: currentWindow.moveNode) : nil)
+                    break
+                }
                 if let (parent, ownIndex) = currentWindow.closestParent(hasChildrenInDirection: direction, withLayout: nil) {
                     targetWindow = parent.children[ownIndex + direction.focusOffset].findLeafWindowRecursive(snappedTo: direction.opposite)
                 } else if args.wrapAround {
@@ -25,21 +32,9 @@ struct SwapCommand: Command {
                     return false
                 }
             case .dfsRelative(let nextPrev):
-                let windows = target.workspace.rootTilingContainer.allLeafWindowsRecursive
-                guard let currentIndex = windows.firstIndex(where: { $0 == target.windowOrNil }) else {
-                    return false
-                }
-                var targetIndex = switch nextPrev {
-                    case .dfsNext: currentIndex + 1
-                    case .dfsPrev: currentIndex - 1
-                }
-                if !(0 ..< windows.count).contains(targetIndex) {
-                    if !args.wrapAround {
-                        return false
-                    }
-                    targetIndex = (targetIndex + windows.count) % windows.count
-                }
-                targetWindow = windows[targetIndex]
+                guard case .window(let neighbor) = treeOrderNeighbor(of: target.windowOrNil, in: target.workspace, nextPrev,
+                                                                     wrap: args.wrapAround) else { return false }
+                targetWindow = neighbor
         }
 
         guard let targetWindow else {

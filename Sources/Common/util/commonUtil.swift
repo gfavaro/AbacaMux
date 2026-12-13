@@ -2,7 +2,13 @@ import AppKit
 import Darwin
 import Foundation
 
-public let socketPath = "/tmp/\(winMuxAppId)-\(unixUserName).sock"
+public let socketPath: String = {
+    let fileName = "\(winMuxAppId)-\(unixUserName).sock"
+    // Per-user $TMPDIR is 0700 and invisible to sandboxed apps (each gets its
+    // own), unlike shared /tmp. Unix socket paths cap around 104 bytes.
+    let candidate = (NSTemporaryDirectory() as NSString).appendingPathComponent(fileName)
+    return candidate.utf8.count <= 100 ? candidate : "/tmp/\(fileName)"
+}()
 public let unixUserName = NSUserName()
 public let mainModeId = "main"
 
@@ -24,7 +30,7 @@ public func dieT<T>(
     let message =
         """
         Please report to:
-            https://github.com/ZimengXiong/winmux/issues
+            https://github.com/gfavaro/WinMuxX/issues
             Please describe what you did to trigger this error
 
         Message: \(_message)
@@ -48,23 +54,54 @@ public func dieT<T>(
     if !isUnitTest && isServer {
         showDiagnosticMessage(
             filenameIfConsoleApp: recursionDetectorDuringTermination
-                ? "winmux-runtime-error-recursion.txt"
-                : "winmux-runtime-error.txt",
-            title: "WinMux Runtime Error",
+                ? "winmuxx-runtime-error-recursion.txt"
+                : "winmuxx-runtime-error.txt",
+            title: "WinMuxX Runtime Error",
             message: message,
         )
     }
     if !isUnitTest && !recursionDetectorDuringTermination {
-        let semaphore = DispatchSemaphore(value: 0)
-        Task {
-            defer { semaphore.signal() }
-            try await $recursionDetectorDuringTermination.withValue(true) {
-                try await terminationHandler.beforeTermination()
-            }
-        }
-        semaphore.wait()
+        runTerminationCleanupBlocking()
     }
     fatalError("\n" + message)
+}
+
+extension TerminationHandler {
+    /// Errors raised during cleanup must not recursively wait for that same cleanup.
+    public func performTerminationCleanup() async throws {
+        try await $recursionDetectorDuringTermination.withValue(true) {
+            try await beforeTermination()
+        }
+    }
+}
+
+// Shared by the fatal path and subprocess regression tests. Bounded like the
+// signal path (appBundleUtil): a wedged cleanup must not turn a crash into a
+// zombie process — after the deadline, exit directly; recovery runs at next launch.
+func runTerminationCleanupBlocking(deadline: DispatchTimeInterval = .seconds(10)) {
+    let semaphore = DispatchSemaphore(value: 0)
+    Task {
+        defer { semaphore.signal() }
+        do {
+            try await terminationHandler.performTerminationCleanup()
+        } catch {
+            NSLog("WinMuxX fatal-error cleanup: %@", String(describing: error))
+        }
+    }
+    let limit = DispatchTime.now() + deadline
+    if Thread.isMainThread {
+        // Cleanup runs on MainActor. Keep servicing it instead of deadlocking it.
+        while semaphore.wait(timeout: .now()) != .success {
+            if DispatchTime.now() >= limit {
+                NSLog("WinMuxX: fatal-error cleanup exceeded deadline; recovery will run at next launch")
+                _exit(1)
+            }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+    } else if semaphore.wait(timeout: limit) == .timedOut {
+        NSLog("WinMuxX: fatal-error cleanup exceeded deadline; recovery will run at next launch")
+        _exit(1)
+    }
 }
 
 public enum RefreshSessionEvent: Sendable, CustomStringConvertible {
@@ -74,18 +111,33 @@ public enum RefreshSessionEvent: Sendable, CustomStringConvertible {
     case menuBarButton
     case hotkeyBinding
     case startup
+    case workspaceRestoration
     case socketServer(any CmdArgs)
     case resetManipulatedWithMouse
     case ax(String)
+    case onDisplayChanged
     case onFocusedMonitorChanged
     case onFocusChanged
     case onModeChanged
     /// Tab switch within a tab group: no new windows can appear, so skip the heavy window
     /// refresh barrier — only relayout (which hides the previously active tab) is needed.
     case onTabSwitched
+    /// Repair parked native windows without adopting focus or enumerating apps.
+    case onWindowParkingDrift
 
     public var isStartup: Bool {
         if case .startup = self { return true } else { return false }
+    }
+
+    /// A short code for event recording: the case and, for observers, the system notification
+    /// name. Command arguments are left out because they can carry user text.
+    public var eventCode: String {
+        switch self {
+            case .globalObserver(let name): "global:\(name)"
+            case .ax(let name): "ax:\(name)"
+            case .socketServer: "socketServer"
+            default: String(describing: self).components(separatedBy: "(").first ?? "event"
+        }
     }
 
     public var canReuseLastAppliedWindowFrames: Bool {
@@ -93,12 +145,12 @@ public enum RefreshSessionEvent: Sendable, CustomStringConvertible {
             case .ax(let notif):
                 notif == kAXFocusedWindowChangedNotification as String
             case .globalObserver(let notif):
-                notif == NSWorkspace.didActivateApplicationNotification.rawValue
+                notif == NSWorkspace.didActivateApplicationNotification.rawValue || notif == "workspaceSwipe"
             case .hotkeyBinding, .menuBarButton, .socketServer, .onModeChanged:
                 true
-            case .onFocusedMonitorChanged, .onFocusChanged, .onTabSwitched:
+            case .onDisplayChanged, .onFocusedMonitorChanged, .onFocusChanged, .onTabSwitched, .onWindowParkingDrift:
                 true
-            case .configAutoReload, .globalObserverLeftMouseUp, .startup,
+            case .configAutoReload, .globalObserverLeftMouseUp, .startup, .workspaceRestoration,
                  .resetManipulatedWithMouse:
                 false
         }
@@ -109,11 +161,11 @@ public enum RefreshSessionEvent: Sendable, CustomStringConvertible {
             case .ax(let notif):
                 notif != kAXFocusedWindowChangedNotification as String
             case .globalObserver(let notif):
-                notif != NSWorkspace.didActivateApplicationNotification.rawValue
-            case .onTabSwitched:
+                notif != NSWorkspace.didActivateApplicationNotification.rawValue && notif != "workspaceSwipe"
+            case .onDisplayChanged, .onTabSwitched, .onWindowParkingDrift:
                 false
             case .configAutoReload, .globalObserverLeftMouseUp, .menuBarButton, .hotkeyBinding,
-                 .startup, .socketServer, .resetManipulatedWithMouse, .onFocusedMonitorChanged,
+                 .startup, .workspaceRestoration, .socketServer, .resetManipulatedWithMouse, .onFocusedMonitorChanged,
                  .onFocusChanged, .onModeChanged:
                 true
         }
@@ -123,12 +175,9 @@ public enum RefreshSessionEvent: Sendable, CustomStringConvertible {
         requiresWindowRefreshBarrier
     }
 
-    /// Hidden (corner-parked) windows can drift only when macOS repositions windows behind our
-    /// back with no AX events delivered — wake from sleep is the known case (plus startup, where
-    /// windows may be anywhere from a previous session). Monitor-geometry changes are handled
-    /// separately: hideInCorner re-parks when the monitor rect it parked against changes.
-    /// Every other event leaves parked windows where they are, so re-asserting their frames
-    /// (one AX round-trip per hidden window) would be pure waste.
+    /// Wake and startup force an AX parking write. Other events can skip that write
+    /// only after native geometry confirms the window is still at its parking point;
+    /// a cached hidden flag alone does not establish that the app stayed there.
     public var requiresHiddenWindowsReassertion: Bool {
         switch self {
             case .startup:
@@ -152,16 +201,15 @@ public enum RefreshSessionEvent: Sendable, CustomStringConvertible {
             case .resetManipulatedWithMouse: "resetManipulatedWithMouse"
             case .socketServer(let args): "socketServer: \(args)"
             case .startup: "startup"
+            case .workspaceRestoration: "workspaceRestoration"
+            case .onDisplayChanged: "onDisplayChanged"
             case .onFocusedMonitorChanged: "onFocusedMonitorChanged"
             case .onFocusChanged: "onFocusChanged"
             case .onModeChanged: "onModeChanged"
             case .onTabSwitched: "onTabSwitched"
+            case .onWindowParkingDrift: "onWindowParkingDrift"
         }
     }
-}
-
-public func throwT<T>(_ error: Error) throws -> T {
-    throw error
 }
 
 public func getStringStacktrace() -> String { Thread.callStackSymbols.joined(separator: "\n") }
@@ -258,4 +306,19 @@ public func allowOnlyCancellationError<T>(_ block: () async throws -> sending T)
     } catch {
         die("throws must only be used for CancellationError")
     }
+}
+
+/// Tests may write only temporary files. A write to user data (the config, window
+/// state, recovery journal, native layouts) during tests stops the run loudly
+/// instead of silently changing the developer's own setup.
+public func assertTestWriteIsTemporary(_ url: URL) {
+    guard isUnitTest, !isTemporaryPath(url) else { return }
+    die("A test tried to write outside the temporary directory: \(url.path)")
+}
+
+public func isTemporaryPath(_ url: URL) -> Bool {
+    let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+    return [NSTemporaryDirectory(), "/tmp/", "/private/tmp/", "/private/var/folders/"]
+        .map { URL(filePath: $0).standardizedFileURL.resolvingSymlinksInPath().path }
+        .contains { path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
 }

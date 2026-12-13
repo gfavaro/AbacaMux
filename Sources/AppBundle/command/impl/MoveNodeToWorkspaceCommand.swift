@@ -2,54 +2,51 @@ import Common
 
 struct MoveNodeToWorkspaceCommand: Command {
     let args: MoveNodeToWorkspaceCmdArgs
+    var selectedWorkspaceId: WorkspaceId? = nil
     /*conforms*/ let shouldResetClosedWindowsCache: Bool = true
 
-    func run(_ env: CmdEnv, _ io: CmdIo) -> Bool {
+    func run(_ env: CmdEnv, _ io: CmdIo) async -> Bool {
         guard let target = args.resolveTargetOrReportError(env, io) else { return false }
         guard let window = target.windowOrNil else { return io.err(noWindowIsFocused) }
         let subjectWs = window.nodeWorkspace
         let targetWorkspace: Workspace
-        switch args.target.val {
-            case .relative(let nextPrev):
-                guard let subjectWs else { return io.err("Window \(window.windowId) doesn't belong to any workspace") }
-                let ws = getNextPrevWorkspace(
-                    current: subjectWs,
-                    isNext: nextPrev == .next,
-                    wrapAround: args.wrapAround,
-                    stdin: args.useStdin ? io.readStdin() : nil,
-                )
-                    ?? createNextTransientBlankWorkspaceForMoveIfAllowed(
-                        from: subjectWs,
+        if let selectedWorkspaceId {
+            guard let destination = runtime.workspaces.workspaceById[selectedWorkspaceId],
+                  !destination.isArchived, destination.projectId == subjectWs?.projectId else {
+                return io.err("The destination workspace is no longer available")
+            }
+            targetWorkspace = destination
+        } else {
+            switch args.target.val {
+                case .relative(let nextPrev):
+                    guard let subjectWs else { return io.err("Window \(window.windowId) doesn't belong to any workspace") }
+                    let ws = getNextPrevWorkspace(
+                        current: subjectWs,
                         isNext: nextPrev == .next,
                         wrapAround: args.wrapAround,
-                        usesStdin: args.useStdin,
+                        stdin: args.useStdin ? io.readStdin() : nil,
                     )
-                guard let ws else { return io.err("Can't resolve next or prev workspace") }
-                targetWorkspace = ws
-            case .direct(let name):
-                guard let ws = resolveMoveTargetWorkspace(
-                    named: name.raw,
-                    sourceWorkspace: subjectWs ?? target.workspace,
-                    sourceMonitor: window.nodeMonitor ?? target.workspace.workspaceMonitor,
-                ) else {
-                    return io.err("Workspace '\(name.raw)' doesn't exist")
-                }
-                targetWorkspace = ws
+                        ?? createNextTransientBlankWorkspaceIfAllowed(
+                            from: subjectWs,
+                            isNext: nextPrev == .next,
+                            wrapAround: args.wrapAround,
+                            usesStdin: args.useStdin,
+                        )
+                    guard let ws else { return io.err("Can't resolve next or prev workspace") }
+                    targetWorkspace = ws
+                case .direct(let name):
+                    guard let ws = resolveMoveTargetWorkspace(
+                        named: name.raw,
+                        sourceWorkspace: subjectWs ?? target.workspace,
+                        sourceMonitor: window.nodeMonitor ?? target.workspace.workspaceMonitor,
+                    ) else {
+                        return io.err("Workspace '\(name.raw)' doesn't exist or is not available")
+                    }
+                    targetWorkspace = ws
+            }
         }
         return moveWindowToWorkspace(window, targetWorkspace, io, focusFollowsWindow: args.focusFollowsWindow, failIfNoop: args.failIfNoop)
     }
-}
-
-@MainActor
-private func createNextTransientBlankWorkspaceForMoveIfAllowed(
-    from current: Workspace,
-    isNext: Bool,
-    wrapAround: Bool,
-    usesStdin: Bool,
-) -> Workspace? {
-    guard isNext, !wrapAround, !usesStdin else { return nil }
-    let nextWorkspaceIndex = scopedAutomaticDisplayWorkspaces(current: current).count + 1
-    return createAdjacentTransientBlankWorkspaceIfAllowed(named: String(nextWorkspaceIndex), from: current)
 }
 
 @MainActor
@@ -59,13 +56,26 @@ private func resolveMoveTargetWorkspace(
     sourceMonitor: Monitor,
 ) -> Workspace? {
     if let targetIndex = parsePositiveWorkspaceDisplayIndex(workspaceName) {
-        if let workspace = scopedAutomaticDisplayWorkspaces(current: sourceWorkspace).getOrNil(atIndex: targetIndex - 1) {
+        if let workspace = scopedAutomaticDisplayWorkspaces(current: sourceWorkspace).first(where: { automaticWorkspaceDisplayIndex($0, focusedWorkspace: sourceWorkspace) == targetIndex }) {
+            return workspace
+        }
+        if let workspace = Workspace.existing(byName: workspaceName),
+           workspace.projectId == sourceWorkspace.projectId,
+           !workspace.usesAutomaticDisplayName,
+           isUserFacingWorkspace(workspace, focusedWorkspace: sourceWorkspace) {
             return workspace
         }
         return createAdjacentTransientBlankWorkspaceIfAllowed(named: workspaceName, from: sourceWorkspace)
     }
 
-    let existedBefore = Workspace.existing(byName: workspaceName) != nil
+    let existing = Workspace.existing(byName: workspaceName)
+    // Match the selected-workspace path: never move into an archived
+    // workspace or one owned by another project. A missing name still
+    // creates a workspace in the source project, as before.
+    if let existing, existing.isArchived || existing.projectId != sourceWorkspace.projectId {
+        return nil
+    }
+    let existedBefore = existing != nil
     let workspace = Workspace.get(byName: workspaceName)
     if !existedBefore {
         workspace.assignProject(sourceWorkspace.projectId)
@@ -84,6 +94,7 @@ func moveWindowToWorkspace(_ window: Window, _ targetWorkspace: Workspace, _ io:
     }
     if window.isFloating {
         window.bind(to: targetWorkspace, adaptiveWeight: WEIGHT_AUTO, index: index)
+        window.workspaceAssignmentIsExplicit = true
     } else {
         let binding = workspaceAppendBindingData(targetWorkspace: targetWorkspace, index: index)
         window.bind(to: binding.parent, adaptiveWeight: binding.adaptiveWeight, index: binding.index)

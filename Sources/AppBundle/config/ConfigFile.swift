@@ -3,7 +3,7 @@ import Foundation
 import TOMLKit
 
 let legacyConfigDotfileName = ".winmux.toml"
-let generatedConfigDirectoryName = "winmux"
+let generatedConfigDirectoryName = "winmuxx"
 let generatedConfigFileName = "winmux.toml"
 let aerospaceLegacyConfigDotfileName = ".aerospace.toml"
 let aerospaceConfigDirectoryName = "aerospace"
@@ -22,6 +22,7 @@ func generatedConfigUrl() -> URL {
 
 func legacyConfigCandidateUrls() -> [URL] {
     [
+        xdgConfigHomeUrl().appending(path: "winmux-gf").appending(path: "winmux.toml"),
         xdgConfigHomeUrl().appending(path: "winmux").appending(path: "winmux.toml"),
         FileManager.default.homeDirectoryForCurrentUser.appending(path: legacyConfigDotfileName),
     ]
@@ -55,7 +56,7 @@ func preferredEditableConfigUrl() -> URL {
 
 func starterConfigText() -> String {
     let starterBindings: [String: String] = [
-        ("alt-space", "layout horizontal vertical"),
+        ("alt-slash", "layout horizontal vertical"),
         ("ctrl-f", "open-sidebar"),
         ("alt-h", "focus left"),
         ("alt-j", "focus down"),
@@ -65,6 +66,14 @@ func starterConfigText() -> String {
         ("alt-p", "focus dfs-prev"),
         ("alt-tab", "focus tab-next"),
         ("alt-shift-tab", "focus tab-prev"),
+        ("alt-cmd-tab", "workspace-back-and-forth"),
+        ("alt-shift-backtick", "focus-back-and-forth"),
+        ("alt-q", "close"),
+        ("alt-r", "retile"),
+        ("alt-e", "enable toggle"),
+        ("alt-c", "flatten-workspace-tree"),
+        ("alt-shift-s", "scratchpad toggle"),
+        ("alt-cmd-r", "reload-config"),
         ("alt-0", "focus --tab-index 10"),
         ("alt-1", "focus --tab-index 1"),
         ("alt-2", "focus --tab-index 2"),
@@ -88,10 +97,8 @@ func starterConfigText() -> String {
         ("ctrl-cmd-shift-k", "stack-with up"),
         ("ctrl-cmd-shift-l", "stack-with right"),
         ("cmd-shift-i", "balance-sizes"),
-        ("alt-cmd-h", "project prev"),
         ("alt-cmd-j", "swap down"),
         ("alt-cmd-k", "swap up"),
-        ("alt-cmd-l", "project next"),
         ("alt-shift-t", "layout floating tiling"),
         ("alt-shift-m", "fullscreen"),
         ("ctrl-0", "workspace 10"),
@@ -104,26 +111,15 @@ func starterConfigText() -> String {
         ("ctrl-7", "workspace 7"),
         ("ctrl-8", "workspace 8"),
         ("ctrl-9", "workspace 9"),
-        ("ctrl-q", "workspace 11"),
-        ("ctrl-w", "workspace 12"),
-        ("ctrl-e", "workspace 13"),
-        ("ctrl-r", "workspace 14"),
-        ("ctrl-t", "workspace 15"),
+        ("alt-a", "summon-workspace 1"),
+        ("alt-s", "summon-workspace 2"),
+        ("alt-d", "summon-workspace 3"),
+        ("alt-f", "summon-workspace 4"),
+        ("alt-g", "summon-workspace 5"),
         ("ctrl-h", "workspace prev"),
         ("ctrl-l", "workspace next"),
         ("cmd-ctrl-h", "workspace prev"),
         ("cmd-ctrl-l", "workspace next"),
-        ("alt-cmd-1", "project 1"),
-        ("alt-cmd-2", "project 2"),
-        ("alt-cmd-3", "project 3"),
-        ("alt-cmd-4", "project 4"),
-        ("alt-cmd-5", "project 5"),
-        ("alt-cmd-6", "project 6"),
-        ("alt-cmd-7", "project 7"),
-        ("alt-cmd-8", "project 8"),
-        ("alt-cmd-9", "project 9"),
-        ("alt-cmd-shift-h", "move-node-to-project prev"),
-        ("alt-cmd-shift-l", "move-node-to-project next"),
         ("alt-shift-1", "move-node-to-workspace 1"),
         ("alt-shift-2", "move-node-to-workspace 2"),
         ("alt-shift-3", "move-node-to-workspace 3"),
@@ -136,15 +132,6 @@ func starterConfigText() -> String {
         ("ctrl-shift-0", "move-node-to-workspace 10"),
         ("ctrl-shift-h", "move-node-to-workspace --focus-follows-window prev"),
         ("ctrl-shift-l", "move-node-to-workspace --focus-follows-window next"),
-        ("alt-cmd-shift-1", "move-node-to-project 1"),
-        ("alt-cmd-shift-2", "move-node-to-project 2"),
-        ("alt-cmd-shift-3", "move-node-to-project 3"),
-        ("alt-cmd-shift-4", "move-node-to-project 4"),
-        ("alt-cmd-shift-5", "move-node-to-project 5"),
-        ("alt-cmd-shift-6", "move-node-to-project 6"),
-        ("alt-cmd-shift-7", "move-node-to-project 7"),
-        ("alt-cmd-shift-8", "move-node-to-project 8"),
-        ("alt-cmd-shift-9", "move-node-to-project 9"),
     ].reduce(into: [:]) { result, pair in
         result[pair.0] = pair.1
     }
@@ -179,6 +166,7 @@ func ensureBootstrapConfigExistsIfNeeded() throws -> URL? {
     }
 }
 
+@MainActor
 func materializeBootstrapConfigIfNeeded(
     targetUrl: URL,
     existingLegacyUrls: [URL],
@@ -190,14 +178,14 @@ func materializeBootstrapConfigIfNeeded(
         try FileManager.default.createDirectory(at: parentUrl, withIntermediateDirectories: true)
     }
     if let legacyUrl = existingLegacyUrls.first {
-        try FileManager.default.copyItem(at: legacyUrl, to: targetUrl)
+        try ConfigFileStore.installBootstrap(String(contentsOf: legacyUrl, encoding: .utf8), at: targetUrl, legacy: true)
     } else if let aerospaceImportUrl {
         let migratedConfig = try migrateAerospaceConfigForWinMux(
             try String(contentsOf: aerospaceImportUrl, encoding: .utf8),
         )
-        try migratedConfig.write(to: targetUrl, atomically: true, encoding: .utf8)
+        try ConfigFileStore.installBootstrap(migratedConfig, at: targetUrl)
     } else {
-        try starterConfigText().write(to: targetUrl, atomically: true, encoding: .utf8)
+        try ConfigFileStore.installBootstrap(starterConfigText(), at: targetUrl)
     }
     return true
 }
@@ -211,7 +199,6 @@ func migrateAerospaceConfigForWinMux(_ rawToml: String) throws -> String {
         ("AEROSPACE_PREV_WORKSPACE", "WINMUX_PREV_WORKSPACE"),
         ("AEROSPACE_WINDOW_ID", "WINMUX_WINDOW_ID"),
         ("AEROSPACE_WORKSPACE", "WINMUX_WORKSPACE"),
-        ("accordion-padding", "tab-group-padding"),
         ("h_accordion", "h_tab_group"),
         ("v_accordion", "v_tab_group"),
     ]

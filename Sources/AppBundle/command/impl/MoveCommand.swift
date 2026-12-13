@@ -12,12 +12,55 @@ struct MoveCommand: Command {
             return io.err(noWindowIsFocused)
         }
         let currentNode = currentWindow.moveNode
+        // In a Tabbed workspace left and right move the tab along its bar, folded tabs included; past
+        // the end, or up and down, it moves into the tab group on that side.
+        if target.workspace.arrangement == .tabbed { target.workspace.syncTabbedGroups() }
+        if target.workspace.arrangement == .tabbed, currentWindow.parent is TilingContainer,
+           let group = target.workspace.tabbedGroup(containing: currentWindow.windowId) {
+            let bar = group.barGroup.barWindowIds
+            if direction.orientation == .h, let index = bar.firstIndex(of: currentWindow.windowId),
+               bar.indices.contains(index + direction.focusOffset) {
+                return target.workspace.insertTabbedTab(currentWindow.windowId, intoBarOf: group.barGroup, at: index + direction.focusOffset,
+                                                        activate: focus.windowOrNil === currentWindow)
+            }
+            if let neighbor = target.workspace.tabbedGroup(beside: group, direction) {
+                return target.workspace.moveTabbedTab(currentWindow.windowId, into: neighbor)
+            }
+            return hitWorkspaceBoundaries(currentNode, target.workspace, io, args, direction, env)
+        }
+        if target.workspace.arrangement == .scrolling {
+            return moveScrollingNode(currentWindow, direction: direction, workspace: target.workspace)
+        }
+        if target.workspace.arrangement == .master {
+            // Swap with the window on that side, as master always did. Master is tracked by its
+            // group, so a move between master and stack also hands the master role across.
+            if let neighbor = dwindleDirectionalFocusTarget(from: currentWindow, direction: direction, excludingMoveNode: currentNode) {
+                swapMasterAware(currentWindow, neighbor, in: target.workspace)
+                return true
+            }
+            // Master slots stay fixed; crossing a pane edge must not wrap the master root
+            // in an implicit split. Other displays and the boundary action still apply.
+            if args.boundaries == .workspace { return args.boundariesAction == .stop }
+            return hitWorkspaceBoundaries(currentNode, target.workspace, io, args, direction, env)
+        }
+        if currentWindow.nodeWorkspace?.rootTilingContainer.layout == .dwindle,
+           let neighbor = dwindleDirectionalFocusTarget(
+               from: currentWindow,
+               direction: direction,
+               excludingMoveNode: currentNode,
+           )
+        {
+            return moveDwindleNode(currentNode, beside: neighbor.moveNode, direction: direction)
+        }
         guard let parent = currentNode.parent else { return false }
         switch parent.cases {
             case .tilingContainer(let parent):
+                if parent.layout == .dwindle {
+                    return moveOut(node: currentNode, direction: direction, io, args, env)
+                }
                 let indexOfCurrent = currentNode.ownIndex.orDie()
                 let indexOfSiblingTarget = indexOfCurrent + direction.focusOffset
-                if parent.orientation == direction.orientation && parent.children.indices.contains(indexOfSiblingTarget) {
+                if parent.navigationOrientation == direction.orientation && parent.children.indices.contains(indexOfSiblingTarget) {
                     let siblingTarget = parent.children[indexOfSiblingTarget]
                     if currentNode is TilingContainer || (siblingTarget as? TilingContainer)?.layout == .tabGroup {
                         return moveNodeToSiblingIndex(currentNode, parent, indexOfSiblingTarget)
@@ -41,6 +84,66 @@ struct MoveCommand: Command {
     }
 }
 
+/// In a Scrolling workspace left and right move the window's column along the strip; a window
+/// in a stack leaves it as a column of its own. Up and down move it within its stack.
+@MainActor
+private func moveScrollingNode(_ window: Window, direction: CardinalDirection, workspace: Workspace) -> Bool {
+    let columns = workspace.scrollingColumns
+    guard let column = workspace.scrollingColumn(of: window),
+          let index = columns.firstIndex(where: { $0 === column }) else { return false }
+    if direction.orientation == .v {
+        var node = window.moveNode
+        while node !== column, let parent = node.parent as? TilingContainer {
+            if parent.declaredOrientation == direction.orientation, let ownIndex = node.ownIndex {
+                let target = ownIndex + direction.focusOffset
+                if parent.children.indices.contains(target) {
+                    let sibling = parent.children[target]
+                    if node is TilingContainer || (sibling as? TilingContainer)?.layout == .tabGroup {
+                        let binding = node.unbindFromParent()
+                        node.bind(to: parent, adaptiveWeight: binding.adaptiveWeight, index: target)
+                    } else if let siblingContainer = sibling as? TilingContainer {
+                        return deepMoveIn(node: node, into: siblingContainer, moveDirection: direction)
+                    } else {
+                        swapNodes(node, sibling)
+                    }
+                    scheduleRefreshSession(.globalObserver("moveWithinScrollingColumn"))
+                    return true
+                }
+            }
+            if parent === column { break }
+            node = parent
+        }
+        return false
+    }
+    if window.moveNode === column || column.allLeafWindowsRecursive.count <= 1 || (column as? TilingContainer)?.layout == .tabGroup {
+        // The whole column moves past its neighbour.
+        guard let neighbor = columns.getOrNil(atIndex: index + direction.focusOffset) else { return false }
+        workspace.placeScrollingColumn(column, beside: neighbor, after: direction.isPositive)
+    } else {
+        // The window leaves its stack and becomes a column beside it, as wide as the stack was.
+        let width = column.scrollingColumnWidth
+        workspace.placeScrollingColumn(window, beside: column, after: direction.isPositive)
+        window.scrollingColumnWidth = width
+    }
+    workspace.scrollingState.lastFocusWindowId = nil
+    scheduleRefreshSession(.globalObserver("moveScrollingColumn"))
+    return true
+}
+
+@MainActor
+private func swapMasterAware(_ window: Window, _ neighbor: Window, in workspace: Workspace) {
+    let mine = window.topLevelWorkspaceGroup
+    let theirs = neighbor.topLevelWorkspaceGroup
+    let master = workspace.workspaceLayoutUnits.indices.contains(workspace.masterGroupIndex)
+        ? workspace.workspaceLayoutUnits[workspace.masterGroupIndex] : nil
+    guard mine !== theirs, master === mine || master === theirs else { return swapWindows(window, neighbor) }
+    swapNodes(mine, theirs)
+    // The group now in the master's place takes the role.
+    let incoming = master === mine ? theirs : mine
+    if let index = workspace.workspaceLayoutUnits.firstIndex(where: { $0 === incoming }) { workspace.masterGroupIndex = index }
+    scheduleRefreshSession(.globalObserver("moveMaster"))
+}
+
 @MainActor
 private func moveNodeToSiblingIndex(_ node: TreeNode, _ parent: TilingContainer, _ targetIndex: Int) -> Bool {
     let prevBinding = node.unbindFromParent()
@@ -58,13 +161,7 @@ private func moveNodeToSiblingIndex(_ node: TreeNode, _ parent: TilingContainer,
 ) -> Bool {
     switch args.boundaries {
         case .workspace:
-            switch args.boundariesAction {
-                case .stop: return true
-                case .fail: return false
-                case .createImplicitContainer:
-                    createImplicitContainerAndMoveNode(node, workspace, direction)
-                    return true
-            }
+            return hitAllMonitorsOuterFrameBoundaries(node, workspace, args, direction)
         case .allMonitorsOuterFrame:
             guard let (monitors, index) = node.nodeMonitor?.findRelativeMonitor(inDirection: direction) else {
                 return io.err("Should never happen. Can't find the current monitor")
@@ -76,7 +173,6 @@ private func moveNodeToSiblingIndex(_ node: TreeNode, _ parent: TilingContainer,
                 let moveNodeToMonitorArgs = MoveNodeToMonitorCmdArgs(target: .direction(direction))
                     .copy(\.windowId, focusWindow.windowId)
                     .copy(\.focusFollowsWindow, focus.windowOrNil == focusWindow)
-
                 return MoveNodeToMonitorCommand(args: moveNodeToMonitorArgs).run(env, io)
             } else {
                 return hitAllMonitorsOuterFrameBoundaries(node, workspace, args, direction)
@@ -94,6 +190,12 @@ private func moveNodeToSiblingIndex(_ node: TreeNode, _ parent: TilingContainer,
         case .stop: return true
         case .fail: return false
         case .createImplicitContainer:
+            // A Tabbed workspace's tab opens a new group along that edge; the tree kept for other
+            // arrangements stays as it was.
+            if workspace.arrangement == .tabbed {
+                if let window = node as? Window { _ = workspace.moveTabbedTabToEdge(window.windowId, on: direction) }
+                return true
+            }
             createImplicitContainerAndMoveNode(node, workspace, direction)
             return true
     }
@@ -110,7 +212,7 @@ private let moveOutMacosUnconventionalWindow = "moving macOS fullscreen, minimiz
 ) -> Bool {
     let innerMostChild = node.parents.first(where: {
         return switch $0.parent?.cases {
-            case .tilingContainer(let parent): parent.orientation == direction.orientation
+            case .tilingContainer(let parent): parent.navigationOrientation == direction.orientation
             // Stop searching
             case .workspace, .macosMinimizedWindowsContainer, nil, .macosFullscreenWindowsContainer,
                  .macosHiddenAppsWindowsContainer, .macosPopupWindowsContainer: true
@@ -120,7 +222,7 @@ private let moveOutMacosUnconventionalWindow = "moving macOS fullscreen, minimiz
     guard let parent = innerMostChild.parent else { return false }
     switch parent.cases {
         case .tilingContainer(let parent):
-            check(parent.orientation == direction.orientation)
+            check(parent.navigationOrientation == direction.orientation)
             guard let ownIndex = innerMostChild.ownIndex else { return false }
             node.bind(to: parent, adaptiveWeight: WEIGHT_AUTO, index: ownIndex + direction.insertionOffset)
             return true
@@ -141,7 +243,12 @@ private let moveOutMacosUnconventionalWindow = "moving macOS fullscreen, minimiz
     let prevRoot = workspace.rootTilingContainer
     prevRoot.unbindFromParent()
     // Force tiles layout
-    _ = TilingContainer(parent: workspace, adaptiveWeight: WEIGHT_AUTO, direction.orientation, .tiles, index: 0)
+    let nextRoot = TilingContainer(parent: workspace, adaptiveWeight: WEIGHT_AUTO, direction.orientation,
+        prevRoot.layout == .dwindle ? .dwindle : .tiles, index: 0)
+    if prevRoot.layout == .dwindle {
+        nextRoot.dwindleOrientation = direction.orientation
+        nextRoot.dwindleChildRatios = []
+    }
     check(prevRoot != workspace.rootTilingContainer)
     prevRoot.bind(to: workspace.rootTilingContainer, adaptiveWeight: WEIGHT_AUTO, index: 0)
     node.bind(to: workspace.rootTilingContainer, adaptiveWeight: WEIGHT_AUTO, index: direction.insertionOffset)
@@ -169,7 +276,7 @@ extension TilingTreeNodeCases {
             case .window:
                 self
             case .tilingContainer(let container):
-                if container.orientation == orientation {
+                if container.navigationOrientation == orientation {
                     .tilingContainer(container)
                 } else {
                     container.mostRecentChild.orDie("Empty containers must be detached during normalization")
@@ -183,10 +290,40 @@ extension TilingTreeNodeCases {
 extension Window {
     @MainActor
     var moveNode: TreeNode {
-        if let parent = parent as? TilingContainer, parent.layout == .tabGroup {
+        // In a Tabbed workspace a window moves as its own tab, even inside a tab group the tree
+        // keeps underneath: its siblings there are tabs of their own.
+        if parent is TilingContainer, nodeWorkspace?.arrangement == .tabbed {
+            return self
+        } else if let parent = parent as? TilingContainer, parent.layout == .tabGroup {
             return parent
         } else {
             return self
         }
     }
+}
+
+@MainActor
+private func moveDwindleNode(_ node: TreeNode, beside neighbor: TreeNode, direction: CardinalDirection) -> Bool {
+    guard let parent = neighbor.parent as? TilingContainer,
+          !neighbor.parents.contains(where: { $0 === node }) else { return false }
+    if node.parent === parent {
+        swapNodes(node, neighbor)
+        return true
+    }
+    if (parent.layout == .tiles || parent.layout == .dwindle), parent.navigationOrientation == direction.orientation {
+        node.unbindFromParent()
+        node.bind(to: parent, adaptiveWeight: WEIGHT_AUTO,
+            index: neighbor.ownIndex.orDie() + (direction.isPositive ? 0 : 1))
+        return true
+    }
+    let siblingRatios = parent.dwindleChildRatios
+    let binding = neighbor.unbindFromParent()
+    let split = TilingContainer(parent: parent, adaptiveWeight: binding.adaptiveWeight,
+        direction.orientation, .dwindle, index: binding.index)
+    split.dwindleOrientation = direction.orientation
+    split.dwindleChildRatios = []
+    parent.dwindleChildRatios = siblingRatios
+    neighbor.bind(to: split, adaptiveWeight: 1, index: 0)
+    node.bind(to: split, adaptiveWeight: 1, index: direction.isPositive ? 0 : 1)
+    return true
 }

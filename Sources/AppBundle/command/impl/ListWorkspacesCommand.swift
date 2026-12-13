@@ -2,11 +2,12 @@ import AppKit
 import Common
 
 struct ListWorkspacesCommand: Command {
+    let isQuery = true
     let args: ListWorkspacesCmdArgs
     /*conforms*/ let shouldResetClosedWindowsCache = false
 
     func run(_ env: CmdEnv, _ io: CmdIo) -> Bool {
-        var result: [Workspace] = userFacingWorkspaces(orderedWorkspacesForPresentation(), focusedWorkspace: focus.workspace)
+        var result = listedWorkspaces(.presentation)
         if let visible = args.filteringOptions.visible {
             result = result.filter { $0.isVisible == visible }
         }
@@ -21,14 +22,13 @@ struct ListWorkspacesCommand: Command {
 
         if args.outputOnlyCount {
             return io.out("\(result.count)")
-        } else {
-            return result.map { FormatObject.workspace($0) }.writeFormattedOutput(
-                to: io,
-                format: args.format,
-                json: args.json,
-                ignoreRightPaddingVar: args._format.isEmpty,
-            )
         }
+        return result.map { FormatObject.workspace($0) }.writeFormattedOutput(
+            to: io,
+            format: args.format,
+            json: args.json,
+            ignoreRightPaddingVar: args._format.isEmpty,
+        )
     }
 }
 

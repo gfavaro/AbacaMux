@@ -6,11 +6,16 @@ struct FocusCommand: Command {
     /*conforms*/ let shouldResetClosedWindowsCache = false
 
     func run(_ env: CmdEnv, _ io: CmdIo) async throws -> Bool {
+        try await focusInTree(env, io)
+    }
+
+    @MainActor private func focusInTree(_ env: CmdEnv, _ io: CmdIo) async throws -> Bool {
         guard let target = args.resolveTargetOrReportError(env, io) else { return false }
         // todo bug: floating windows break mru
-        let floatingWindows = args.floatingAsTiling ? try await makeFloatingWindowsSeenAsTiling(workspace: target.workspace) : []
+        let includeFloating = args.floatingAsTiling
+        let floatingWindows = includeFloating ? try await makeFloatingWindowsSeenAsTiling(workspace: target.workspace) : []
         defer {
-            if args.floatingAsTiling {
+            if includeFloating {
                 restoreFloatingWindows(floatingWindows: floatingWindows, workspace: target.workspace)
             }
         }
@@ -18,6 +23,49 @@ struct FocusCommand: Command {
         switch args.target {
             case .direction(let direction):
                 let window = target.windowOrNil
+                // In a Tabbed workspace a direction first moves to the tab group on that side, then,
+                // left and right, through the group's own tabs, before any strip nested in the tree.
+                if target.workspace.arrangement == .tabbed { target.workspace.syncTabbedGroups() }
+                if target.workspace.arrangement == .tabbed, let window, let group = target.workspace.tabbedGroup(containing: window.windowId) {
+                    if let neighbor = target.workspace.tabbedGroup(beside: group, direction)?.displayedWindow { return neighbor.focusWindow() }
+                    let tabs = group.barGroup.barWindowIds
+                    if direction.orientation == .h, let index = tabs.firstIndex(of: window.windowId) {
+                        if let neighbor = tabs.getOrNil(atIndex: index + direction.focusOffset).flatMap({ Window.get(byId: $0) }) { return neighbor.focusWindow() }
+                        if args.boundariesAction == .wrapAroundTheWorkspace, tabs.count > 1 {
+                            return (direction.focusOffset > 0 ? tabs.first : tabs.last).flatMap { Window.get(byId: $0) }?.focusWindow() ?? false
+                        }
+                    }
+                    return hitWorkspaceBoundaries(target, io, args, direction)
+                }
+                // A Scrolling workspace steps left and right through its columns, scrolling hidden
+                // ones in, and up and down within the focused column.
+                if target.workspace.arrangement == .scrolling, let window {
+                    let groups = target.workspace.scrollingColumns
+                    let own = target.workspace.scrollingColumn(of: window)
+                    if direction.orientation == .h, let index = groups.firstIndex(where: { $0 === own }) {
+                        if let destination = groups.getOrNil(atIndex: index + direction.focusOffset)?.mostRecentWindowRecursive {
+                            return destination.focusWindow()
+                        }
+                        return hitWorkspaceBoundaries(target, io, args, direction)
+                    }
+                    let column = own?.allLeafWindowsRecursive ?? [window]
+                    if let neighbor = dwindleDirectionalFocusTarget(from: window, direction: direction, candidates: column) {
+                        return neighbor.focusWindow()
+                    }
+                    switch args.boundariesAction {
+                        case .stop: return true
+                        case .fail: return false
+                        case .wrapAroundTheWorkspace, .wrapAroundAllMonitors:
+                            return spatialWrapFocusTarget(in: target.workspace, from: window, direction: direction,
+                                                          candidates: column)?.focusWindow() ?? false
+                    }
+                }
+                if target.workspace.usesSpatialFocus, let window {
+                    if let neighbor = dwindleDirectionalFocusTarget(from: window, direction: direction, ranking: .recentOnNearestEdge) {
+                        return neighbor.focusWindow()
+                    }
+                    return hitWorkspaceBoundaries(target, io, args, direction)
+                }
                 if let (parent, ownIndex) = window?.closestParent(hasChildrenInDirection: direction, withLayout: nil) {
                     guard let windowToFocus = parent.children[ownIndex + direction.focusOffset]
                         .findLeafWindowRecursive(snappedTo: direction.opposite) else { return false }
@@ -32,35 +80,39 @@ struct FocusCommand: Command {
                     return io.err("Can't find window with ID \(windowId)")
                 }
             case .dfsIndex(let dfsIndex):
-                if let windowToFocus = target.workspace.rootTilingContainer.allLeafWindowsRecursive.getOrNil(atIndex: Int(dfsIndex)) {
+                if let windowToFocus = target.workspace.rootTilingContainer.allLeafWindowsRecursive.getOrNil(atIndex: Int(dfsIndex) - 1) {
                     return windowToFocus.focusWindow()
                 } else {
                     return io.err("Can't find window with DFS index \(dfsIndex)")
                 }
             case .tabIndex(let tabIndex):
+                // In a Tabbed workspace the tabs are those of the focused tab group's bar.
+                if target.workspace.arrangement == .tabbed {
+                    target.workspace.syncTabbedGroups()
+                    let group = target.windowOrNil.flatMap { target.workspace.tabbedGroup(containing: $0.windowId) } ?? target.workspace.tabbedFocusedGroup
+                    guard let window = group?.barGroup.barWindowIds.getOrNil(atIndex: Int(tabIndex) - 1)
+                        .flatMap({ Window.get(byId: $0) }) else {
+                        return io.err("Can't find tab with index \(tabIndex) in this tab group")
+                    }
+                    return window.focusWindow()
+                }
                 guard let windowToFocus = tabWindowToFocus(target, tabIndex) else {
                     return io.err("Can't find tab with index \(tabIndex) in the current tab group")
                 }
                 return windowToFocus.focusWindow()
             case .dfsRelative(let nextPrev):
-                let windows = target.workspace.rootTilingContainer.allLeafWindowsRecursive
-                guard let currentIndex = windows.firstIndex(where: { $0 == target.windowOrNil }) else {
-                    return false
+                if case .wrapAroundAllMonitors = args.boundariesAction { return dieT("Must be discarded by args parser") }
+                switch treeOrderNeighbor(of: target.windowOrNil, in: target.workspace, nextPrev,
+                                         wrap: args.boundariesAction == .wrapAroundTheWorkspace) {
+                    case .window(let window): return window.focusWindow()
+                    case .pastEnd: return args.boundariesAction == .stop
+                    case nil: return false
                 }
-                var targetIndex = switch nextPrev {
-                    case .dfsNext: currentIndex + 1
-                    case .dfsPrev: currentIndex - 1
-                }
-                if !(0 ..< windows.count).contains(targetIndex) {
-                    switch args.boundariesAction {
-                        case .stop: return true
-                        case .fail: return false
-                        case .wrapAroundTheWorkspace: targetIndex = (targetIndex + windows.count) % windows.count
-                        case .wrapAroundAllMonitors: return dieT("Must be discarded by args parser")
-                    }
-                }
-                return windows[targetIndex].focusWindow()
             case .tabRelative(let nextPrev):
+                if target.workspace.arrangement == .tabbed {
+                    target.workspace.syncTabbedGroups()
+                    return focusRelativeInWorkspaceTabs(target, args.boundariesAction, nextPrev)
+                }
                 return focusRelativeInCurrentTabGroup(target, args.boundariesAction, nextPrev)
         }
     }
@@ -110,12 +162,17 @@ struct FocusCommand: Command {
         case .wrapAroundTheWorkspace:
             return wrapAroundTheWorkspace(target, io, direction)
         case .wrapAroundAllMonitors:
-            wrappedMonitor.activeWorkspace.findLeafWindowRecursive(snappedTo: direction.opposite)?.markAsMostRecentChild()
-            return wrappedMonitor.activeWorkspace.focusWorkspace()
+            let shown = wrappedMonitor.activeWorkspace
+            shown.findLeafWindowRecursive(snappedTo: direction.opposite)?.markAsMostRecentChild()
+            return shown.focusWorkspace()
     }
 }
 
 @MainActor private func wrapAroundTheWorkspace(_ target: LiveFocus, _ io: CmdIo, _ direction: CardinalDirection) -> Bool {
+    if target.workspace.usesSpatialFocus {
+        return spatialWrapFocusTarget(in: target.workspace, from: target.windowOrNil, direction: direction)?.focusWindow()
+            ?? io.err(noWindowIsFocused)
+    }
     guard let windowToFocus = target.workspace.findLeafWindowRecursive(snappedTo: direction.opposite) else {
         return io.err(noWindowIsFocused)
     }
@@ -250,7 +307,7 @@ extension TreeNode {
             case .window(let window):
                 return window
             case .tilingContainer(let container):
-                if direction.orientation == container.orientation {
+                if direction.orientation == container.navigationOrientation {
                     return (direction.isPositive ? container.children.last : container.children.first)?
                         .findLeafWindowRecursive(snappedTo: direction)
                 } else {
@@ -261,4 +318,38 @@ extension TreeNode {
                 die("Impossible")
         }
     }
+}
+
+/// `tab-next` and `tab-prev` in a Tabbed workspace, through the focused tab group's tabs.
+@MainActor
+private func focusRelativeInWorkspaceTabs(
+    _ target: LiveFocus,
+    _ boundariesAction: FocusCmdArgs.WhenBoundariesCrossed,
+    _ nextPrev: TabNextPrev,
+) -> Bool {
+    guard let window = target.windowOrNil, let tabs = target.workspace.tabbedGroup(containing: window.windowId)?.barGroup.barWindowIds,
+          let current = tabs.firstIndex(of: window.windowId) else { return false }
+    var index = current + nextPrev.focusOffset
+    if !tabs.indices.contains(index) {
+        switch boundariesAction {
+            case .stop: return true
+            case .fail: return false
+            case .wrapAroundTheWorkspace: index = (index + tabs.count) % tabs.count
+            case .wrapAroundAllMonitors: return dieT("Must be discarded by args parser")
+        }
+    }
+    return Window.get(byId: tabs[index])?.focusWindow() ?? false
+}
+
+enum TreeOrderNeighbor { case window(Window), pastEnd }
+
+/// The tiled window after or before `window` in its workspace's tree order. Past either end it
+/// is the window at the other end when `wrap`, else `.pastEnd`; nil when `window` is not tiled.
+@MainActor
+func treeOrderNeighbor(of window: Window?, in workspace: Workspace, _ nextPrev: DfsNextPrev, wrap: Bool) -> TreeOrderNeighbor? {
+    let windows = workspace.rootTilingContainer.allLeafWindowsRecursive
+    guard let window, let current = windows.firstIndex(where: { $0 == window }) else { return nil }
+    let index = current + (nextPrev == .dfsNext ? 1 : -1)
+    if windows.indices.contains(index) { return .window(windows[index]) }
+    return wrap ? .window(windows[(index + windows.count) % windows.count]) : .pastEnd
 }

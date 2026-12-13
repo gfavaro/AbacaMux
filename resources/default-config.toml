@@ -1,26 +1,78 @@
+# WinMuxX starter / reference configuration.
+# The values below mirror the canonical defaults in the code
+# (Sources/AppBundle/config/Config.swift): removing a key restores the same
+# value, so this file documents defaults rather than defining them. A parity
+# test keeps the two in sync. Starter-only content that is NOT a default:
+# the [mode.main.binding] shortcuts, the on-focused-monitor-changed mouse
+# warp and config-version = 2.
+#
+# Stable workspace names in sidebar order. These slots remain available when empty.
+# Other empty workspaces are collected after use; displays retain a usable slot.
+persistent-workspaces = []
+
+# Share of usable width for lone tiled windows and WinMuxX fullscreen (0.1 to 1).
+# Display and workspace tables can override this value.
+fullscreen-width = 1.0
+
 config-version = 2
 
+# This is the reference configuration, not your personal config.
+# Use the menu's Open Config / Diagnostics actions to locate the loaded file.
+# Menu actions display only shortcuts configured for the active mode.
+# Diagnostics, manual crash recovery and session-local minimum-size observation
+# do not require additional TOML options. Learned minimum sizes are session data.
+
+# Theme for WinMuxX UI: system follows macOS, or choose light / dark.
+appearance = 'system'
+# Accent for focus and selection: 'accent' borders, tab pills, hover bar, workspace overview
+# and mode indicators. Omit it to follow the macOS accent color.
+# accent-color = '#5E9EFF'
 start-at-login = false
+# Beep when a shortcut finds nothing to do (e.g. focus with no neighbour there).
+# noop-beep = false
+# Reset workspace placement at launch; explicit assignments still apply.
+start-workspaces-on-main-monitor = false
+after-startup-command = []
 auto-reload-config = true
 enable-normalization-flatten-containers = true
 enable-normalization-opposite-orientation-for-nested-containers = true
-tab-group-padding = 30
 
+# Native tab-group chrome. Height is measured in points.
 window-tabs.enabled = true
 window-tabs.height = 36
 
-default-root-container-layout = 'tiles'
+# Built-in, click-through window borders. Do not also start JankyBorders
+# in after-startup-command: stop the external borders process to avoid duplicates.
+borders.enabled = true
+# Width in points; fractional values are supported.
+borders.width = 4
+# Colors accept 'accent' (accent-color, or the system accent color), #RRGGBB or #RRGGBBAA.
+borders.active-color = 'accent'
+borders.inactive-color = '#00000000'   # transparent: only the focused window has a border
+# 'below' draws behind the window; 'above' draws over it.
+borders.order = 'below'
+# Exclude applications by bundle ID, e.g. ['com.apple.finder'].
+borders.exclude-apps = []
+
+# Dwindle splits space recursively when windows are tiled; no layout shortcut is needed.
+default-root-container-layout = 'dwindle'
 default-root-container-orientation = 'auto'
 
+on-focus-changed = []
 on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
+# Workspace commands target the focused monitor unless --monitor is specified.
+# If the target workspace is visible elsewhere, focus follows it to that monitor;
+# neither workspace moves. Hidden targets open on the display that owns them.
 
 automatically-unhide-macos-hidden-apps = false
 automatically-tile-new-windows = true
 # Shake a window horizontally while dragging its title bar to toggle floating/tiling.
 enable-shake-to-toggle-tiling = true
+# Focus a tiled window after the pointer remains over it briefly.
+focus-follows-mouse = false
+scratchpad-enabled = false
+window-actions-hold = "off"
 auto-add-new-windows-to-tab-group = true
-shortcuts-preset = 'none'
-persistent-workspaces = []
 on-mode-changed = []
 
 [key-mapping]
@@ -43,6 +95,9 @@ on-mode-changed = []
     # above ordinary app windows while allowing the Dock to appear over it.
     stay-on-top = true
     # Hide the compact rail until the pointer reaches the display's left edge.
+    # Offer a 'Focused' monitor scope in the sidebar's monitor selector.
+    enable-focus = false
+    # Hide the compact rail; reveal only in the outermost 2 pt of the display edge.
     auto-hide = false
     # Keep the full sidebar open and reserve its width for tiled windows.
     always-expanded = false
@@ -51,37 +106,56 @@ on-mode-changed = []
     # Omit monitor to show an independent sidebar on every display.
     # Legacy monitor = 'main' is also treated as all displays for this sidebar.
     # Use monitor = 1, 'secondary', 2, or a list to restrict it.
-    menu-bar-reserve-height = 28
-    project-deletion-action = 'close-windows'
-    show-status-pills = true
+    # monitor = [1, 'secondary']
+    position = 'left'
+    # All height modes protect the menu bar, including its auto-hide reveal area.
+    # Centered fits content, growing up to 90% of the safe display height.
+    height-mode = 'standard'
     show-clock = false
     show-seconds = true
     show-date = false
     show-weekday = true
-    # Apply this style to sidebar, tab groups, and switcher chrome. Use 'solid' for opaque color.
+    # Liquid Glass follows the root appearance theme; the compact rail can adapt to wallpaper.
+    # Solid uses the selected opaque color. Also applies to tab groups and switcher.
+    # frosted-tint tints the Liquid Glass surface. Settings exposes Shared
+    # appearance separately from Theme.
+    # Compact Liquid Glass sidebar only: false shows wallpaper without glass.
+    # Expanded Liquid Glass always uses a frosted background.
+    # Reduce Transparency overrides this with an opaque system background.
+    menu-bar-background = false
     chrome-style = 'liquid-glass'
     # Used when chrome-style = 'solid'. Choose from the Appearance palette, or use 'custom'.
     solid-chrome-color = 'midnight'
     # Used when solid-chrome-color = 'custom'.
     solid-chrome-custom-color = '#191B20'
 
-[workspace-sidebar.project-labels]
-    "default" = "Default"
+# Optional display labels; keys are internal workspace names.
+# [workspace-sidebar.workspace-labels]
+#     "1" = "Terminal"
+#     "2" = "Editor"
 
-[workspace-sidebar.project-colors]
-    "default" = "#C4B5FD"
+# Forced display assignment: while its display is connected, an assigned
+# workspace shows only there; selecting it from any display shows it there,
+# and moving it elsewhere is refused. Values are a selector, a display
+# number, or an ordered array of selectors to try.
+# [workspace-to-monitor-force-assignment]
+#     "1" = 'main'
+#     "2" = 'secondary'
 
 [mode.main.binding]
     ctrl-f = 'open-sidebar'
-    alt-space = 'layout horizontal vertical'
+    # Split-axis toggle: alt-slash instead of the old alt-space (input-source switching on many layouts).
+    alt-slash = 'layout horizontal vertical'
     alt-h = 'focus left'
     alt-j = 'focus down'
     alt-k = 'focus up'
     alt-l = 'focus right'
+    alt-o = 'palette'
     alt-n = 'focus dfs-next'
     alt-p = 'focus dfs-prev'
-    alt-tab = 'focus tab-next'
     alt-shift-tab = 'focus tab-prev'
+    alt-cmd-tab = 'workspace-back-and-forth'
+    alt-shift-backtick = 'focus-back-and-forth'
     alt-0 = 'focus --tab-index 10'
     alt-1 = 'focus --tab-index 1'
     alt-2 = 'focus --tab-index 2'
@@ -107,19 +181,8 @@ on-mode-changed = []
     ctrl-cmd-shift-k = 'stack-with up'
     ctrl-cmd-shift-l = 'stack-with right'
     cmd-shift-i = 'balance-sizes'
-    alt-cmd-h = 'project prev'
     alt-cmd-j = 'swap down'
     alt-cmd-k = 'swap up'
-    alt-cmd-l = 'project next'
-    alt-cmd-1 = 'project 1'
-    alt-cmd-2 = 'project 2'
-    alt-cmd-3 = 'project 3'
-    alt-cmd-4 = 'project 4'
-    alt-cmd-5 = 'project 5'
-    alt-cmd-6 = 'project 6'
-    alt-cmd-7 = 'project 7'
-    alt-cmd-8 = 'project 8'
-    alt-cmd-9 = 'project 9'
     ctrl-0 = 'workspace 10'
     ctrl-1 = 'workspace 1'
     ctrl-2 = 'workspace 2'
@@ -130,11 +193,21 @@ on-mode-changed = []
     ctrl-7 = 'workspace 7'
     ctrl-8 = 'workspace 8'
     ctrl-9 = 'workspace 9'
-    ctrl-q = 'workspace 11'
-    ctrl-w = 'workspace 12'
-    ctrl-e = 'workspace 13'
-    ctrl-r = 'workspace 14'
-    ctrl-t = 'workspace 15'
+    # Workspaces 11-15 stay reachable via the sidebar summon keys below and
+    # the palette; bare ctrl-w/q happen to be shell/close keys in other apps.
+    alt-a = 'summon-workspace 1'
+    alt-s = 'summon-workspace 2'
+    alt-d = 'summon-workspace 3'
+    alt-f = 'summon-workspace 4'
+    alt-g = 'summon-workspace 5'
+    # Essentials that used to be bind-it-yourself only.
+    alt-q = 'close'
+    alt-r = 'retile'
+    alt-e = 'enable toggle'
+    alt-c = 'flatten-workspace-tree'
+    alt-shift-s = 'scratchpad toggle'
+    alt-cmd-r = 'reload-config'
+    alt-tab = 'focus tab-next'
     ctrl-h = 'workspace prev'
     ctrl-l = 'workspace next'
     cmd-ctrl-h = 'workspace prev'
@@ -151,14 +224,32 @@ on-mode-changed = []
     ctrl-shift-0 = 'move-node-to-workspace 10'
     ctrl-shift-h = 'move-node-to-workspace --focus-follows-window prev'
     ctrl-shift-l = 'move-node-to-workspace --focus-follows-window next'
-    alt-cmd-shift-h = 'move-node-to-project prev'
-    alt-cmd-shift-l = 'move-node-to-project next'
-    alt-cmd-shift-1 = 'move-node-to-project 1'
-    alt-cmd-shift-2 = 'move-node-to-project 2'
-    alt-cmd-shift-3 = 'move-node-to-project 3'
-    alt-cmd-shift-4 = 'move-node-to-project 4'
-    alt-cmd-shift-5 = 'move-node-to-project 5'
-    alt-cmd-shift-6 = 'move-node-to-project 6'
-    alt-cmd-shift-7 = 'move-node-to-project 7'
-    alt-cmd-shift-8 = 'move-node-to-project 8'
-    alt-cmd-shift-9 = 'move-node-to-project 9'
+
+# Labs (experimental): the Scrolling strip, its strip map and three-finger
+# workspace swipes. Off by default; a config that already binds Scrolling
+# commands keeps it on until this key is set explicitly.
+[labs]
+scrolling-minimap = false
+
+# Three-finger swipes up/down move to the workspace below/above, as in the sidebar.
+# Part of Labs above. Needs macOS Mission Control on three fingers. In a
+# Scrolling workspace left/right scrolls the strip; elsewhere it stays with macOS.
+[workspace-swipe]
+# On once Labs is on: needs macOS Mission Control on three fingers (Setup
+# Check flags the mismatch); harmless when the gesture is assigned elsewhere.
+enabled = true
+
+# Menu bar appearance. Settings edits these same values.
+[menu-bar]
+    indicator = 'icon' # icon or workspace
+    icon-appearance = 'color' # color or monochrome
+
+# Optional leader layer (choose an entry binding in mode.main.binding).
+# [mode.leader]
+# timeout-ms = 1500          # 0 disables inactivity expiry; range 0–60000
+# exit-on-unbound-key = false # true exits to main and passes unassigned keys to the app
+# show-indicator = true     # Icon tint or workspace text suffix; default false
+# indicator-color = '#5E9EFF' # Optional; defaults to the system accent
+# [mode.leader.binding]
+# esc = 'mode main'
+# h = ['focus left', 'mode main']

@@ -29,22 +29,27 @@ func parseProjectCmdArgs(_ args: StrArrSlice) -> ParsedCmd<ProjectCmdArgs> {
 
 public enum ProjectTarget: Equatable, Sendable {
     case relative(NextPrev)
+    /// The Nth auto-named ("Project N") project; Default and renamed
+    /// projects reserve no number, so the digit matches the display name.
     case index(Int)
+    /// The Default project, addressed by identity.
+    case defaultProject
 
     public var isRelative: Bool {
         switch self {
             case .relative: true
-            case .index: false
+            case .index, .defaultProject: false
         }
     }
 }
 
-let projectTargetPlaceholder = "(<project-index>|next|prev)"
+let projectTargetPlaceholder = "(<project-index>|default|next|prev)"
 
 func parseProjectTarget(i: PosArgParserInput) -> ParsedCliArgs<ProjectTarget> {
     switch i.arg {
         case "next": return ParsedCliArgs<ProjectTarget>.succ(.relative(.next), advanceBy: 1)
         case "prev": return ParsedCliArgs<ProjectTarget>.succ(.relative(.prev), advanceBy: 1)
+        case "default": return ParsedCliArgs<ProjectTarget>.succ(.defaultProject, advanceBy: 1)
         default:
             guard let index = Int(i.arg), index > 0 else {
                 return .fail("Can't parse project target '\(i.arg)'. Expected \(projectTargetPlaceholder)", advanceBy: 1)

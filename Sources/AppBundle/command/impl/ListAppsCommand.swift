@@ -2,6 +2,7 @@ import AppKit
 import Common
 
 struct ListAppsCommand: Command {
+    let isQuery = true
     let args: ListAppsCmdArgs
     /*conforms*/ let shouldResetClosedWindowsCache = false
 
@@ -13,13 +14,12 @@ struct ListAppsCommand: Command {
 
         if args.outputOnlyCount {
             return io.out("\(result.count)")
-        } else {
-            return result.map { FormatObject.app($0) }.writeFormattedOutput(
-                to: io,
-                format: args.format,
-                json: args.json,
-                ignoreRightPaddingVar: args._format.isEmpty,
-            )
         }
+        return result.map { FormatObject.app($0) }.writeFormattedOutput(
+            to: io,
+            format: args.format,
+            json: args.json,
+            ignoreRightPaddingVar: args._format.isEmpty,
+        )
     }
 }

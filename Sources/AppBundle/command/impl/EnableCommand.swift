@@ -12,16 +12,34 @@ struct EnableCommand: Command {
             case .off: false
             case .toggle: !TrayMenuModel.shared.isEnabled
         }
+        if newState && WindowRecoveryController.shared.isRecovering {
+            return io.err("Window recovery is running. Wait for it to finish before enabling tiling.")
+        }
         if newState == prevState {
+            if !newState { await restoreWindowsReportingFailures(io) }
             if !args.failIfNoop {
                 io.out((newState ? "Already enabled" : "Already disabled") +
                     "Tip: use --fail-if-noop to exit with non-zero code")
             }
             return !args.failIfNoop
         }
-        TrayMenuModel.shared.isEnabled = newState
         if !newState {
-            TrayMenuModel.shared.isWorkspaceSidebarExpanded = false
+            disconnectAllSubscribers()
+            runtime.scratchpad.release()
+            persistFrozenWorldForRestartIfPossible()
+        }
+        TrayMenuModel.shared.isEnabled = newState
+        WindowBorderController.shared.setEnabled(newState)
+        if newState { WindowRecoveryController.shared.resumeTiling() }
+        if !newState {
+            MacApp.cancelPendingFocus()
+            runtime.displays.displayChangeTask?.cancel()
+            runtime.windowMotion.cancelAll()
+            MacApp.registrationRetries.cancelAll()
+            WindowDetectionOperations.shared.cancelAll()
+            WorkspaceGestureCoordinator.shared.reset()
+            GlobalObserver.cancelFocusFollowsMouse()
+            for panel in WorkspaceSidebarPanel.visiblePanels { panel.state.isExpanded = false }
             clearPendingWindowDragIntent()
             cancelManipulatedWithMouseState()
         }
@@ -34,9 +52,19 @@ struct EnableCommand: Command {
                 }
             }
             try await activateMode(mainModeId)
+            WorkspaceGestureCoordinator.shared.syncConfiguration()
         } else {
             try await activateMode(nil)
+            await restoreWindowsReportingFailures(io)
         }
         return true
+    }
+}
+
+@MainActor
+private func restoreWindowsReportingFailures(_ io: CmdIo) async {
+    let failed = await WindowRecoveryController.shared.restoreManagedWindows()
+    if !failed.isEmpty {
+        _ = io.err("Tiling is disabled. Original frames could not be restored for \(failed.count) window\(failed.count == 1 ? "" : "s"); recovery entries were preserved. Run 'enable off' to retry.")
     }
 }

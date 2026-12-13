@@ -3,6 +3,11 @@ import Common
 extension CmdArgs {
     @MainActor
     func resolveTargetOrReportError(_ env: CmdEnv, _ io: CmdIo) -> LiveFocus? {
+        guard let target = resolveUncheckedTarget(env, io) else { return nil }
+        return target
+    }
+
+    @MainActor func resolveUncheckedTarget(_ env: CmdEnv, _ io: CmdIo) -> LiveFocus? {
         // Flags
         if let windowId {
             if let wi = Window.get(byId: windowId) {

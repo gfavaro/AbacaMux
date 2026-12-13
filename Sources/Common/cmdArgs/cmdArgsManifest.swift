@@ -14,6 +14,7 @@ public enum CmdKind: String, CaseIterable, Equatable, Sendable {
     case focus
     case focusBackAndForth = "focus-back-and-forth"
     case focusMonitor = "focus-monitor"
+    case scratchpad
     case fullscreen
     case joinWith = "join-with"
     case layout
@@ -31,21 +32,33 @@ public enum CmdKind: String, CaseIterable, Equatable, Sendable {
     case moveNodeToMonitor = "move-node-to-monitor"
     case moveNodeToProject = "move-node-to-project"
     case moveNodeToWorkspace = "move-node-to-workspace"
+    case moveWorkspaceOrder = "move-workspace-order"
     case moveWorkspaceToMonitor = "move-workspace-to-monitor"
     case openSidebar = "open-sidebar"
     case palette
     case project
     case reloadConfig = "reload-config"
     case resize
+    case undoLayout = "undo-layout"
+    case retile
+    case scrollingCenter = "scrolling-center"
+    case scrollingFocus = "scrolling-focus"
+    case scrollingMinimap = "scrolling-minimap"
+    case scrollingMove = "scrolling-move"
+    case scrollingPan = "scrolling-pan"
+    case scrollingPin = "scrolling-pin"
+    case scrollingWidth = "scrolling-width"
     case split
     case stackWith = "stack-with"
+    case state
     case subscribe
     case summonWorkspace = "summon-workspace"
     case swap
+    case swapWithMaster = "swap-with-master"
     case triggerBinding = "trigger-binding"
-    case volume
     case workspace
     case workspaceBackAndForth = "workspace-back-and-forth"
+    case workspaceLayout = "workspace-layout"
 }
 
 func initSubcommands() -> [String: any SubCommandParserProtocol] {
@@ -78,6 +91,8 @@ func initSubcommands() -> [String: any SubCommandParserProtocol] {
                 result[kind.rawValue] = SubCommandParser(FocusBackAndForthCmdArgs.init)
             case .focusMonitor:
                 result[kind.rawValue] = SubCommandParser(parseFocusMonitorCmdArgs)
+            case .scratchpad:
+                result[kind.rawValue] = SubCommandParser(parseScratchpadCmdArgs)
             case .fullscreen:
                 result[kind.rawValue] = SubCommandParser(parseFullscreenCmdArgs)
             case .joinWith:
@@ -114,6 +129,8 @@ func initSubcommands() -> [String: any SubCommandParserProtocol] {
                 result[kind.rawValue] = SubCommandParser(parseMoveNodeToProjectCmdArgs)
             case .moveNodeToWorkspace:
                 result[kind.rawValue] = SubCommandParser(parseMoveNodeToWorkspaceCmdArgs)
+            case .moveWorkspaceOrder:
+                result[kind.rawValue] = SubCommandParser(MoveWorkspaceOrderCmdArgs.init)
             case .moveWorkspaceToMonitor:
                 result[kind.rawValue] = SubCommandParser(parseWorkspaceToMonitorCmdArgs)
                 // deprecated
@@ -132,18 +149,40 @@ func initSubcommands() -> [String: any SubCommandParserProtocol] {
                 result[kind.rawValue] = SubCommandParser(parseSplitCmdArgs)
             case .stackWith:
                 result[kind.rawValue] = SubCommandParser(StackWithCmdArgs.init)
+            case .state:
+                result[kind.rawValue] = SubCommandParser(StateCmdArgs.init)
             case .subscribe:
                 result[kind.rawValue] = SubCommandParser(parseSubscribeCmdArgs)
             case .summonWorkspace:
                 result[kind.rawValue] = SubCommandParser(SummonWorkspaceCmdArgs.init)
+            case .swapWithMaster:
+                result[kind.rawValue] = SubCommandParser(SwapWithMasterCmdArgs.init)
             case .swap:
                 result[kind.rawValue] = SubCommandParser(parseSwapCmdArgs)
             case .triggerBinding:
                 result[kind.rawValue] = SubCommandParser(parseTriggerBindingCmdArgs)
-            case .volume:
-                result[kind.rawValue] = SubCommandParser(VolumeCmdArgs.init)
             case .workspace:
                 result[kind.rawValue] = SubCommandParser(parseWorkspaceCmdArgs)
+            case .workspaceLayout:
+                result[kind.rawValue] = SubCommandParser(parseWorkspaceLayoutCmdArgs)
+            case .undoLayout:
+                result[kind.rawValue] = SubCommandParser(UndoLayoutCmdArgs.init)
+            case .retile:
+                result[kind.rawValue] = SubCommandParser(RetileCmdArgs.init)
+            case .scrollingCenter:
+                result[kind.rawValue] = SubCommandParser(ScrollingCenterCmdArgs.init)
+            case .scrollingFocus:
+                result[kind.rawValue] = SubCommandParser(ScrollingFocusCmdArgs.init)
+            case .scrollingMinimap:
+                result[kind.rawValue] = SubCommandParser(ScrollingMinimapCmdArgs.init)
+            case .scrollingMove:
+                result[kind.rawValue] = SubCommandParser(ScrollingMoveCmdArgs.init)
+            case .scrollingPan:
+                result[kind.rawValue] = SubCommandParser(ScrollingPanCmdArgs.init)
+            case .scrollingPin:
+                result[kind.rawValue] = SubCommandParser(ScrollingPinCmdArgs.init)
+            case .scrollingWidth:
+                result[kind.rawValue] = SubCommandParser(ScrollingWidthCmdArgs.init)
             case .workspaceBackAndForth:
                 result[kind.rawValue] = SubCommandParser(WorkspaceBackAndForthCmdArgs.init)
         }

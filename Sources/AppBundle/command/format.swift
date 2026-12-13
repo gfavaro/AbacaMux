@@ -65,10 +65,10 @@ extension [FormatObject] {
         let result = cellTable
             .transposed()
             .map { column in
-                let columndWidth = column.map { $0.value.count }.max().orDie()
+                let columnWidth = column.map { $0.value.count }.max().orDie()
                 return column.map {
                     $0.rightPadding
-                        ? $0.value + String(repeating: " ", count: columndWidth - $0.value.count)
+                        ? $0.value + String(repeating: " ", count: columnWidth - $0.value.count)
                         : $0.value
                 }
             }
@@ -149,11 +149,13 @@ extension String {
                     case .workspaceVisible: .success(.bool(w.isVisible))
                     case .workspaceFocused: .success(.bool(focus.workspace == w))
                     case .workspaceRootContainerLayout: .success(.string(toLayoutString(tc: w.rootTilingContainer)))
+                    case .workspaceLayout: .success(.string(w.layoutName))
                 }
             case (.monitor(let m), .monitor(let f)):
                 return switch f {
                     case .monitorId_oneBased: .success(m.monitorId_oneBased.map { .int($0) } ?? .string("NULL-MONITOR-ID"))
                     case .monitorAppKitNsScreenScreensId: .success(.int(m.monitorAppKitNsScreenScreensId))
+                    case .monitorUuid: .success(.string(m.displayUUID ?? ""))
                     case .monitorName: .success(.string(m.name))
                     case .monitorIsMain: .success(.bool(m.isMain))
                 }
@@ -185,6 +187,8 @@ private func toLayoutString(tc: TilingContainer) -> String {
     switch (tc.layout, tc.orientation) {
         case (.tiles, .h): return LayoutCmdArgs.LayoutDescription.h_tiles.rawValue
         case (.tiles, .v): return LayoutCmdArgs.LayoutDescription.v_tiles.rawValue
+        case (.dwindle, .h), (.dwindle, .v): return "dwindle"
+        case (.master, _): return "master"
         case (.tabGroup, .h): return LayoutCmdArgs.LayoutDescription.hTabGroup.rawValue
         case (.tabGroup, .v): return LayoutCmdArgs.LayoutDescription.vTabGroup.rawValue
     }

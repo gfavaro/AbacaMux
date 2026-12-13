@@ -3,15 +3,22 @@ import Common
 
 struct LayoutCommand: Command {
     let args: LayoutCmdArgs
-    /*conforms*/ let shouldResetClosedWindowsCache = true
+    /*conforms*/ var shouldResetClosedWindowsCache: Bool { !args.forNextDetectedWindow }
 
     func run(_ env: CmdEnv, _ io: CmdIo) async throws -> Bool {
+        if args.forNextDetectedWindow {
+            guard args.toggleBetween.val.count == 1,
+                  let layout = args.toggleBetween.val.first, layout == .floating || layout == .tiling else {
+                return io.err("--for-next-detected-window allows exactly one tiling|floating argument")
+            }
+            layoutForNextDetectedWindow = layout
+            return true
+        }
         guard let target = args.resolveTargetOrReportError(env, io) else { return false }
         guard let window = target.windowOrNil else {
             return io.err(noWindowIsFocused)
         }
-        let targetDescription = args.toggleBetween.val.first(where: { !window.matchesDescription($0) })
-            ?? args.toggleBetween.val.first.orDie()
+        let targetDescription = nextLayout(in: args.toggleBetween.val, matching: { window.matchesDescription($0) })
         if window.matchesDescription(targetDescription) { return false }
         switch targetDescription {
             case .hTabGroup:
@@ -26,6 +33,12 @@ struct LayoutCommand: Command {
                 return changeTilingLayout(io, targetLayout: .tabGroup, targetOrientation: nil, window: window)
             case .tiles:
                 return changeTilingLayout(io, targetLayout: .tiles, targetOrientation: nil, window: window)
+            case .auto:
+                guard let parent = window.parent as? TilingContainer, parent.layout == .dwindle else {
+                    return io.err("Automatic orientation requires dwindle layout")
+                }
+                parent.dwindleOrientation = nil
+                return true
             case .horizontal:
                 return changeTilingLayout(io, targetLayout: nil, targetOrientation: .h, window: window)
             case .vertical:
@@ -40,25 +53,35 @@ struct LayoutCommand: Command {
                     case .tilingContainer:
                         return true // Nothing to do
                     case .workspace(let workspace):
-                        window.lastFloatingSize = try await window.getAxSize() ?? window.lastFloatingSize
+                        let size = try await window.getAxSize()
+                        window.lastFloatingSize = size ?? window.lastFloatingSize
                         try await window.relayoutWindow(on: workspace, forceTile: true)
+                        window.workspaceAssignmentIsExplicit = false
                         return true
                 }
             case .floating:
                 let workspace = target.workspace
                 window.bindAsFloatingWindow(to: workspace)
+                window.workspaceAssignmentIsExplicit = false
                 if let size = window.lastFloatingSize { window.setAxFrame(nil, size) }
                 return true
         }
     }
 }
 
+@MainActor var layoutForNextDetectedWindow: LayoutCmdArgs.LayoutDescription?
+
 @MainActor private func changeTilingLayout(_ io: CmdIo, targetLayout: Layout?, targetOrientation: Orientation?, window: Window) -> Bool {
     guard let parent = window.parent else { return false }
     switch parent.cases {
-        case .tilingContainer(let parent):
+        case .tilingContainer(let immediateParent):
+            let parent = immediateParent
+            let requestedOrientation = targetOrientation
             let targetOrientation = targetOrientation ?? parent.orientation
             let targetLayout = targetLayout ?? parent.layout
+            if targetLayout == .dwindle, let requestedOrientation {
+                parent.dwindleOrientation = requestedOrientation
+            }
             parent.layout = targetLayout
             parent.changeOrientation(targetOrientation)
             return true
@@ -69,16 +92,18 @@ struct LayoutCommand: Command {
 }
 
 extension Window {
-    fileprivate func matchesDescription(_ layout: LayoutCmdArgs.LayoutDescription) -> Bool {
+    @MainActor fileprivate func matchesDescription(_ layout: LayoutCmdArgs.LayoutDescription) -> Bool {
+        let layoutParent = parent as? TilingContainer
         return switch layout {
-            case .tabGroup:   (parent as? TilingContainer)?.layout == .tabGroup
-            case .tiles:       (parent as? TilingContainer)?.layout == .tiles
-            case .horizontal:  (parent as? TilingContainer)?.orientation == .h
-            case .vertical:    (parent as? TilingContainer)?.orientation == .v
-            case .hTabGroup:   (parent as? TilingContainer).map { $0.layout == .tabGroup && $0.orientation == .h } == true
-            case .vTabGroup:   (parent as? TilingContainer).map { $0.layout == .tabGroup && $0.orientation == .v } == true
-            case .h_tiles:     (parent as? TilingContainer).map { $0.layout == .tiles && $0.orientation == .h } == true
-            case .v_tiles:     (parent as? TilingContainer).map { $0.layout == .tiles && $0.orientation == .v } == true
+            case .tabGroup:   layoutParent?.layout == .tabGroup
+            case .tiles:       layoutParent?.layout == .tiles
+            case .auto: layoutParent.map { $0.layout == .dwindle && $0.dwindleOrientation == nil } == true
+            case .horizontal: layoutParent.map { ($0.layout == .dwindle ? $0.dwindleOrientation : $0.orientation) == .h } == true
+            case .vertical: layoutParent.map { ($0.layout == .dwindle ? $0.dwindleOrientation : $0.orientation) == .v } == true
+            case .hTabGroup:   layoutParent.map { $0.layout == .tabGroup && $0.orientation == .h } == true
+            case .vTabGroup:   layoutParent.map { $0.layout == .tabGroup && $0.orientation == .v } == true
+            case .h_tiles:     layoutParent.map { $0.layout == .tiles && $0.orientation == .h } == true
+            case .v_tiles:     layoutParent.map { $0.layout == .tiles && $0.orientation == .v } == true
             case .tiling:      parent is TilingContainer
             case .floating:    parent is Workspace
         }

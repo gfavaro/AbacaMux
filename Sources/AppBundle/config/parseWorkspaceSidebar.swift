@@ -2,6 +2,14 @@ import Foundation
 import TOMLKit
 
 private let workspaceSidebarParser: [String: any ParserProtocol<WorkspaceSidebarConfig>] = [
+    "position": Parser(\.position) { raw, backtrace in
+        parseString(raw, backtrace).flatMap { WorkspaceSidebarPosition(rawValue: $0).orFailure(.semantic(backtrace, "Possible values: left, right")) }
+    },
+    "height-mode": Parser(\.heightMode) { raw, backtrace in
+        parseString(raw, backtrace).flatMap { value in
+            WorkspaceSidebarHeightMode(rawValue: value).map { Optional($0) }.orFailure(.semantic(backtrace, "Possible values: standard, centered, full"))
+        }
+    },
     "enabled": Parser(\.enabled, parseBool),
     "enable-focus": Parser(\.enableFocus, parseBool),
     "stay-on-top": Parser(\.stayOnTop, parseBool),
@@ -12,22 +20,16 @@ private let workspaceSidebarParser: [String: any ParserProtocol<WorkspaceSidebar
     "monitor": Parser(\.monitor) { value, backtrace, errors in
         parseMonitorDescriptions(value, backtrace, &errors)
     },
-    "show-status-pills": Parser(\.showStatusPills, parseBool),
     "show-clock": Parser(\.showClock, parseBool),
     "show-seconds": Parser(\.showSeconds, parseBool),
     "show-date": Parser(\.showDate, parseBool),
     "show-weekday": Parser(\.showWeekday, parseBool),
+    "menu-bar-background": Parser(\.menuBarBackground, parseBool),
+    "frosted-tint": Parser(\.frostedTint, parseWorkspaceSidebarFrostedTint),
     "chrome-style": Parser(\.chromeStyle, parseChromeStyle),
     "solid-chrome-color": Parser(\.solidChromeColor, parseChromeSolidColor),
     "solid-chrome-custom-color": Parser(\.solidChromeCustomColor, parseChromeSolidCustomColor),
-    "use-liquid-glass": Parser(\.chromeStyle) { raw, backtrace in
-        parseBool(raw, backtrace).map { $0 ? .liquidGlass : .solid }
-    },
-    "menu-bar-reserve-height": Parser(\.menuBarReserveHeight, parseWorkspaceSidebarMenuBarReserveHeight),
-    "project-deletion-action": Parser(\.projectDeletionAction, parseWorkspaceProjectDeletionAction),
     "workspace-labels": Parser(\.workspaceLabels, parseWorkspaceSidebarLabels),
-    "project-labels": Parser(\.projectLabels, parseWorkspaceSidebarLabels),
-    "project-colors": Parser(\.projectColors, parseWorkspaceSidebarProjectColors),
 ]
 
 func parseWorkspaceSidebar(
@@ -58,6 +60,15 @@ private func parseChromeSolidCustomColor(_ raw: TOMLValueConvertible, _ backtrac
     }
 }
 
+private func parseWorkspaceSidebarFrostedTint(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<WorkspaceSidebarFrostedTint> {
+    parseString(raw, backtrace).flatMap { value in
+        WorkspaceSidebarFrostedTint(rawValue: value).orFailure(.semantic(
+            backtrace,
+            "Possible values: \(WorkspaceSidebarFrostedTint.allCases.map(\.rawValue).joined(separator: ", "))",
+        ))
+    }
+}
+
 private func parseChromeStyle(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<ChromeStyle> {
     parseString(raw, backtrace).flatMap { rawValue in
         ChromeStyle(rawValue: rawValue).orFailure(.semantic(
@@ -81,37 +92,31 @@ private func parseWorkspaceSidebarWidth(_ raw: TOMLValueConvertible, _ backtrace
         .filter(.semantic(backtrace, "Must be greater than 0")) { $0 > 0 }
 }
 
-private func parseWorkspaceSidebarMenuBarReserveHeight(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<Int> {
-    parseInt(raw, backtrace)
-        .filter(.semantic(backtrace, "Must be greater than or equal to 0")) { $0 >= 0 }
-}
-
-private func parseWorkspaceProjectDeletionAction(
-    _ raw: TOMLValueConvertible,
-    _ backtrace: TomlBacktrace,
-) -> ParsedToml<WorkspaceProjectDeletionAction> {
-    parseString(raw, backtrace).flatMap { rawValue in
-        WorkspaceProjectDeletionAction(rawValue: rawValue)
-            .orFailure(.semantic(
-                backtrace,
-                "Possible values: \(WorkspaceProjectDeletionAction.allCases.map(\.rawValue).joined(separator: ", "))",
-            ))
-    }
-}
-
 private func parseWorkspaceSidebarLabels(
     _ raw: TOMLValueConvertible,
     _ backtrace: TomlBacktrace,
     _ errors: inout [TomlParseError],
+) -> [String: String] {
+    parseWorkspaceSidebarStringTable(raw, backtrace, &errors) { label, _, _ in label }
+}
+
+/// Parses a table of string values; `transform` may reject a value by returning nil.
+private func parseWorkspaceSidebarStringTable(
+    _ raw: TOMLValueConvertible,
+    _ backtrace: TomlBacktrace,
+    _ errors: inout [TomlParseError],
+    transform: (_ value: String, _ backtrace: TomlBacktrace, _ errors: inout [TomlParseError]) -> String?,
 ) -> [String: String] {
     guard let rawTable = raw.table else {
         errors += [expectedActualTypeError(expected: .table, actual: raw.type, backtrace)]
         return [:]
     }
     var result: [String: String] = [:]
-    for (workspaceName, rawLabel) in rawTable {
-        if let label = parseString(rawLabel, backtrace + .key(workspaceName)).getOrNil(appendErrorTo: &errors) {
-            result[workspaceName] = label
+    for (key, rawValue) in rawTable {
+        let valueBacktrace = backtrace + .key(key)
+        guard let value = parseString(rawValue, valueBacktrace).getOrNil(appendErrorTo: &errors) else { continue }
+        if let transformed = transform(value, valueBacktrace, &errors) {
+            result[key] = transformed
         }
     }
     return result
@@ -129,24 +134,3 @@ func normalizedWorkspaceSidebarColorHex(_ raw: String) -> String? {
     return "#\(hex.uppercased())"
 }
 
-private func parseWorkspaceSidebarProjectColors(
-    _ raw: TOMLValueConvertible,
-    _ backtrace: TomlBacktrace,
-    _ errors: inout [TomlParseError],
-) -> [String: String] {
-    guard let rawTable = raw.table else {
-        errors += [expectedActualTypeError(expected: .table, actual: raw.type, backtrace)]
-        return [:]
-    }
-    var result: [String: String] = [:]
-    for (projectId, rawColor) in rawTable {
-        let colorBacktrace = backtrace + .key(projectId)
-        guard let color = parseString(rawColor, colorBacktrace).getOrNil(appendErrorTo: &errors) else { continue }
-        guard let normalized = normalizedWorkspaceSidebarColorHex(color) else {
-            errors.append(.semantic(colorBacktrace, "Must be a hex color like '#RRGGBB'"))
-            continue
-        }
-        result[projectId] = normalized
-    }
-    return result
-}

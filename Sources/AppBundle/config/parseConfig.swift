@@ -21,7 +21,10 @@ func readConfig(forceConfigUrl: URL? = nil) -> Result<(Config, URL), String> {
                 return .failure(msg)
         }
     }
-    let (parsedConfig, errors) = (try? String(contentsOf: configUrl, encoding: .utf8)).map { parseConfig($0) } ?? (defaultConfig, [])
+    let text: String
+    do { text = try String(contentsOf: configUrl, encoding: .utf8) }
+    catch { return .failure("Failed to read \(configUrl.path): \(error.localizedDescription)") }
+    let (parsedConfig, errors) = parseConfig(text)
 
     if errors.isEmpty {
         return .success((parsedConfig, configUrl))
@@ -42,30 +45,54 @@ private let persistentWorkspacesKey = "persistent-workspaces"
 // For every new config option you add, think:
 // 1. Does it make sense to have different value
 // 2. Prefer commands and commands flags over toml options if possible
+/// Every root key the configuration accepts; the editor schema must list the same ones.
+var configRootKeys: Set<String> { Set(configParser.keys) }
+
 private let configParser: [String: any ParserProtocol<Config>] = [
+    "appearance": Parser(\.appearance) { raw, backtrace in
+        parseString(raw, backtrace).flatMap {
+            AppAppearance(rawValue: $0).orFailure(.semantic(backtrace, "Possible values: system, light, dark"))
+        }
+    },
+    "accent-color": Parser(\.accentColor) { raw, backtrace in
+        parseString(raw, backtrace).flatMap {
+            normalizedWorkspaceSidebarColorHex($0).map { .success($0) } ?? .failure(.semantic(backtrace, "Use #RRGGBB"))
+        }
+    },
     "config-version": Parser(\.configVersion, parseConfigVersion),
 
-    "after-login-command": Parser(\.afterLoginCommand, parseAfterLoginCommand),
     "after-startup-command": Parser(\.afterStartupCommand) { parseCommandOrCommands($0).toParsedToml($1) },
 
+    "on-display-changed": Parser(\.onDisplayChanged) { parseCommandOrCommands($0).toParsedToml($1) },
     "on-focus-changed": Parser(\.onFocusChanged) { parseCommandOrCommands($0).toParsedToml($1) },
     "on-mode-changed": Parser(\.onModeChanged) { parseCommandOrCommands($0).toParsedToml($1) },
     "on-focused-monitor-changed": Parser(\.onFocusedMonitorChanged) { parseCommandOrCommands($0).toParsedToml($1) },
-    // "on-focused-workspace-changed": Parser(\.onFocusedWorkspaceChanged, { parseCommandOrCommands($0).toParsedToml($1) }),
 
     "enable-normalization-flatten-containers": Parser(\.enableNormalizationFlattenContainers, parseBool),
     "enable-normalization-opposite-orientation-for-nested-containers": Parser(\.enableNormalizationOppositeOrientationForNestedContainers, parseBool),
 
-    "default-root-container-layout": Parser(\.defaultRootContainerLayout, parseLayout),
+    "default-root-container-layout": Parser(\.defaultRootLayoutChoice, parseDefaultRootLayout),
     "default-root-container-orientation": Parser(\.defaultRootContainerOrientation, parseDefaultContainerOrientation),
 
+    "start-workspaces-on-main-monitor": Parser(\.startWorkspacesOnMainMonitor, parseBool),
     "start-at-login": Parser(\.startAtLogin, parseBool),
+    "noop-beep": Parser(\.noopBeep, parseBool),
     "auto-reload-config": Parser(\.autoReloadConfig, parseBool),
     "automatically-unhide-macos-hidden-apps": Parser(\.automaticallyUnhideMacosHiddenApps, parseBool),
     "automatically-tile-new-windows": Parser(\.automaticallyTileNewWindows, parseBool),
     "enable-shake-to-toggle-tiling": Parser(\.enableShakeToToggleTiling, parseBool),
-    "shortcuts-preset": Parser(\.shortcutsPreset, parseShortcutsPreset),
-    "tab-group-padding": Parser(\.tabGroupPadding, parseInt),
+    "window-actions-hold": Parser(\.windowActionsHold) { raw, backtrace in
+        parseString(raw, backtrace).flatMap {
+            WindowActionsHold(rawValue: $0).orFailure(.semantic(backtrace, "Possible values: off, option-shift, control-shift, command-shift"))
+        }
+    },
+    "window-actions-delay-ms": Parser(\.windowActionsDelayMs) { raw, backtrace in
+        parseInt(raw, backtrace).filter(.semantic(backtrace, "Must be between 0 and 5000")) { (0 ... 5000).contains($0) }
+    },
+    "scratchpad-enabled": Parser(\.scratchpadEnabled, parseBool),
+    "focus-follows-mouse": Parser(\.focusFollowsMouse, parseBool),
+    "master": Parser(\.master, parseMaster),
+    "follow-app-activation": Parser(\.followAppActivation, parseFollowAppActivation),
     persistentWorkspacesKey: Parser(\.persistentWorkspaces, parsePersistentWorkspaces),
     "exec-on-workspace-change": Parser(\.execOnWorkspaceChange, parseArrayOfStrings),
     "exec": Parser(\.execConfig, parseExecConfig),
@@ -74,15 +101,25 @@ private let configParser: [String: any ParserProtocol<Config>] = [
     modeConfigRootKey: Parser(\.modes, skipParsing(Config().modes)), // Parsed manually
 
     "auto-add-new-windows-to-tab-group": Parser(\.autoAddNewWindowsToTabGroup, parseBool),
+    "fullscreen-height": Parser(\.fullscreenHeight, parseFullscreenWidth),
+    "fullscreen-width": Parser(\.fullscreenWidth, parseFullscreenWidth),
+    "display": Parser(\.displayWindowSettings, parseDisplayWindowSettings),
+    "single-window-aspect-ratio": Parser(\.singleWindowAspectRatio, parseSingleWindowAspectRatio),
     "gaps": Parser(\.gaps, parseGaps),
+    "workspace-swipe": Parser(\.workspaceSwipe, parseWorkspaceSwipe),
+    "scrolling": Parser(\.scrolling, parseScrolling),
+    "labs": Parser(\.labs, parseLabs),
     "workspace-sidebar": Parser(\.workspaceSidebar, parseWorkspaceSidebar),
+    "menu-bar": Parser(\.menuBar, parseMenuBar),
     "window-tabs": Parser(\.windowTabs, parseWindowTabs),
+    "borders": Parser(\.windowBorders, parseWindowBorders),
+    "modifiers": Parser(\.modifierSides, parseModifierSides),
+    "animations": Parser(\.animations, parseAnimations),
+    "workspace": Parser(\.workspaceLayouts, parseWorkspaceLayouts),
     "workspace-to-monitor-force-assignment": Parser(\.workspaceToMonitorForceAssignment, parseWorkspaceToMonitorAssignment),
     "on-window-detected": Parser(\.onWindowDetected, parseOnWindowDetectedArray),
 
     // Deprecated
-    "non-empty-workspaces-root-containers-layout-on-startup": Parser(\._nonEmptyWorkspacesRootContainersLayoutOnStartup, parseStartupRootContainerLayout),
-    "indent-for-nested-containers-with-the-same-orientation": Parser(\._indentForNestedContainersWithTheSameOrientation, parseIndentForNestedContainersWithTheSameOrientation),
 ]
 
 extension ParsedCmd where T == any Command {
@@ -104,14 +141,6 @@ extension Command {
     }
 }
 
-func parseAfterLoginCommand(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<[any Command]> {
-    if let array = raw.array, array.count == 0 {
-        return .success([])
-    }
-    let msg = "after-login-command is deprecated since AeroSpace 0.19.0. https://github.com/nikitabobko/AeroSpace/issues/1482"
-    return .failure(.semantic(backtrace, msg))
-}
-
 func parseCommandOrCommands(_ raw: TOMLValueConvertible) -> Parsed<[any Command]> {
     if let rawString = raw.string {
         return parseCommand(rawString).toEither().map { [$0] }
@@ -128,10 +157,26 @@ func parseCommandOrCommands(_ raw: TOMLValueConvertible) -> Parsed<[any Command]
     }
 }
 
+/// Last parsed text and its result. The file watcher and a manual reload
+/// routinely re-read byte-identical config; parsing is pure (same text,
+/// same Config/errors), so an identical reload reuses the result instead
+/// of re-running the full TOML + binding parse. Config is a value type, so
+/// callers mutating their copy cannot disturb the cached one.
+@MainActor private var lastParsedConfig: (text: String, config: Config, errors: [TomlParseError])?
+
 @MainActor func parseConfig(_ rawToml: String) -> (config: Config, errors: [TomlParseError]) { // todo change return value to Result
+    if let last = lastParsedConfig, last.text == rawToml {
+        return (last.config, last.errors)
+    }
+    let result = parseConfigUncached(rawToml)
+    lastParsedConfig = (rawToml, result.config, result.errors)
+    return result
+}
+
+@MainActor private func parseConfigUncached(_ rawToml: String) -> (config: Config, errors: [TomlParseError]) {
     let rawTable: TOMLTable
     do {
-        rawTable = try TOMLTable(string: rawToml)
+        rawTable = try TOMLTable(string: migratingLegacyMinimumWorkspaceCount(in: rawToml))
     } catch let e as TOMLParseError {
         return (defaultConfig, [.syntax(e.debugDescription)])
     } catch let e {
@@ -141,17 +186,23 @@ func parseCommandOrCommands(_ raw: TOMLValueConvertible) -> Parsed<[any Command]
     var errors: [TomlParseError] = []
 
     var config = rawTable.parseTable(Config(), configParser, .emptyRoot, &errors)
+    // Omitted width uses Dinky's full-width default. Only an explicit legacy key
+    // retains the old aspect-ratio behavior until a width is configured.
+    if config.fullscreenWidth == nil && !rawTable.contains(key: "single-window-aspect-ratio") {
+        config.fullscreenWidth = 1.0
+    }
 
     if let mapping = rawTable[keyMappingConfigRootKey].flatMap({ parseKeyMapping($0, .rootKey(keyMappingConfigRootKey), &errors) }) {
         config.keyMapping = mapping
     }
 
-    // Parse modeConfigRootKey after keyMappingConfigRootKey
-    if let modes = rawTable[modeConfigRootKey].flatMap({ parseModes($0, .rootKey(modeConfigRootKey), &errors, config.keyMapping.resolve()) }) {
+    // Parse modeConfigRootKey after keyMappingConfigRootKey. Resolving the
+    // key mapping walks the whole mapping table, so resolve it once.
+    let resolvedKeyMapping = config.keyMapping.resolve()
+    if let modes = rawTable[modeConfigRootKey].flatMap({ parseModes($0, .rootKey(modeConfigRootKey), &errors, resolvedKeyMapping) }) {
         config.modes = modes
     }
-    applyShortcutsPreset(&config, mapping: config.keyMapping.resolve(), errors: &errors)
-    let shouldValidateMainMode = rawTable.contains(key: modeConfigRootKey) || config.shortcutsPreset != .none
+    let shouldValidateMainMode = rawTable.contains(key: modeConfigRootKey)
     if shouldValidateMainMode && !config.modes.keys.contains(mainModeId) {
         errors += [.semantic(.rootKey(modeConfigRootKey), "Please specify '\(mainModeId)' mode")]
     }
@@ -170,6 +221,9 @@ func parseCommandOrCommands(_ raw: TOMLValueConvertible) -> Parsed<[any Command]
             .toOrderedSet()
     }
 
+    config.labsScrollingMinimapEnabled = config.labs.scrollingMinimap
+        ?? configIndicatesScrollingUse(config, hasScrollingTable: rawTable.contains(key: "scrolling"))
+
     if config.enableNormalizationFlattenContainers {
         let containsSplitCommand = config.modes.values.lazy.flatMap { $0.bindings.values }
             .flatMap { $0.commands }
@@ -181,7 +235,7 @@ func parseCommandOrCommands(_ raw: TOMLValueConvertible) -> Parsed<[any Command]
                 The config contains:
                 1. usage of 'split' command
                 2. enable-normalization-flatten-containers = true
-                These two settings don't play nicely together. 'split' command has no effect when enable-normalization-flatten-containers is disabled.
+                These two settings don't play nicely together. 'split' command has no effect when enable-normalization-flatten-containers is enabled.
 
                 My recommendation: keep the normalizations enabled, and prefer 'join-with' over 'split'.
                 """,
@@ -189,14 +243,6 @@ func parseCommandOrCommands(_ raw: TOMLValueConvertible) -> Parsed<[any Command]
         }
     }
     return (config, errors)
-}
-
-func parseIndentForNestedContainersWithTheSameOrientation(
-    _ _: TOMLValueConvertible,
-    _ backtrace: TomlBacktrace,
-) -> ParsedToml<Void> {
-    let msg = "Deprecated. Please drop it from the config. See https://github.com/nikitabobko/AeroSpace/issues/96"
-    return .failure(.semantic(backtrace, msg))
 }
 
 func parseConfigVersion(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<Int> {
@@ -215,7 +261,8 @@ func parseString(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> Par
 }
 
 func parseSimpleType<T>(_ raw: TOMLValueConvertible) -> T? {
-    (raw.int as? T) ?? (raw.string as? T) ?? (raw.bool as? T)
+    if T.self == Double.self { return (raw.double ?? raw.int.map(Double.init)) as? T }
+    return (raw.int as? T) ?? (raw.string as? T) ?? (raw.bool as? T)
 }
 
 func parseTomlArray(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<TOMLArray> {
@@ -236,29 +283,12 @@ func parseTable<T: ConvenienceCopyable>(
     return table.parseTable(initial, fieldsParser, backtrace, &errors)
 }
 
-private func parseStartupRootContainerLayout(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<Void> {
-    parseString(raw, backtrace)
-        .filter(.semantic(backtrace, "'non-empty-workspaces-root-containers-layout-on-startup' is deprecated. Please drop it from your config")) { raw in raw == "smart" }
-        .map { _ in () }
-}
-
-private func parseLayout(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<Layout> {
-    parseString(raw, backtrace)
-        .flatMap { $0.parseLayout().orFailure(.semantic(backtrace, "Can't parse layout '\($0)'")) }
-}
-
-private func parseShortcutsPreset(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<ShortcutsPreset> {
-    parseString(raw, backtrace)
-        .flatMap { rawValue in
-            ShortcutsPreset(rawValue: rawValue)
-                .orFailure(.semantic(backtrace, "Can't parse shortcuts preset '\(rawValue)'. Possible values: (none)"))
-        }
-}
-
-@MainActor
-private func applyShortcutsPreset(_ config: inout Config, mapping: [String: Key], errors: inout [TomlParseError]) {
-    guard config.shortcutsPreset == .rectangle else { return }
-    errors += [.semantic(.rootKey("shortcuts-preset"), "The 'rectangle' shortcuts preset has been removed")]
+private func parseDefaultRootLayout(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<DefaultRootLayoutChoice> {
+    parseString(raw, backtrace).flatMap { value in
+        if value == "scrolling" { return .success(.scrolling) }
+        return value.parseLayout().map(DefaultRootLayoutChoice.container)
+            .orFailure(.semantic(backtrace, "Can't parse layout '\(value)'"))
+    }
 }
 
 private func skipParsing<T: Sendable>(_ value: T) -> @Sendable (_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<T> {
@@ -268,12 +298,17 @@ private func skipParsing<T: Sendable>(_ value: T) -> @Sendable (_ raw: TOMLValue
 private func parsePersistentWorkspaces(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<OrderedSet<String>> {
     parseArrayOfStrings(raw, backtrace)
         .flatMap { arr in
+            for (index, name) in arr.enumerated() {
+                if let failure = WorkspaceName.parse(name).failureOrNil {
+                    return .failure(.semantic(backtrace + .index(index), "Invalid workspace name '\(name)': \(failure)"))
+                }
+            }
             let set = arr.toOrderedSet()
             return set.count == arr.count ? .success(set) : .failure(.semantic(backtrace, "Contains duplicated workspace names"))
         }
 }
 
-private func parseArrayOfStrings(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<[String]> {
+func parseArrayOfStrings(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<[String]> {
     parseTomlArray(raw, backtrace)
         .flatMap { arr in
             arr.enumerated().mapAllOrFailure { (index, elem) in
@@ -297,4 +332,25 @@ extension Parsed where Failure == String {
 
 func parseBool(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<Bool> {
     raw.bool.orFailure(expectedActualTypeError(expected: .bool, actual: raw.type, backtrace))
+}
+
+/// Existing Scrolling use keeps the Labs feature on when `[labs]` is
+/// absent, so an upgrade never silently breaks bindings or layouts.
+/// The starter's `[workspace-swipe] enabled = true` alone does not count:
+/// it ships on by default, so counting it would enable Labs for everyone.
+private func configIndicatesScrollingUse(_ config: Config, hasScrollingTable: Bool) -> Bool {
+    if hasScrollingTable || config.defaultWorkspaceScrolling { return true }
+    if config.workspaceLayouts.values.contains(where: { layout in
+        layout.defaults.layout == .scrolling
+            || layout.displays.contains { $0.settings.layout == .scrolling }
+    }) { return true }
+    let bindingCommands = config.modes.values.flatMap { mode in
+        mode.bindings.values.flatMap(\.commands)
+            + mode.tapBindings.values.flatMap(\.commands)
+            + mode.sequenceBindings.values.flatMap(\.commands)
+    }
+    let hookCommands = config.afterStartupCommand + config.onFocusChanged
+        + config.onFocusedMonitorChanged + config.onDisplayChanged + config.onModeChanged
+        + config.onWindowDetected.flatMap { $0.rawRun ?? [] }
+    return (bindingCommands + hookCommands).contains(where: isScrollingLabsCommand)
 }
