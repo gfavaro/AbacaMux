@@ -36,14 +36,13 @@ final class RefreshCoordinatorPolicyTest: XCTestCase {
         XCTAssertEqual(coordinator.pendingRefreshRequest?.optimisticallyPreLayoutWorkspaces, true)
     }
 
-    func testAMoveIsDroppedWhileAGeometryOrMouseResetSessionCoversIt() {
+    func testAMoveDuringAGeometrySessionCoalescesAndIsDroppedOnlyAgainstThePendingFollowUp() {
+        // The active session may be past its layout pass, so a move during it is owed a
+        // follow-up (upstream fix); only that pending follow-up makes another move redundant.
         let coordinator = RefreshCoordinator()
         running(coordinator, moved)
-        guard case .dropped = coordinator.admit(moved, optimisticallyPreLayoutWorkspaces: false) else { return XCTFail() }
-        running(coordinator, .resetManipulatedWithMouse)
-        guard case .dropped = coordinator.admit(moved, optimisticallyPreLayoutWorkspaces: false) else { return XCTFail() }
-        running(coordinator, .hotkeyBinding)
         guard case .coalesced = coordinator.admit(moved, optimisticallyPreLayoutWorkspaces: false) else { return XCTFail() }
+        guard case .dropped = coordinator.admit(moved, optimisticallyPreLayoutWorkspaces: false) else { return XCTFail() }
     }
 
     func testParkingRepairNeverReplacesOwedWork() {
