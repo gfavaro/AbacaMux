@@ -1,0 +1,195 @@
+import AppKit
+import Common
+import SwiftUI
+
+private let mapaPanelId = "AbacaMux.mapa"
+
+/// Fullscreen schematic overview of every workspace, grouped by monitor.
+/// Opens with the old palette shortcut (the palette fused into it):
+/// typing filters by workspace/app/title, arrows move over cards, Enter
+/// enters the space (or focuses the searched/Tab-selected window), Esc
+/// closes and restores focus. F2 or the pencil renames inline.
+@MainActor
+final class MapaPanel: NSPanelHud {
+    static let shared = MapaPanel()
+    private let hostingView = NSHostingView(rootView: AnyView(EmptyView()))
+    let model = MapaModel()
+    private(set) var isMapaActive = false
+    private var previousFocusedWindowId: UInt32?
+    private let loadCards: @MainActor () async -> [MapaWorkspaceCard]
+    private let nativePresentation: Bool
+
+    init(loadCards: (@MainActor () async -> [MapaWorkspaceCard])? = nil,
+         nativePresentation: Bool = true) {
+        self.loadCards = loadCards ?? { await buildMapaCards() }
+        self.nativePresentation = nativePresentation
+        super.init()
+        identifier = NSUserInterfaceItemIdentifier(mapaPanelId)
+        hasShadow = false
+        isFloatingPanel = true
+        isExcludedFromWindowsMenu = true
+        animationBehavior = .none
+        backgroundColor = .clear
+        applyWinMuxLayer(.overlay)
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        contentView = hostingView
+        hostingView.frame = contentView?.bounds ?? .zero
+        hostingView.autoresizingMask = [.width, .height]
+    }
+
+    func toggle() async {
+        if isMapaActive { dismiss(restoreFocus: true) } else { await show() }
+    }
+
+    func show() async {
+        guard !isMapaActive else { return }
+        isMapaActive = true
+        runtime.publicState.paletteVisible = true
+        requestPublicStateUpdate()
+        previousFocusedWindowId = focus.windowOrNil?.windowId
+        let cards = await loadCards()
+        guard isMapaActive else { return }
+        model.cards = cards
+        model.query = ""
+        model.selectedTileId = nil
+        model.renamingCardId = nil
+        model.selection = cards.firstIndex(where: \.isFocused) ?? 0
+        guard nativePresentation else { return }
+        // Fullscreen on the focused monitor, schematic only.
+        let monitorRect = focus.workspace.workspaceMonitor.rect
+        setFrame(
+            NSRect(x: monitorRect.topLeftX,
+                   y: (NSScreen.screens.first?.frame.maxY ?? 0) - monitorRect.topLeftY - monitorRect.height,
+                   width: monitorRect.width, height: monitorRect.height),
+            display: true, animate: false,
+        )
+        hostingView.rootView = AnyView(MapaView(
+            model: model,
+            onActivate: { [weak self] in self?.activateSelection() },
+            onDismiss: { [weak self] in self?.dismiss(restoreFocus: true) },
+            onRename: { workspaceName, displayName in
+                renameWorkspaceFromSidebar(workspaceName, displayName: displayName)
+            },
+        ))
+        orderFrontRegardless()
+        NSApp.activate(ignoringOtherApps: true)
+        makeKey()
+        if let field = hostingView.firstDescendant(ofType: NativeSearchField.self) {
+            makeFirstResponder(field)
+        }
+    }
+
+    func dismiss(restoreFocus: Bool) {
+        guard isMapaActive else { return }
+        isMapaActive = false
+        runtime.publicState.paletteVisible = false
+        requestPublicStateUpdate()
+        orderOut(nil)
+        hostingView.rootView = AnyView(EmptyView())
+        model.query = ""
+        model.renamingCardId = nil
+        if restoreFocus, let windowId = previousFocusedWindowId,
+           let window = Window.get(byId: windowId) {
+            window.nativeFocus()
+        }
+        previousFocusedWindowId = nil
+    }
+
+    /// Enter: focus the searched/Tab-selected window when there is one,
+    /// otherwise switch to the selected workspace.
+    func activateSelection() {
+        guard let card = model.selectedCard else { return }
+        let tile = model.enterTile
+        dismiss(restoreFocus: false)
+        if let tile {
+            selectWindow(tile.id)
+        } else {
+            runWorkspaceSidebarSession {
+                guard let workspace = Workspace.existing(byName: card.id) else { return }
+                _ = activateWorkspaceForUser(workspace, on: focus.workspace.workspaceMonitor)
+            }
+        }
+    }
+
+    private func selectWindow(_ windowId: UInt32) {
+        Task { @MainActor in
+            guard let token: RunSessionGuard = .isServerEnabled else { return }
+            await runUnattendedLightSession(.menuBarButton, token, shouldSchedulePostRefresh: true) {
+                guard let window = Window.get(byId: windowId) else {
+                    MessageModel.shared.message = Message(description: "Window no longer available",
+                                                          body: "It closed before the Mapa selection ran.")
+                    return
+                }
+                if window.parent is MacosMinimizedWindowsContainer, let nativeWindow = window as? MacWindow {
+                    do {
+                        guard try await restoreMinimizedWindow(nativeWindow) else {
+                            MessageModel.shared.message = Message(description: "Could not restore minimized window",
+                                                                  body: "The app did not confirm that the window was restored.")
+                            return
+                        }
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        MessageModel.shared.message = Message(description: "Could not restore minimized window",
+                                                              body: "The app did not confirm that the window was restored.")
+                        return
+                    }
+                }
+                if let window = window as? MacWindow, runtime.scratchpad.contains(window) {
+                    let workspace = runtime.scratchpad.presentedWorkspace(for: window) ?? focus.workspace
+                    if try await !runtime.scratchpad.reveal(window, on: workspace) {
+                        MessageModel.shared.message = Message(description: "Could not show scratchpad window",
+                                                              body: "Try again from the Scratchpad menu.")
+                    }
+                } else {
+                    bringWindowForward(windowId)
+                }
+            }
+        }
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, isMapaActive, model.renamingCardId == nil,
+           !overlayHasMarkedText(firstResponder) {
+            // F2 renames the selected card; typing keeps filtering.
+            if event.keyCode == 120, let card = model.selectedCard {
+                model.renameText = card.displayName
+                model.renamingCardId = card.id
+                return
+            }
+            if event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .shift],
+               event.charactersIgnoringModifiers?.lowercased() == "r", let card = model.selectedCard {
+                model.renameText = card.displayName
+                model.renamingCardId = card.id
+                return
+            }
+        }
+        super.sendEvent(event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        guard isMapaActive, !overlayHasMarkedText(firstResponder),
+              event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else {
+            super.keyDown(with: event); return
+        }
+        switch event.keyCode {
+        case 53:
+            if model.renamingCardId != nil { model.renamingCardId = nil } else { dismiss(restoreFocus: true) }
+        case 36, 76:
+            if model.renamingCardId == nil { activateSelection() } else { super.keyDown(with: event) }
+        default: super.keyDown(with: event)
+        }
+    }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+private extension NSView {
+    func firstDescendant<T: NSView>(ofType type: T.Type) -> T? {
+        for subview in subviews {
+            if let match = subview as? T ?? subview.firstDescendant(ofType: type) { return match }
+        }
+        return nil
+    }
+}

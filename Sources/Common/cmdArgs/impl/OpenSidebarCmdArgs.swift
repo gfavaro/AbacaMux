@@ -7,7 +7,8 @@ public struct OpenSidebarCmdArgs: CmdArgs {
         help: """
         USAGE: open-sidebar
 
-        Opens the workspace sidebar and arms type-to-search.
+        Opens the Mapa (the sidebar was retired; this binding now lands on
+        its fullscreen schematic replacement).
         """,
         flags: [:],
         posArgs: [],

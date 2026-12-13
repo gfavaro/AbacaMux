@@ -89,8 +89,19 @@ on-mode-changed = []
     outer.top = 12
     outer.right = 12
 
+# Mapa: fullscreen schematic overview of all workspaces (mapa-first).
+# The palette shortcut opens it; typing filters, arrows select, Enter
+# enters the space, F2 renames, Esc closes. Color follows accent-color
+# and the shared chrome theme below. Hover/gesture triggers are off by
+# default so they cannot collide with workspace swipe / Labs scrolling.
+[mapa]
+    hover-trigger = false
+    gesture = 'off'
+
+# Legacy: the sidebar surface was retired for the Mapa. This table still
+# parses; workspace labels and chrome theme keys below still apply.
 [workspace-sidebar]
-    enabled = true
+    enabled = false
     # Keep the sidebar above system UI such as the Dock. Set false to keep it
     # above ordinary app windows while allowing the Dock to appear over it.
     stay-on-top = true

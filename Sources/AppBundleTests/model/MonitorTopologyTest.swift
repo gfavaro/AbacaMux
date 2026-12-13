@@ -64,10 +64,11 @@ final class MonitorTopologyTest: XCTestCase {
         config.workspaceSidebar.monitor = [.main]
         config.gaps = .zero
 
-        XCTAssertEqual(main.visibleRectPaddedByOuterGaps.topLeftX, 54)
-        XCTAssertEqual(main.visibleRectPaddedByOuterGaps.width, 1866)
-        XCTAssertEqual(secondary.visibleRectPaddedByOuterGaps.topLeftX, 1974)
-        XCTAssertEqual(secondary.visibleRectPaddedByOuterGaps.width, 1866)
+        // Mapa-first: no sidebar surface, so no reserved inset anywhere.
+        XCTAssertEqual(main.visibleRectPaddedByOuterGaps.topLeftX, 0)
+        XCTAssertEqual(main.visibleRectPaddedByOuterGaps.width, 1920)
+        XCTAssertEqual(secondary.visibleRectPaddedByOuterGaps.topLeftX, 1920)
+        XCTAssertEqual(secondary.visibleRectPaddedByOuterGaps.width, 1920)
     }
 
     func testAutoHiddenWorkspaceSidebarDoesNotReserveWindowLayoutSpace() {
@@ -117,9 +118,9 @@ final class MonitorTopologyTest: XCTestCase {
         XCTAssertEqual(main.workspaceSidebarInset, 0)
         XCTAssertEqual(main.visibleRectPaddedByOuterGaps.topLeftX, 8)
         XCTAssertEqual(main.visibleRectPaddedByOuterGaps.width, 1902)
-        XCTAssertEqual(secondary.workspaceSidebarInset, 240)
-        XCTAssertEqual(secondary.visibleRectPaddedByOuterGaps.topLeftX, 2168)
-        XCTAssertEqual(secondary.visibleRectPaddedByOuterGaps.width, 1662)
+        XCTAssertEqual(secondary.workspaceSidebarInset, 0)
+        XCTAssertEqual(secondary.visibleRectPaddedByOuterGaps.topLeftX, 1928)
+        XCTAssertEqual(secondary.visibleRectPaddedByOuterGaps.width, 1902)
     }
 
     func testWorkspaceSidebarMainMonitorConfigResolvesAllMonitors() {
@@ -169,7 +170,7 @@ final class MonitorTopologyTest: XCTestCase {
 
         XCTAssertEqual(main.visibleRectPaddedByOuterGaps.topLeftX, 0)
         XCTAssertEqual(main.visibleRectPaddedByOuterGaps.width, 1920)
-        XCTAssertEqual(secondary.visibleRectPaddedByOuterGaps.topLeftX, 1974)
-        XCTAssertEqual(secondary.visibleRectPaddedByOuterGaps.width, 1866)
+        XCTAssertEqual(secondary.visibleRectPaddedByOuterGaps.topLeftX, 1920)
+        XCTAssertEqual(secondary.visibleRectPaddedByOuterGaps.width, 1920)
     }
 }

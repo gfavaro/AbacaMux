@@ -110,6 +110,7 @@ private let configParser: [String: any ParserProtocol<Config>] = [
     "scrolling": Parser(\.scrolling, parseScrolling),
     "labs": Parser(\.labs, parseLabs),
     "workspace-sidebar": Parser(\.workspaceSidebar, parseWorkspaceSidebar),
+    "mapa": Parser(\.mapa, parseMapa),
     "menu-bar": Parser(\.menuBar, parseMenuBar),
     "window-tabs": Parser(\.windowTabs, parseWindowTabs),
     "borders": Parser(\.windowBorders, parseWindowBorders),

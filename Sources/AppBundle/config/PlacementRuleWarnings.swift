@@ -14,6 +14,7 @@ func configWarnings(_ config: Config) -> [String] {
         + labsWarnings(config)
         + scratchpadWarnings(config)
         + execOnWorkspaceChangeWarnings(config)
+        + mapaWarnings(config)
 }
 
 /// Bindings/scripts still invoking the removed project commands: they parse
@@ -195,3 +196,27 @@ private func execOnWorkspaceChangeWarnings(_ config: Config) -> [String] {
     return []
 }
 
+
+/// Mapa-first migration: the sidebar and the separate palette surface are
+/// retired. Legacy `[workspace-sidebar]` keys still parse (labels keep
+/// naming workspaces; chrome keys feed the shared theme), and `palette` /
+/// `open-sidebar` bindings open the Mapa — doctor says so once, and flags
+/// gesture axes that would collide with workspace swipe / Labs scrolling.
+func mapaWarnings(_ config: Config) -> [String] {
+    var warnings: [String] = []
+    if config.workspaceSidebar.enabled {
+        warnings.append("[workspace-sidebar] is legacy: the sidebar surface was retired for the Mapa (mapa-first); its keys are tolerated, workspace-labels still name workspaces, and 'open-sidebar'/'palette' bindings open the Mapa — remove the table or set enabled = false to silence this")
+    }
+    if config.mapa.gesture != .off {
+        let axis = config.mapa.gesture.rawValue
+        if config.workspaceSwipe.enabled, config.workspaceSwipe.axis.rawValue == axis {
+            warnings.append("[mapa] gesture = '\(axis)' collides with [workspace-swipe] axis = '\(axis)'; move workspace swipes to the other axis (horizontal workspaces, vertical Mapa, like macOS) or set [mapa] gesture = 'off'")
+        } else {
+            warnings.append("[mapa] gesture = '\(axis)' is configured but gesture wiring is not active yet; open the Mapa with the palette shortcut for now")
+        }
+    }
+    if config.mapa.hoverTrigger {
+        warnings.append("[mapa] hover-trigger is on but hover wiring is not active yet; open the Mapa with the palette shortcut for now")
+    }
+    return warnings
+}

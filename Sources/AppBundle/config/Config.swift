@@ -105,6 +105,7 @@ struct Config: ConvenienceCopyable {
     var singleWindowAspectRatio: DynamicConfigValue<Double> = .constant(1.5)
     var gaps: Gaps = .default
     var workspaceSidebar = WorkspaceSidebarConfig()
+    var mapa = MapaConfig()
     var menuBar = MenuBarConfig()
     var windowTabs = WindowTabsConfig()
     var windowBorders = WindowBordersConfig()
@@ -136,7 +137,9 @@ enum WorkspaceSidebarPosition: String, CaseIterable, Sendable { case left, right
 enum WorkspaceSidebarHeightMode: String, CaseIterable, Sendable { case standard, centered, full }
 
 struct WorkspaceSidebarConfig: ConvenienceCopyable, Equatable, Sendable {
-    var enabled: Bool = true
+    /// Legacy: the sidebar surface is retired (mapa-first). The table still
+    /// parses for workspace labels and shared chrome theme keys.
+    var enabled: Bool = false
     var enableFocus: Bool = false
     var stayOnTop: Bool = true
     var autoHide: Bool = false

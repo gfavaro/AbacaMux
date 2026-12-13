@@ -34,7 +34,7 @@ final class ScrollingArrangementTest: WorkspaceTestCase {
         XCTAssertLessThan(frames[0].virtual.minX, frames[1].virtual.minX)
         let past = frames[3]
         XCTAssertGreaterThan(past.virtual.minX, display.maxX, "The fourth half-width column is past the display")
-        XCTAssertLessThan(past.physical.minX, display.maxX + 1, "macOS keeps it at the edge, previewed")
+        XCTAssertLessThan(past.physical.minX, workspace.workspaceMonitor.rect.maxX, "macOS keeps it at the edge, previewed")
     }
 
     func testFocusScrollsTheStripToTheColumn() async throws {

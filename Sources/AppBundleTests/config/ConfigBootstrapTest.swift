@@ -76,7 +76,7 @@ final class ConfigBootstrapTest: XCTestCase {
         XCTAssertNil(bindingMap["alt-comma"])
         XCTAssertTrue(parsedConfig.windowTabs.enabled)
         XCTAssertEqual(parsedConfig.windowTabs.height, 36)
-        XCTAssertTrue(parsedConfig.workspaceSidebar.enabled)
+        XCTAssertFalse(parsedConfig.workspaceSidebar.enabled) // Mapa-first: sidebar surface retired
         XCTAssertEqual(parsedConfig.workspaceSidebar.width, 280)
         XCTAssertTrue(parsedConfig.autoReloadConfig)
         if case .constant(let horizontalGap) = parsedConfig.gaps.inner.horizontal {
@@ -196,7 +196,8 @@ final class ConfigBootstrapTest: XCTestCase {
         XCTAssertEqual(minimal.gaps.outer.bottom, .constant(12))
         XCTAssertEqual(minimal.gaps.outer.top, .constant(12))
         XCTAssertEqual(minimal.gaps.outer.right, .constant(12))
-        XCTAssertTrue(minimal.workspaceSidebar.enabled)
+        XCTAssertFalse(minimal.workspaceSidebar.enabled) // Mapa-first: sidebar surface retired
+        XCTAssertEqual(minimal.mapa, MapaConfig())
         XCTAssertEqual(minimal.workspaceSidebar.collapsedWidth, 50)
         XCTAssertEqual(minimal.workspaceSidebar.width, 280)
         XCTAssertFalse(minimal.workspaceSidebar.showClock)
@@ -327,7 +328,7 @@ final class ConfigBootstrapTest: XCTestCase {
 
         let (parsedConfig, errors) = parseConfig(migratedText)
         XCTAssertEqual(errors.descriptions, [])
-        XCTAssertTrue(parsedConfig.workspaceSidebar.enabled)
+        XCTAssertFalse(parsedConfig.workspaceSidebar.enabled) // Mapa-first: sidebar surface retired
         XCTAssertTrue(parsedConfig.windowTabs.enabled)
         XCTAssertEqual(parsedConfig.configVersion, 2)
         XCTAssertEqual(parsedConfig.modes[mainModeId]?.bindings.values.map(\.descriptionWithKeyNotation).sorted(), ["alt-h", "alt-j", "alt-l"])

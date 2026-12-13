@@ -3,50 +3,10 @@ import AppKit
 
 @MainActor
 func openWorkspaceSidebarFromCommand() {
-    guard TrayMenuModel.shared.isEnabled, config.workspaceSidebar.enabled else { return }
-    WorkspaceSidebarPanel.refreshAll()
-    let focusedScopeId = TrayMenuModel.shared.workspaceSidebarFocusedMonitorScopeId
-    let panel = WorkspaceSidebarPanel.panel(for: focusedScopeId)
-        ?? WorkspaceSidebarPanel.visiblePanels.first
-        ?? WorkspaceSidebarPanel.shared
-    if panel.inlineTextEditingActive ||
-        (panel.state.isExpanded && !config.workspaceSidebar.alwaysExpanded)
-    {
-        closeWorkspaceSidebarFromCommand(panel)
-        return
-    }
-    panel.loadContent()
-    panel.commandExpansionLocksCollapse = true
-    panel.shouldLockNextSidebarSearchExpansion = true
-    panel.bufferedCommandSidebarSearchKeys = []
-    installWorkspaceSidebarCommandMouseUnlockMonitor(panel)
-    panel.beginInlineTextEditing(
-        locksExpansion: true,
-        cancelsOnPointerExit: false,
-        onCancel: {
-            closeWorkspaceSidebarFromCommand(panel)
-        },
-        onKeyDown: { key in
-            switch key {
-                case .cancel:
-                    closeWorkspaceSidebarFromCommand(panel)
-                case .ignored:
-                    break
-                default:
-                    panel.bufferedCommandSidebarSearchKeys.append(key)
-                    NotificationCenter.default.post(
-                        name: workspaceSidebarCommandSearchKeyNotification,
-                        object: panel,
-                        userInfo: [
-                            workspaceSidebarCommandSearchPanelUserInfoKey: panel,
-                            workspaceSidebarCommandSearchKeyUserInfoKey: key,
-                        ]
-                    )
-            }
-        },
-    )
+    // Mapa-first: every former sidebar entry point opens the Mapa.
+    guard TrayMenuModel.shared.isEnabled else { return }
+    Task { @MainActor in await MapaPanel.shared.toggle() }
 }
-
 @MainActor
 func closeWorkspaceSidebarFromCommand(_ panel: WorkspaceSidebarPanel) {
     panel.endInlineTextEditing()

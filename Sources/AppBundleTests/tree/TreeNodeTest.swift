@@ -111,7 +111,7 @@ final class TreeNodeTest: XCTestCase {
 
         let leftRect = left.lastAppliedLayoutPhysicalRect.orDie()
         let rightRect = right.lastAppliedLayoutPhysicalRect.orDie()
-        XCTAssertEqual(leftRect.minX, workspace.workspaceMonitor.visibleRect.minX + 44)
+        XCTAssertEqual(leftRect.minX, workspace.workspaceMonitor.visibleRect.minX) // Mapa-first: no sidebar inset
         XCTAssertEqual(leftRect.maxX, rightRect.minX)
     }
 

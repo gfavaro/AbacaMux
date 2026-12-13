@@ -9,10 +9,12 @@ public struct PaletteCmdArgs: CmdArgs {
         help: """
             USAGE: palette [-h|--help] [--group-by-workspace] [--recent]
 
-            Toggle the window switcher palette: fuzzy-search all windows across all
-            workspaces and projects, Enter to jump to the selected window.
-            --group-by-workspace groups matching windows under workspace headings.
-            --recent orders windows by most recent focus.
+            Toggle the Mapa: fullscreen schematic overview of all workspaces,
+            grouped by monitor. Type to filter by workspace, app or window
+            title; arrows select a card; Enter enters the space or focuses
+            the matched window; F2 renames; Esc closes. (The palette fused
+            into the Mapa; --group-by-workspace/--recent are accepted for
+            compatibility.)
             """,
         flags: ["--group-by-workspace": trueBoolFlag(\.groupByWorkspace), "--recent": trueBoolFlag(\.recent)],
         posArgs: [],

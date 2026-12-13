@@ -136,7 +136,7 @@ func buildShortcutSections() -> [ShortcutSettingsModel.Section] {
               ]),
         .init(id: "utilities", category: .managed, title: "Utilities", summary: nil,
               actions: [
-                  shortcutAction(id: "sidebar", title: "Open Sidebar", command: "open-sidebar"),
+                  shortcutAction(id: "sidebar", title: "Open Mapa", command: "open-sidebar"),
                   shortcutAction(id: "palette", title: "Search Windows…", command: "palette"),
               ]),
         .init(

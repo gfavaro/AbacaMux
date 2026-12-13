@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Mapa (mapa-first): the sidebar and the separate palette surface are
+  retired, fused into the Mapa — a fullscreen schematic overview of all
+  workspaces grouped by monitor. Window rectangles use real layout
+  geometry with app icons and titles; no Screen Recording permission is
+  ever requested. The palette shortcut (and `palette` / `open-sidebar`
+  bindings) opens it: typing filters by workspace/app/title, arrows
+  select a card, Tab selects a window, Enter enters the space or focuses
+  the matched window, F2 renames inline (persisted as the workspace
+  label), Esc closes restoring focus. `[mapa] hover-trigger` and
+  `gesture` (`off`/`vertical`/`horizontal`) are configured but not wired
+  yet, defaulting off so they cannot collide with workspace swipe or
+  Labs scrolling; doctor warns on legacy `[workspace-sidebar]` tables
+  and gesture-axis collisions. Sidebar labels and chrome theme keys
+  still apply; sidebar panels are never created and reserve no layout
+  inset.
+
 - Concurrent Accessibility reads, ordered mutation (ADR-019): native-state
   and popup-heuristic reads now start for every workspace at once, so a slow
   or unresponsive app delays only its own windows, never the reads behind

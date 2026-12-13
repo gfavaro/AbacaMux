@@ -3,7 +3,8 @@ import AppKit
 extension Monitor {
     @MainActor
     var workspaceSidebarInset: CGFloat {
-        guard config.workspaceSidebar.enabled else { return 0 }
+        // Mapa-first: no sidebar surface, so no reserved inset.
+        guard false, config.workspaceSidebar.enabled else { return 0 }
         return workspaceSidebarResolvedPanelMonitors().contains { $0.rect.topLeftCorner == rect.topLeftCorner }
             ? workspaceSidebarRestingWidth(config.workspaceSidebar)
             : 0

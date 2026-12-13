@@ -117,21 +117,16 @@ final class WorkspaceSidebarPanel: NSPanelHud {
     }
 
     static func refreshAll(on monitors: [Monitor]) {
-        let activeMonitorScopeIds = Set(monitors.map { workspaceSidebarMonitorScopeId(for: $0) })
-        // Scope IDs include display positions. Do not keep a hosting tree for every
-        // arrangement the user has ever connected; returning scopes get fresh panels.
-        for scopeId in panelsByMonitorScopeId.keys.filter({ !activeMonitorScopeIds.contains($0) }) {
+        // Mapa-first: the sidebar surface is retired. Panels are never
+        // created or shown; any panel from before this build is retired.
+        // The sidebar code that remains serves labels, chrome appearance
+        // and Settings; `[workspace-sidebar]` keys parse as legacy (doctor
+        // warns) and workspace labels still name workspaces everywhere.
+        for scopeId in Array(panelsByMonitorScopeId.keys) {
             panelsByMonitorScopeId.removeValue(forKey: scopeId)?.retire()
         }
-        for monitor in monitors {
-            let scopeId = workspaceSidebarMonitorScopeId(for: monitor)
-            let panel = panelsByMonitorScopeId[scopeId] ?? WorkspaceSidebarPanel(monitor: monitor)
-            panelsByMonitorScopeId[scopeId] = panel
-            panel.syncModelFromShared()
-            panel.refresh(on: monitor)
-        }
+        requestPublicStateUpdate()
     }
-
     func retire() {
         guard !isRetired else { return }
         isRetired = true

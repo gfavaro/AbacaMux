@@ -86,6 +86,40 @@ Version-1 shortcut-derived persistent names are preserved if migration needs to
 upgrade the file to version 2. Automatic conversion accepts counts from 0 to 4096;
 replace larger old counts with an explicit list.
 
+## Mapa
+
+AbacaMux is mapa-first: the sidebar and the separate palette surface are
+retired, fused into the **Mapa**, a fullscreen schematic overview of all
+workspaces grouped by monitor. Cards draw each window as a rectangle at
+its real relative layout geometry, with app icon, title and state
+(focused, floating, minimized, tab group). It never captures pixels, so
+it needs no Screen Recording permission.
+
+The palette shortcut opens it (`palette` and `open-sidebar` commands and
+bindings both land on the Mapa). Typing filters by workspace, app or
+window title; arrow keys select a card; Tab cycles windows inside the
+card; Enter enters the space, or focuses the searched/Tab-selected
+window; F2 (or the pencil) renames the workspace inline, persisted as
+its label; Esc closes and restores focus. Color follows the shared
+chrome theme: root `accent-color` (or the system accent) plus
+`chrome-style` surface settings.
+
+```toml
+[mapa]
+hover-trigger = false  # edge-hover opening; not wired yet, off by default
+gesture = 'off'        # off, vertical or horizontal swipe axis; not wired yet
+```
+
+Gesture/hover wiring is deliberately off by default so it cannot collide
+with `[workspace-swipe]` or the Labs scrolling strip. The intended setup
+is horizontal workspace swipes with a vertical Mapa swipe, like macOS;
+`doctor` warns when the configured Mapa axis matches the workspace-swipe
+axis, and while a configured trigger is not yet wired. The legacy
+`[workspace-sidebar]` table still parses: `workspace-labels` keep naming
+workspaces and chrome keys feed the shared theme, but no sidebar panel
+is created and no layout inset is reserved. Doctor warns while
+`enabled = true` remains in the table.
+
 ## Menu bar and tab groups
 
 ```toml
@@ -289,7 +323,8 @@ canonical struct defaults mirrored by the starter config.
 | `labs` | Experimental opt-ins: `scrolling-minimap` enables the Scrolling strip, strip map and workspace swipes. Off by default; absent, existing Scrolling bindings/layouts keep it on. |
 | `workspace-swipe` | Three-finger workspace switching (Labs; needs `labs.scrolling-minimap`). |
 | `scrolling` | Scrolling layout options (Labs): column width, presets, edge preview, minimap. |
-| `workspace-sidebar` | Sidebar visibility, width, position, height, chrome style and clock. |
+| `workspace-sidebar` | Legacy sidebar table: surface retired (mapa-first); keys tolerated, workspace labels and chrome theme still apply. |
+| `mapa` | Mapa overview: `hover-trigger` (default off), `gesture` swipe axis `off`/`vertical`/`horizontal` (default off). |
 | `menu-bar` | Menu bar indicator and icon appearance. |
 | `window-tabs` | Tab strips: enabled, height. |
 | `borders` | Window borders: enabled, width, colors, order, excluded apps. |
