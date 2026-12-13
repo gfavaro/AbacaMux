@@ -63,9 +63,10 @@ final class RefreshCoordinator {
     /// during event bursts cancel-and-restart kept the refresh from ever completing, so later
     /// events join one follow-up that runs when the active session finishes.
     func admit(_ event: RefreshSessionEvent, optimisticallyPreLayoutWorkspaces: Bool) -> Admission {
-        if Self.shouldDrop(event, activeEvent: activeScheduledRefreshEvent) ||
-            Self.shouldDrop(event, activeEvent: pendingRefreshRequest?.event)
-        {
+        // Only a pending geometry follow-up makes a new geometry event redundant: it has not
+        // started, so it will observe this move. The active session may already be past its
+        // layout pass, and dropping against it lost the last move/resize (upstream fix).
+        if Self.shouldDrop(event, activeEvent: pendingRefreshRequest?.event) {
             return .dropped
         }
         queueFollowUp(event, optimisticallyPreLayoutWorkspaces: optimisticallyPreLayoutWorkspaces)
