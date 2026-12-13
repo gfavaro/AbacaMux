@@ -6,17 +6,20 @@ import MASShortcut
 
 @MainActor
 func buildShortcutSections() -> [ShortcutSettingsModel.Section] {
-    return [
+    let sections: [ShortcutSettingsModel.Section] = [
         .init(
             id: "managed-focus",
             category: .managed,
             title: "Focus",
-            summary: "Directional focus movement while WinMux is managing windows.",
+            summary: "Directional focus movement while WinMuxX is managing windows.",
             actions: [
                 shortcutAction(id: "focus-left", title: "Focus Left", command: "focus left"),
                 shortcutAction(id: "focus-down", title: "Focus Down", command: "focus down"),
                 shortcutAction(id: "focus-up", title: "Focus Up", command: "focus up"),
                 shortcutAction(id: "focus-right", title: "Focus Right", command: "focus right"),
+                shortcutAction(id: "focus-history", title: "Back and Forth", command: "focus-back-and-forth"),
+                shortcutAction(id: "focus-dfs-next", title: "Focus Next (Depth-First)", command: "focus dfs-next"),
+                shortcutAction(id: "focus-dfs-prev", title: "Focus Previous (Depth-First)", command: "focus dfs-prev"),
             ],
         ),
         .init(
@@ -41,6 +44,9 @@ func buildShortcutSections() -> [ShortcutSettingsModel.Section] {
                 shortcutAction(id: "split-down", title: "Split Down", command: "join-with down"),
                 shortcutAction(id: "split-up", title: "Split Up", command: "join-with up"),
                 shortcutAction(id: "split-right", title: "Split Right", command: "join-with right"),
+                shortcutAction(id: "split-horizontal", title: "New Horizontal Container", command: "split horizontal"),
+                shortcutAction(id: "split-vertical", title: "New Vertical Container", command: "split vertical"),
+                shortcutAction(id: "split-opposite", title: "New Opposite Container", command: "split opposite"),
             ],
         ),
         .init(
@@ -51,17 +57,88 @@ func buildShortcutSections() -> [ShortcutSettingsModel.Section] {
             actions: [
                 shortcutAction(
                     id: "toggle-floating",
-                    title: "Toggle Floating",
+                    title: "Float / Tile Window",
                     subtitle: "Switch the focused managed window between floating and tiling.",
                     command: "layout floating tiling"
                 ),
                 shortcutAction(
                     id: "fullscreen",
-                    title: "Toggle Fullscreen",
+                    title: "Fullscreen",
                     command: "fullscreen"
                 ),
+                shortcutAction(id: "layout-dwindle", title: "Workspace Arrangement: Dwindle", command: "workspace-layout dwindle"),
+                shortcutAction(id: "layout-tabbed", title: "Workspace Arrangement: Tabbed", command: "workspace-layout tabbed"),
+                shortcutAction(id: "layout-master", title: "Workspace Arrangement: Master", command: "workspace-layout master"),
+                shortcutAction(id: "layout-scrolling", title: "Workspace Arrangement: Scrolling (Labs, experimental)", command: "workspace-layout scrolling"),
+                shortcutAction(id: "layout-horizontal", title: "Horizontal Tiles", command: "layout h_tiles"),
+                shortcutAction(id: "layout-vertical", title: "Vertical Tiles", command: "layout v_tiles"),
+                shortcutAction(id: "layout-tabs", title: "Window Group: Tabs", command: "layout tab-group"),
+                shortcutAction(id: "layout-orientation", title: "Toggle Orientation", command: "layout horizontal vertical"),
+                shortcutAction(id: "balance", title: "Balance Sizes", command: "balance-sizes"),
+                shortcutAction(id: "flatten", title: "Flatten Workspace Tree", command: "flatten-workspace-tree"),
+                shortcutAction(id: "undo-layout", title: "Undo Layout Change", command: "undo-layout"),
+                shortcutAction(id: "retile", title: "Retile", command: "retile"),
+                shortcutAction(id: "swap-with-master", title: "Swap with Master", command: "swap-with-master"),
             ],
         ),
+        .init(id: "managed-stack", category: .managed, title: "Grouping", summary: nil,
+              actions: ["left", "down", "up", "right"].map {
+                  shortcutAction(id: "stack-\($0)", title: "Stack \($0.capitalized)", command: "stack-with \($0)")
+              } + [
+                  shortcutAction(id: "tab-next", title: "Next Tab", command: "focus tab-next"),
+                  shortcutAction(id: "tab-prev", title: "Previous Tab", command: "focus tab-prev"),
+              ]),
+        .init(id: "managed-workspace-order", category: .managed, title: "Workspace Order",
+              summary: "Move the focused workspace up or down in the sidebar; its number follows.",
+              actions: [
+                  shortcutAction(id: "workspace-order-up", title: "Move Workspace Up", command: "move-workspace-order up"),
+                  shortcutAction(id: "workspace-order-down", title: "Move Workspace Down", command: "move-workspace-order down"),
+              ]),
+        .init(id: "managed-swap", category: .managed, title: "Swap", summary: nil,
+              actions: ["left", "down", "up", "right"].map {
+                  shortcutAction(id: "swap-\($0)", title: "Swap \($0.capitalized)", command: "swap \($0)")
+              }),
+        .init(id: "managed-resize", category: .managed, title: "Resize", summary: nil,
+              actions: [
+                  shortcutAction(id: "width-grow", title: "Wider", command: "resize width +50"),
+                  shortcutAction(id: "width-shrink", title: "Narrower", command: "resize width -50"),
+                  shortcutAction(id: "height-grow", title: "Taller", command: "resize height +50"),
+                  shortcutAction(id: "height-shrink", title: "Shorter", command: "resize height -50"),
+              ]),
+        .init(id: "managed-scrolling", category: .managed, title: "Scrolling (Labs, experimental)", summary: "In a workspace using the Scrolling layout. Experimental; enable it in Settings \u{2192} Windows & Layout \u{2192} Labs.",
+              actions: [
+                  shortcutAction(id: "scrolling-width-next", title: "Next Column Width", command: "scrolling-width next"),
+                  shortcutAction(id: "scrolling-width-previous", title: "Previous Column Width", command: "scrolling-width previous"),
+                  shortcutAction(id: "scrolling-width-full", title: "Full-Width Column", command: "scrolling-width full"),
+                  shortcutAction(id: "scrolling-center", title: "Center Column", command: "scrolling-center"),
+                  shortcutAction(id: "scrolling-pan-left", title: "Scroll Strip Left", command: "scrolling-pan left"),
+                  shortcutAction(id: "scrolling-pan-right", title: "Scroll Strip Right", command: "scrolling-pan right"),
+                  shortcutAction(id: "scrolling-focus-first", title: "Focus First Column", command: "scrolling-focus first"),
+                  shortcutAction(id: "scrolling-focus-last", title: "Focus Last Column", command: "scrolling-focus last"),
+                  shortcutAction(id: "scrolling-pin-left", title: "Pin Column Left", command: "scrolling-pin left"),
+                  shortcutAction(id: "scrolling-pin-right", title: "Pin Column Right", command: "scrolling-pin right"),
+                  shortcutAction(id: "scrolling-minimap", title: "Toggle Strip Map", command: "scrolling-minimap"),
+              ]),
+        .init(id: "managed-window", category: .managed, title: "Window", summary: nil,
+              actions: [
+                  shortcutAction(id: "native-fullscreen", title: "Toggle macOS Fullscreen", command: "macos-native-fullscreen"),
+                  shortcutAction(id: "native-minimize", title: "Minimize", command: "macos-native-minimize"),
+                  shortcutAction(id: "close-window", title: "Close Window", command: "close"),
+                  shortcutAction(id: "close-others", title: "Close Other Windows…", command: "close-all-windows-but-current"),
+              ]),
+        .init(id: "managed-scratchpad", category: .managed, title: "Scratchpad",
+              summary: "Stash a window and summon it as a float on any workspace. Needs Enable Scratchpad (Settings \u{2192} Windows & Layout, or the menu bar).",
+              actions: [
+                  shortcutAction(id: "scratchpad-stash", title: "Stash Window", command: "scratchpad stash"),
+                  shortcutAction(id: "scratchpad-toggle", title: "Toggle Scratchpad", command: "scratchpad toggle"),
+                  shortcutAction(id: "scratchpad-tile-here", title: "Scratchpad: Tile Here", command: "scratchpad tile-here"),
+                  shortcutAction(id: "scratchpad-return", title: "Scratchpad: Return to Home Workspace", command: "scratchpad return"),
+              ]),
+        .init(id: "utilities", category: .managed, title: "Utilities", summary: nil,
+              actions: [
+                  shortcutAction(id: "sidebar", title: "Open Sidebar", command: "open-sidebar"),
+                  shortcutAction(id: "palette", title: "Search Windows…", command: "palette"),
+              ]),
         .init(
             id: "workspaces",
             category: .common,
@@ -70,9 +147,19 @@ func buildShortcutSections() -> [ShortcutSettingsModel.Section] {
             actions: [],
         ),
     ]
+    // Labs off means no Scrolling surface, shortcut catalog included.
+    guard config.labsScrollingMinimapEnabled else {
+        return sections.compactMap { section in
+            guard section.id != "managed-scrolling" else { return nil }
+            let actions = section.actions.filter { $0.id != "layout-scrolling" }
+            return .init(id: section.id, category: section.category, title: section.title,
+                         summary: section.summary, actions: actions)
+        }
+    }
+    return sections
 }
 
-private func shortcutAction(
+func shortcutAction(
     id: String,
     title: String,
     subtitle: String? = nil,
@@ -112,7 +199,7 @@ func inferWorkspaceShortcutState(
     var switchModifierFrequencies: [NSEvent.ModifierFlags.RawValue: Int] = [:]
     var moveModifierFrequencies: [NSEvent.ModifierFlags.RawValue: Int] = [:]
 
-    for (notation, command) in entries {
+    for (notation, command) in entries.sorted(by: { $0.key < $1.key }) {
         if let workspaceName = switchCommands.first(where: { $0.value == command })?.key {
             actualSwitchNotations[workspaceName] = notation
             if let modifiers = matchingWorkspacePatternModifiers(notation: notation, workspaceName: workspaceName) {
@@ -172,6 +259,7 @@ func shortcutSettingsWorkspaceNumbers() -> [String] {
         return lhsInt < rhsInt
     }
 }
+
 
 func workspaceCommand(_ workspaceName: String, kind: ShortcutSettingsModel.WorkspaceShortcutKind) -> String {
     switch kind {
@@ -261,6 +349,19 @@ private func normalizedRecorderModifiers(from flags: NSEvent.ModifierFlags) -> N
 
 func renderBindingNotation(modifiers: NSEvent.ModifierFlags, key: Key) -> String {
     modifiers.isEmpty ? key.toString() : "\(modifiers.toString())-\(key.toString())"
+}
+
+/// The one spelling of a chord: modifier order and the `hyper`/`meh`
+/// shorthands collapse, so `shift-alt-a`, `alt-shift-a` and (for the full
+/// set) `hyper-a` compare equal. Notations that are not chords — modifier
+/// taps (`right-cmd`), sequences (`g-w`) — are returned unchanged, so they
+/// only ever equal themselves. Conflict checks compare canonical forms;
+/// the notation written to TOML keeps the user's spelling.
+func canonicalBindingNotation(_ notation: String) -> String {
+    guard let (modifiers, key) = try? parseBinding(notation, .emptyRoot, keyNotationToKeyCode).get() else {
+        return notation
+    }
+    return renderBindingNotation(modifiers: modifiers, key: key)
 }
 
 func displayBindingNotation(_ notation: String) -> String {

@@ -34,14 +34,15 @@ extension ShortcutSettingsModel {
     }
 
     func applyBindingNotation(_ notation: String, to actionId: String) {
-        if let conflict = customCommandConflict(for: notation, excluding: actionId) {
+        if let conflict = customCommandConflict(for: notation) {
             errorMessage = "'\(notation)' is already used by custom binding: \(conflict)"
             reload()
             return
         }
 
         var updatedAssignments = assignments
-        for (otherActionId, otherNotation) in assignments where otherActionId != actionId && otherNotation == notation {
+        for (otherActionId, otherNotation) in assignments
+        where otherActionId != actionId && canonicalBindingNotation(otherNotation) == canonicalBindingNotation(notation) {
             updatedAssignments[otherActionId] = nil
         }
         updatedAssignments[actionId] = notation
@@ -50,32 +51,37 @@ extension ShortcutSettingsModel {
 
     func persistBindings(_ updatedAssignments: [String: String]) {
         assignments = updatedAssignments
-        Task { @MainActor in
-            do {
-                let renderedAssignments = try renderedManagedAssignments(from: updatedAssignments)
-                let targetUrl = try persistMainModeBindings(
-                    assignments: renderedAssignments,
-                    managedCommands: managedCommands,
-                )
-                let isOk = try await reloadConfig(forceConfigUrl: targetUrl)
-                if isOk {
-                    reload()
-                }
-            } catch {
-                errorMessage = error.localizedDescription
-                reload()
+        bindingsDraftRevision += 1
+        let submittedRevision = bindingsDraftRevision
+        enqueueSettingsSave(ids: ["mode.main.binding"], title: "shortcuts", retry: { [weak self] in
+            guard let self else { return }
+            self.persistBindings(self.assignments)
+        }) { [self] in
+            // Render inside the queue from the latest assignments, not a
+            // snapshot taken at submit time: an edit queued behind this
+            // one (or a custom binding that landed ahead of it) is then
+            // composed with, and conflict-checked against, current state
+            // instead of being overwritten by stale rows.
+            let values = try renderedManagedAssignments(from: assignments)
+            let commands = managedCommands
+            let targetUrl = try configAccess.edit { current in
+                updateModeBindingConfig(in: current, modeName: mainModeId, tableKey: "binding", managedCommands: commands, assignments: values)
             }
+            guard try await configAccess.reload(targetUrl) else {
+                throw shortcutSettingsError("Saved shortcuts, but could not reload the config.")
+            }
+            savedBindingsRevision = submittedRevision
+            reload()
         }
     }
 
-    func customCommandConflict(for notation: String, excluding actionId: String) -> String? {
-        guard let binding = config.modes[mainModeId]?.bindings.values.first(where: { $0.descriptionWithKeyNotation == notation }) else {
+    func customCommandConflict(for notation: String) -> String? {
+        guard let binding = config.modes[mainModeId]?.bindings.values.first(where: {
+            canonicalBindingNotation($0.descriptionWithKeyNotation) == canonicalBindingNotation(notation)
+        }) else {
             return nil
         }
         let command = binding.commands.prettyDescription
-        guard let boundActionId = actionIdByCommand[command] else {
-            return command
-        }
-        return boundActionId == actionId ? nil : nil
+        return actionIdByCommand[command] == nil ? command : nil
     }
 }

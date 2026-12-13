@@ -55,51 +55,71 @@ func updateModeBindingConfig(
     return resultLines.joined(separator: "\n")
 }
 
-@MainActor
-func readMainModeBindingEntries() -> [String: String] {
-    let targetUrl = preferredShortcutSettingsConfigUrl()
-    let currentText = currentShortcutSettingsConfigText(for: targetUrl)
-    return readModeBindingEntries(in: currentText, modeName: mainModeId, tableKey: "binding")
-}
 
-func readModeBindingEntries(
+/// Applies `assignments` (notation -> command) to one mode table, dropping
+/// existing lines for those keys and for `removingNotations` regardless of
+/// value shape (strings and command arrays alike) so a nerd-authored array
+/// entry is never duplicated. Callers pass only the rows that changed:
+/// every other line — untouched bindings included — is preserved verbatim,
+/// so editing one binding never re-renders another through its display
+/// text.
+func updateCustomBindingConfig(
     in configText: String,
     modeName: String = mainModeId,
-    tableKey: String = "binding",
-) -> [String: String] {
+    tableKey: String,
+    assignments: [String: String],
+    removingNotations: Set<String> = [],
+) -> String {
+    let dropNotations = removingNotations.union(assignments.keys)
     let sectionHeader = "[mode.\(modeName).\(tableKey)]"
     let lines = configText.components(separatedBy: "\n")
+    let renderedAssignments = assignments
+        .sorted { $0.key < $1.key }
+        .map { tomlModeBindingLine(notation: $0.key, command: $0.value) }
+
     guard let sectionIndex = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == sectionHeader }) else {
-        return [:]
+        guard !renderedAssignments.isEmpty else { return configText }
+        var result = configText
+        if !result.isEmpty, !result.hasSuffix("\n") {
+            result += "\n"
+        }
+        if !result.isEmpty {
+            result += "\n"
+        }
+        result += "\(sectionHeader)\n"
+        result += renderedAssignments.joined(separator: "\n")
+        return result
     }
+
     let sectionEnd = lines[(sectionIndex + 1)...]
         .firstIndex(where: isTomlSectionHeader)
         ?? lines.endIndex
-    var result: [String: String] = [:]
+
+    var resultLines = Array(lines[..<sectionIndex])
+    var bodyLines: [String] = []
     for line in lines[(sectionIndex + 1)..<sectionEnd] {
-        if let entry = parseTomlStringAssignment(line) {
-            result[entry.key] = entry.value
+        if let key = tomlLineKey(line), dropNotations.contains(key) {
+            continue
         }
+        bodyLines.append(line)
     }
-    return result
+    bodyLines.append(contentsOf: renderedAssignments)
+
+    if bodyLines.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+        resultLines.append(sectionHeader)
+        resultLines.append(contentsOf: bodyLines)
+    } else if !resultLines.isEmpty, resultLines.last?.isEmpty == false {
+        resultLines.append("")
+    }
+    resultLines.append(contentsOf: lines[sectionEnd...])
+    return resultLines.joined(separator: "\n")
 }
 
-@MainActor
-func persistMainModeBindings(assignments: [String: String], managedCommands: Set<String>) throws -> URL {
-    let targetUrl = preferredShortcutSettingsConfigUrl()
-    let currentText = currentShortcutSettingsConfigText(for: targetUrl)
-    let updatedText = updateModeBindingConfig(
-        in: currentText,
-        modeName: mainModeId,
-        tableKey: "binding",
-        managedCommands: managedCommands,
-        assignments: assignments,
-    )
-    if let parent = targetUrl.deletingLastPathComponent().takeIf({ $0.path != targetUrl.path }) {
-        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-    }
-    try updatedText.write(to: targetUrl, atomically: true, encoding: String.Encoding.utf8)
-    return targetUrl
+private func tomlLineKey(_ line: String) -> String? {
+    let trimmed = line.trimmingCharacters(in: .whitespaces)
+    guard !trimmed.isEmpty, !trimmed.hasPrefix("#"), let equals = trimmed.firstIndex(of: "=") else { return nil }
+    let rawKey = String(trimmed[..<equals]).trimmingCharacters(in: .whitespaces)
+    return parseTomlKey(rawKey)
 }
 
 func canonicalConfigCommandScript(_ raw: String) -> String? {
@@ -111,18 +131,53 @@ func canonicalConfigCommandScript(_ raw: String) -> String? {
     }
 }
 
-@MainActor
-private func preferredShortcutSettingsConfigUrl() -> URL {
-    preferredEditableConfigUrl()
+/// Splits a `; `-chained command script into its commands. A `; ` inside
+/// single or double quotes is argument text, not a chain separator, so
+/// `exec-and-forget echo 'a; b'` stays one command. An unquoted `; ` is
+/// always a separator: the display form cannot distinguish a chain after
+/// `exec-and-forget` from shell syntax inside its script.
+func splitConfigCommandScript(_ script: String) -> [String] {
+    var segments: [String] = []
+    var current = ""
+    var quote: Character?
+    var escaped = false
+    let chars = Array(script)
+    var index = 0
+    while index < chars.count {
+        let char = chars[index]
+        if escaped {
+            current.append(char)
+            escaped = false
+        } else if let activeQuote = quote {
+            current.append(char)
+            if char == "\\" {
+                escaped = true
+            } else if char == activeQuote {
+                quote = nil
+            }
+        } else if char == "'" || char == "\"" {
+            quote = char
+            current.append(char)
+        } else if char == ";", index + 1 < chars.count, chars[index + 1] == " " {
+            segments.append(current)
+            current = ""
+            index += 1 // also consume the space
+        } else {
+            current.append(char)
+        }
+        index += 1
+    }
+    segments.append(current)
+    return segments
 }
 
-@MainActor
-private func currentShortcutSettingsConfigText(for targetUrl: URL) -> String {
-    if let text = try? String(contentsOf: targetUrl, encoding: .utf8) {
-        return text
-    }
-    return starterConfigText()
+/// Whether every command in a `; `-chained script parses on its own.
+func configCommandScriptParses(_ script: String) -> Bool {
+    let segments = splitConfigCommandScript(script)
+    return !segments.isEmpty && segments.allSatisfy { canonicalConfigCommandScript($0) != nil }
 }
+
+
 
 private struct TomlStringAssignment {
     let key: String
@@ -213,7 +268,15 @@ private func parseTomlStringLiteral(_ rawValue: String) -> String? {
 }
 
 private func tomlModeBindingLine(notation: String, command: String) -> String {
-    "\(renderTomlKey(notation)) = \"\(tomlDoubleQuoteEscape(command))\""
+    // A "; "-joined command list (the pretty rendering of a TOML array)
+    // round-trips back to an array when every segment parses on its own.
+    // The split is quote-aware, so a quoted "; " stays inside its command.
+    let segments = splitConfigCommandScript(command)
+    if segments.count > 1, segments.allSatisfy({ canonicalConfigCommandScript($0) != nil }) {
+        let array = segments.map { "\"\(tomlDoubleQuoteEscape($0))\"" }.joined(separator: ", ")
+        return "\(renderTomlKey(notation)) = [\(array)]"
+    }
+    return "\(renderTomlKey(notation)) = \"\(tomlDoubleQuoteEscape(command))\""
 }
 
 private func renderTomlKey(_ raw: String) -> String {

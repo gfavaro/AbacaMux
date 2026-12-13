@@ -4,54 +4,107 @@ import MASShortcut
 import SwiftUI
 
 struct WorkspaceShortcutSectionView: View {
-    @ObservedObject var model: ShortcutSettingsModel
+    var model: ShortcutSettingsModel
     @State private var showsOverrides = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            WorkspacePatternRow(model: model, kind: .switchTo)
-            Divider()
-            WorkspacePatternRow(model: model, kind: .moveTo)
-            Divider()
-            DisclosureGroup("Custom overrides", isExpanded: $showsOverrides) {
-                Text("Use an override only when a workspace needs a different shortcut.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 4)
+        VStack(alignment: .leading, spacing: SpacingToken.s) {
+            WorkspaceShortcutSummary()
+            DisclosureGroup("Customize workspace shortcuts", isExpanded: $showsOverrides) {
+                Menu("Apply paired shortcut preset") {
+                    Button("Control to go, Control + Shift to send") {
+                        model.applyPairedWorkspaceShortcuts(base: .control)
+                    }
+                    Button("Control + Option to go, add Shift to send") {
+                        model.applyPairedWorkspaceShortcuts(base: [.control, .option])
+                    }
+                }
+                Text("Presets change the numbered workspace patterns. Custom overrides stay in place.")
+                    .font(.callout).foregroundStyle(.secondary)
+                WorkspacePatternRow(model: model, kind: .switchTo)
+                Divider()
+                WorkspacePatternRow(model: model, kind: .moveTo)
+                Divider()
                 WorkspaceOverridesGrid(model: model)
-                    .padding(.top, 8)
+                    .padding(.top, SpacingToken.s)
             }
-            .font(.system(size: 13, weight: .medium))
+            .font(.body.weight(.medium))
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, SpacingToken.xs)
+    }
+}
+
+@MainActor
+private struct WorkspaceShortcutSummary: View {
+    var body: some View {
+        let targets = menuWorkspaceTargets()
+        let _ = TrayMenuModel.shared.shortcutRegistrationRevision
+        let bindings = ActionMenuBindings(mode: activeMode.flatMap { config.modes[$0] })
+        if targets.isEmpty {
+            Text("No workspaces.").foregroundStyle(.secondary)
+        } else {
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                GridRow {
+                    Text("Workspace")
+                    Text("Go to Workspace")
+                    Text("Send Window To")
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                ForEach(targets, id: \.workspace.name) { row in
+                    GridRow {
+                        VStack(alignment: .leading, spacing: SpacingToken.xxs) {
+                            Text(menuWorkspaceTitle(row.workspace))
+                            Text(row.workspace.workspaceMonitor.name)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        keycaps(["workspace", row.target], bindings: bindings)
+                        keycaps(["move-node-to-workspace", row.target], bindings: bindings)
+                    }
+                }
+            }
+        }
+    }
+
+    private func keycaps(_ args: [String], bindings: ActionMenuBindings) -> some View {
+        let hints: [String] = if case .cmd(let command) = parseCommand(args) {
+            bindings.entries.filter { $0.commands.count == 1 && $0.commands[0].equals(command) }.map(shortcutHintText)
+        } else { [] }
+        return Text(hints.isEmpty ? "—" : hints.joined(separator: ", "))
+            .font(.system(.callout, design: .monospaced))
+            .padding(.horizontal, SpacingToken.xs)
+            .padding(.vertical, SpacingToken.xs)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+            .accessibilityLabel(hints.isEmpty ? "No shortcut assigned" : hints.joined(separator: ", "))
     }
 }
 
 private struct WorkspacePatternRow: View {
-    @ObservedObject var model: ShortcutSettingsModel
+    var model: ShortcutSettingsModel
     let kind: ShortcutSettingsModel.WorkspaceShortcutKind
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(kind == .switchTo ? "Switch workspaces" : "Move window to workspace")
+        HStack(spacing: SpacingToken.m) {
+            VStack(alignment: .leading, spacing: SpacingToken.xxs) {
+                Text(kind == .switchTo ? "Go to Workspace" : "Send Window To")
                 Text(kind.subtitle)
-                    .font(.caption)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            Spacer(minLength: 16)
+            Spacer(minLength: SpacingToken.l)
             WorkspaceModifierMenu(model: model, kind: kind)
             Text(model.workspacePatternDisplay(for: kind))
-                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .font(.system(.body, design: .monospaced))
                 .frame(width: 74, alignment: .trailing)
                 .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, SpacingToken.xs)
     }
 }
 
 private struct WorkspaceModifierMenu: View {
-    @ObservedObject var model: ShortcutSettingsModel
+    var model: ShortcutSettingsModel
     let kind: ShortcutSettingsModel.WorkspaceShortcutKind
 
     private let modifiers: [(String, NSEvent.ModifierFlags)] = [
@@ -73,13 +126,13 @@ private struct WorkspaceModifierMenu: View {
             Text("Modifiers")
         }
         .menuStyle(.borderedButton)
-        .controlSize(.small)
+        .controlSize(.regular)
         .frame(width: 94)
     }
 }
 
 private struct WorkspaceOverridesGrid: View {
-    @ObservedObject var model: ShortcutSettingsModel
+    var model: ShortcutSettingsModel
 
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
@@ -88,12 +141,12 @@ private struct WorkspaceOverridesGrid: View {
                 Text("Switch").foregroundStyle(.secondary)
                 Text("Move").foregroundStyle(.secondary)
             }
-            .font(.caption)
+            .font(.callout)
 
             ForEach(model.workspaceNumbers, id: \.self) { workspaceName in
                 GridRow {
-                    Text(workspaceName)
-                        .frame(width: 78, alignment: .leading)
+                    Text(workspaceTitle(workspaceDisplayName(workspaceName)))
+                        .frame(minWidth: 78, alignment: .leading)
                     WorkspaceOverrideRecorder(model: model, workspaceName: workspaceName, kind: .switchTo)
                     WorkspaceOverrideRecorder(model: model, workspaceName: workspaceName, kind: .moveTo)
                 }
@@ -103,18 +156,58 @@ private struct WorkspaceOverridesGrid: View {
 }
 
 private struct WorkspaceOverrideRecorder: View {
-    @ObservedObject var model: ShortcutSettingsModel
+    var model: ShortcutSettingsModel
     let workspaceName: String
     let kind: ShortcutSettingsModel.WorkspaceShortcutKind
 
     var body: some View {
         ShortcutRecorderView(
+            title: "\(kind.title) workspace \(workspaceName) shortcut",
             shortcut: Binding(
                 get: { model.workspaceOverrideShortcutValue(workspaceName: workspaceName, kind: kind) },
                 set: { model.setWorkspaceOverrideShortcutValue($0, workspaceName: workspaceName, kind: kind) }
             ),
             onChange: { _ in }
         )
-        .frame(width: 150, height: 22)
+        .frame(width: 150, height: 28)
+    }
+}
+
+
+struct WorkspaceGestureSettings: View {
+    var model: ShortcutSettingsModel
+    @SettingsDraft("workspace-swipe.enabled", load: { config.workspaceSwipe.enabled }) private var enabled: Bool
+    @SettingsDraft("workspace-swipe.axis", load: { config.workspaceSwipe.axis.rawValue }) private var axis: String
+
+    var body: some View {
+        if config.labsScrollingMinimapEnabled {
+            gesturePicker
+        } else {
+            Text("Workspace swipes are part of the experimental Scrolling + minimap Labs feature, which is off. Enable it in Settings \u{2192} Windows & Layout \u{2192} Labs.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var gesturePicker: some View {
+        SettingsPicker(.workspaceSwipes, selection: Binding(get: { enabled ? axis : "off" }, set: apply),
+                       help: "Labs, experimental. Left and right always pan columns in Scrolling when workspace gestures are enabled.") {
+            Text("Off").tag("off")
+            Text("Vertical").tag("vertical")
+            Text("Horizontal").tag("horizontal")
+        } onChange: {}
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            Text(DockWorkspaceSwipeSource.shared.status)
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private func apply(_ selection: String) {
+        enabled = selection != "off"
+        var edits = [SettingsConfigEdit(section: "workspace-swipe", key: "enabled", renderedValue: String(enabled))]
+        if enabled {
+            axis = selection
+            edits.append(.init(section: "workspace-swipe", key: "axis", renderedValue: settingsQuotedString(axis)))
+        }
+        persistSettingsConfigEdits(edits, model: model)
     }
 }

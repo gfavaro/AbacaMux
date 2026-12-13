@@ -24,18 +24,21 @@ extension ShortcutSettingsModel {
         )
         collectMainBindings(workspaceNumbers: workspaceNumbers, assignments: &nextAssignments, customBindings: &nextCustomBindings)
 
-        self.assignments = nextAssignments
-        self.tapBindings = nextTapBindings()
-        self.customBindings = nextCustomBindings
-        self.workspaceSwitchModifiers = workspaceState.switchModifiers
-        self.workspaceMoveModifiers = workspaceState.moveModifiers
-        self.workspaceOverrides = workspaceNumbers.map {
-            WorkspaceOverride(
-                workspaceName: $0,
-                switchNotation: workspaceState.switchOverrides[$0],
-                moveNotation: workspaceState.moveOverrides[$0],
-            )
+        if bindingsDraftRevision == savedBindingsRevision {
+            self.assignments = nextAssignments
+            self.tapBindings = nextTapBindings()
+            self.customBindings = nextCustomBindings
+            self.workspaceSwitchModifiers = workspaceState.switchModifiers
+            self.workspaceMoveModifiers = workspaceState.moveModifiers
+            self.workspaceOverrides = workspaceNumbers.map {
+                WorkspaceOverride(
+                    workspaceName: $0,
+                    switchNotation: workspaceState.switchOverrides[$0],
+                    moveNotation: workspaceState.moveOverrides[$0],
+                )
+            }
         }
+        drafts.refreshSavedValues()
         settingsRevision += 1
     }
 
@@ -54,10 +57,10 @@ extension ShortcutSettingsModel {
         } ?? []
         for binding in mainBindings {
             let command = binding.commands.prettyDescription
-            if parseWorkspaceCommandTarget(command, kind: .switchTo).flatMap({ workspaceNumbers.contains($0) ? $0 : nil }) != nil {
+            if let workspace = parseWorkspaceCommandTarget(command, kind: .switchTo), workspaceNumbers.contains(workspace) {
                 continue
             }
-            if parseWorkspaceCommandTarget(command, kind: .moveTo).flatMap({ workspaceNumbers.contains($0) ? $0 : nil }) != nil {
+            if let workspace = parseWorkspaceCommandTarget(command, kind: .moveTo), workspaceNumbers.contains(workspace) {
                 continue
             }
             if let actionId = actionIdByCommand[command] {

@@ -3,7 +3,7 @@ import Foundation
 
 extension ShortcutSettingsModel {
     func setWorkspaceOverrideNotation(_ notation: String?, workspaceName: String, kind: WorkspaceShortcutKind) {
-        if let conflict = notation.flatMap({ customWorkspaceConflict(for: $0, workspaceName: workspaceName, kind: kind) }) {
+        if let conflict = notation.flatMap({ customWorkspaceConflict(for: $0) }) {
             errorMessage = "'\((notation ?? ""))' is already used by custom binding: \(conflict)"
             reload()
             return
@@ -38,11 +38,16 @@ extension ShortcutSettingsModel {
         }
 
         var renderedAssignments: [String: String] = [:]
+        var renderedByCanonicalNotation: [String: (notation: String, command: String)] = [:]
         for pair in generatedPairs {
-            if let existingCommand = renderedAssignments[pair.notation], existingCommand != pair.command {
-                throw shortcutSettingsError("'\(pair.notation)' is assigned to both '\(existingCommand)' and '\(pair.command)'")
+            let canonical = canonicalBindingNotation(pair.notation)
+            if let existing = renderedByCanonicalNotation[canonical], existing.command != pair.command {
+                throw shortcutSettingsError("'\(pair.notation)' is assigned to both '\(existing.command)' and '\(pair.command)'")
             }
-            renderedAssignments[pair.notation] = pair.command
+            if renderedByCanonicalNotation[canonical] == nil {
+                renderedByCanonicalNotation[canonical] = pair
+                renderedAssignments[pair.notation] = pair.command
+            }
         }
 
         if let mainModeBindings = config.modes[mainModeId]?.bindings.values {
@@ -52,7 +57,8 @@ extension ShortcutSettingsModel {
                     continue
                 }
                 let notation = binding.descriptionWithKeyNotation
-                if let candidateCommand = renderedAssignments[notation], candidateCommand != command {
+                if let candidate = renderedByCanonicalNotation[canonicalBindingNotation(notation)],
+                   candidate.command != command {
                     throw shortcutSettingsError("'\(notation)' is already used by custom binding: \(command)")
                 }
             }
@@ -60,15 +66,11 @@ extension ShortcutSettingsModel {
         return renderedAssignments
     }
 
-    func customWorkspaceConflict(for notation: String, workspaceName: String, kind: WorkspaceShortcutKind) -> String? {
+    func customWorkspaceConflict(for notation: String) -> String? {
         let commandForNotation = config.modes[mainModeId]?.bindings.values
-            .first(where: { $0.descriptionWithKeyNotation == notation })?
+            .first(where: { canonicalBindingNotation($0.descriptionWithKeyNotation) == canonicalBindingNotation(notation) })?
             .commands.prettyDescription
         guard let commandForNotation else { return nil }
-        let managedWorkspaceCommand = workspaceCommand(workspaceName, kind: kind)
-        if managedCommands.contains(commandForNotation) {
-            return commandForNotation == managedWorkspaceCommand ? nil : nil
-        }
-        return commandForNotation
+        return managedCommands.contains(commandForNotation) ? nil : commandForNotation
     }
 }

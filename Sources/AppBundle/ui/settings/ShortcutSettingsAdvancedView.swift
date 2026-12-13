@@ -4,80 +4,126 @@ import MASShortcut
 import SwiftUI
 
 struct ShortcutAdvancedView: View {
-    @ObservedObject var model: ShortcutSettingsModel
+    var model: ShortcutSettingsModel
     @State private var configText = ""
     @State private var validationMessage: String? = nil
     @State private var saveMessage: String? = nil
     @State private var targetUrl: URL? = nil
     @State private var hasLoaded = false
+    @State private var savedText = ""
+    @State private var diskTextAtLoad: String?
+    @State private var isSaving = false
+    @State private var confirmsReload = false
+    @State private var liveValidationTask: Task<Void, Never>?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: SpacingToken.s) {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: SpacingToken.xxs) {
                     Text("Config Editor")
                         .font(.headline)
                     if let targetUrl {
                         Text(targetUrl.path)
-                            .font(.caption)
+                            .font(.callout)
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                             .textSelection(.enabled)
+                            .help(targetUrl.path)
                     }
                 }
 
                 Spacer()
 
                 Button("Reload From Disk") {
-                    loadFromDisk()
+                    if configText != savedText { confirmsReload = true } else { loadFromDisk() }
                 }
-                .controlSize(.small)
+                .controlSize(.regular)
                 Button("Validate") {
                     validateConfig()
                 }
-                .controlSize(.small)
-                Button("Save") {
+                .controlSize(.regular)
+                Button(isSaving ? "Saving…" : "Save and apply") {
                     saveConfig()
                 }
-                .controlSize(.small)
+                .controlSize(.regular)
                 .keyboardShortcut("s", modifiers: [.command])
+                .disabled(isSaving || configText == savedText)
             }
 
             if let validationMessage {
                 Text(validationMessage)
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(.red)
-                .padding(8)
+                .font(.system(.body, design: .monospaced))
+                .foregroundStyle(Color.settingsStatusError)
+                .padding(SpacingToken.s)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.red.opacity(0.06))
                     .textSelection(.enabled)
             } else if let saveMessage {
                 Text(saveMessage)
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, SpacingToken.xxs)
+            }
+
+            if configText != savedText {
+                Text("Unsaved changes").font(.callout).foregroundStyle(.secondary)
             }
 
             TextEditor(text: $configText)
-                .font(.system(size: 12, design: .monospaced))
+                .accessibilityLabel("TOML configuration editor")
+                .accessibilityHint("Edit the complete configuration. Use Validate before Save and apply.")
+                .font(.system(.body, design: .monospaced))
                 .scrollContentBackground(.hidden)
-                .padding(4)
+                .padding(SpacingToken.xs)
                 .background(Color(nsColor: .textBackgroundColor))
                 .overlay(Rectangle().stroke(Color(nsColor: .separatorColor), lineWidth: 0.5))
         }
-        .padding(18)
+        .padding(SpacingToken.l)
+        .onChange(of: model.settingsRevision) {
+            if configText == savedText { loadFromDisk(preservingDraft: true) }
+        }
+        .onChange(of: configText) { _, newValue in
+            model.configurationDraft = newValue == savedText ? nil : RawConfigDraft(text: newValue, baseline: diskTextAtLoad)
+            liveValidationTask?.cancel()
+            liveValidationTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(650))
+                guard !Task.isCancelled else { return }
+                let parsed = parseConfig(configText)
+                validationMessage = parsed.errors.isEmpty ? nil : parsed.errors.map(\.description).joined(separator: "\n\n")
+            }
+        }
+        .confirmationDialog("Discard unsaved edits?", isPresented: $confirmsReload, titleVisibility: .visible) {
+            Button("Reload From Disk", role: .destructive) { loadFromDisk() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Reloading from disk will discard your edits since the last save.")
+        }
         .task {
             guard !hasLoaded else { return }
             hasLoaded = true
-            loadFromDisk()
+            loadFromDisk(preservingDraft: true)
         }
     }
 
-    private func loadFromDisk() {
+    private func loadFromDisk(preservingDraft: Bool = false) {
         let resolvedUrl = advancedConfigEditorTargetUrl()
         targetUrl = resolvedUrl
         validationMessage = nil
         saveMessage = nil
-        configText = advancedConfigEditorCurrentText(for: resolvedUrl)
+        do {
+            diskTextAtLoad = try ConfigFileStore.read(resolvedUrl)
+            configText = diskTextAtLoad ?? starterConfigText()
+        } catch {
+            validationMessage = error.localizedDescription
+            return
+        }
+        savedText = configText
+        if preservingDraft, let draft = model.configurationDraft {
+            configText = draft.text
+            diskTextAtLoad = draft.baseline
+        }
+        else { model.configurationDraft = nil }
     }
 
     private func validateConfig() {
@@ -103,16 +149,23 @@ struct ShortcutAdvancedView: View {
         let resolvedUrl = targetUrl ?? advancedConfigEditorTargetUrl()
         targetUrl = resolvedUrl
 
-        Task { @MainActor in
+        let submittedText = configText
+        let expectedDiskText = diskTextAtLoad
+        isSaving = true
+        model.saveQueue.enqueue {
+            model.savingSettingIDs.insert("configuration")
+            defer {
+                isSaving = false
+                model.savingSettingIDs.remove("configuration")
+            }
             do {
-                let parentUrl = resolvedUrl.deletingLastPathComponent()
-                if parentUrl.path != resolvedUrl.path {
-                    try FileManager.default.createDirectory(at: parentUrl, withIntermediateDirectories: true)
-                }
-                try configText.write(to: resolvedUrl, atomically: true, encoding: .utf8)
-                let isOk = try await reloadConfig(forceConfigUrl: resolvedUrl)
+                try ConfigFileStore.replace(at: resolvedUrl, text: submittedText, expected: expectedDiskText)
+                diskTextAtLoad = submittedText
+                let isOk = try await model.configAccess.reload(resolvedUrl)
                 if isOk {
-                    saveMessage = "Saved and reloaded."
+                    savedText = submittedText
+                    if configText == submittedText { model.configurationDraft = nil }
+                    saveMessage = "Saved and applied."
                     model.reload()
                 } else {
                     saveMessage = nil
@@ -130,23 +183,6 @@ private func advancedConfigEditorTargetUrl() -> URL {
     preferredEditableConfigUrl()
 }
 
-@MainActor
-private func advancedConfigEditorCurrentText(for targetUrl: URL) -> String {
-    if let text = try? String(contentsOf: targetUrl, encoding: .utf8) {
-        return text
-    }
-    return starterConfigText()
-}
-
-struct OpenShortcutSettingsButton: View {
-    @Environment(\.openWindow) private var openWindow: OpenWindowAction
-
-    var body: some View {
-        Button("Settings…") {
-            openShortcutSettingsWindow(openWindow)
-        }
-    }
-}
 
 @MainActor
 func shortcutSettingsWindow() -> NSWindow? {
@@ -155,11 +191,13 @@ func shortcutSettingsWindow() -> NSWindow? {
 
 @MainActor
 func presentShortcutSettingsWindow(_ window: NSWindow) {
-    let fixedSize = NSSize(width: 760, height: 620)
-    window.styleMask.remove(.resizable)
-    window.minSize = fixedSize
-    window.maxSize = fixedSize
-    window.setContentSize(fixedSize)
+    window.styleMask.insert(.resizable)
+    window.contentMinSize = NSSize(width: settingsWindowWidth, height: settingsWindowMinimumHeight)
+    window.contentMaxSize = NSSize(width: settingsWindowWidth, height: .greatestFiniteMagnitude)
+    if abs(window.contentLayoutRect.width - settingsWindowWidth) > 1 {
+        window.setContentSize(NSSize(width: settingsWindowWidth,
+                                    height: max(settingsWindowMinimumHeight, window.contentLayoutRect.height)))
+    }
     NSApp.activate(ignoringOtherApps: true)
     window.center()
     window.makeKeyAndOrderFront(nil)

@@ -2,6 +2,7 @@ import MASShortcut
 import SwiftUI
 
 struct ShortcutRecorderView: NSViewRepresentable {
+    var title = "Shortcut"
     @Binding var shortcut: MASShortcut?
     var onChange: (MASShortcut?) -> Void
 
@@ -16,9 +17,19 @@ struct ShortcutRecorderView: NSViewRepresentable {
     func makeNSView(context: Context) -> RecordingAwareShortcutView {
         let recorder = RecordingAwareShortcutView(frame: .zero)
         recorder.shortcutValidator = nil
-        recorder.onRecordingChanged = { isRecording in
+        recorder.setAccessibilityLabel(title)
+        recorder.setAccessibilityHelp("Activate to record a shortcut. Press Escape to cancel recording.")
+        recorder.onRecordingChanged = { [weak recorder] isRecording in
             Task { @MainActor in
                 setHotkeysSuspended(isRecording)
+                if isRecording, let window = recorder?.window {
+                    // A recorder in a nonactivating panel (sidebar rename)
+                    // can enter recording while another app owns the
+                    // keyboard; chords and Escape would never reach it.
+                    // Activate and take key so recording can actually finish.
+                    NSApp.activate(ignoringOtherApps: true)
+                    window.makeKey()
+                }
             }
         }
         recorder.shortcutValueChange = { sender in
@@ -31,6 +42,7 @@ struct ShortcutRecorderView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: RecordingAwareShortcutView, context: Context) {
+        nsView.setAccessibilityLabel(title)
         guard !nsView.isRecording else { return }
         let shouldUpdate: Bool
         if let shortcut, let existing = nsView.shortcutValue {
@@ -45,7 +57,7 @@ struct ShortcutRecorderView: NSViewRepresentable {
         }
     }
 
-    static func dismantleNSView(_ nsView: RecordingAwareShortcutView, coordinator: ()) {
+    static func dismantleNSView(_ nsView: RecordingAwareShortcutView, coordinator: Coordinator) {
         nsView.onRecordingChanged = { _ in }
         Task { @MainActor in
             setHotkeysSuspended(false)

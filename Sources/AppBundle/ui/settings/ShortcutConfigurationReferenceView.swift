@@ -1,77 +1,70 @@
+import AppKit
 import SwiftUI
 
 struct ShortcutConfigurationReferenceView: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Configuration Reference")
-                    .font(.headline)
-                Text("Use Configuration to edit the complete winmux.toml file. The settings panes cover the everyday options; this reference lists the remaining advanced sections.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+    var onNavigate: (SettingsSidebarItem) -> Void = { _ in }
+    @Environment(\.settingsSearchTarget) private var searchTarget
 
-                ReferenceSection("Keyboard") {
-                    ReferenceRow("[key-mapping]", "Keyboard layout preset and custom key notation mappings.")
-                    ReferenceRow("[mode.<name>.binding]", "Chord and sequence shortcuts for any mode.")
-                    ReferenceRow("[mode.<name>.binding-tap]", "Tap-only shortcut bindings.")
-                }
-                ReferenceSection("Rules and integrations") {
-                    ReferenceRow("[exec]", "Inherited environment and explicit environment variables for commands.")
-                    ReferenceRow("[workspace-to-monitor-force-assignment]", "Workspace-to-display assignments.")
-                    ReferenceRow("on-window-detected", "Window matching rules and commands to run.")
-                    ReferenceRow("on-focus-changed", "Commands that run after the focused window changes.")
-                    ReferenceRow("on-focused-monitor-changed", "Commands that run after the active display changes.")
-                    ReferenceRow("on-mode-changed", "Commands that run after switching modes.")
-                }
-                ReferenceSection("Named sidebar items") {
-                    ReferenceRow("workspace-labels", "Override visible workspace names.")
-                    ReferenceRow("project-labels", "Override visible project names.")
-                    ReferenceRow("project-colors", "Assign project colors using #RRGGBB values.")
-                }
-                Text("The Configuration editor validates the entire file before saving and shows parser errors inline.")
-                    .font(.caption)
+    var body: some View {
+        ScrollViewReader { proxy in
+        ScrollView {
+            VStack(alignment: .leading, spacing: SpacingToken.xl) {
+                Text("Configuration Reference").font(.title2.bold())
+                Text("Edit the complete winmux.toml file in Configuration → Editor. Examples are independent snippets: merge them into existing sections instead of adding duplicate tables or keys. Defaults below come from the app’s default configuration, not your current settings.")
                     .foregroundStyle(.secondary)
+                ForEach(configurationReferenceSections) { section in
+                    VStack(alignment: .leading, spacing: SpacingToken.s) {
+                        HStack {
+                            Text(section.title).font(.headline)
+                            Spacer()
+                            if let pane = section.pane {
+                                Button("Open \(pane.label)") { onNavigate(pane) }
+                            }
+                        }
+                        Text(section.description).foregroundStyle(.secondary)
+                        if let defaults = section.defaults {
+                            Text("Defaults: \(defaults)").font(.callout)
+                                .textSelection(.enabled)
+                        }
+                        if let example = section.example {
+                            HStack {
+                                Text("Example").font(.subheadline.bold())
+                                Spacer()
+                                Button("Copy") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(example, forType: .string)
+                                }
+                                .accessibilityLabel("Copy \(section.title) example")
+                            }
+                            Text(example).font(.system(.callout, design: .monospaced))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(SpacingToken.m)
+                                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .id(section.id)
+                    Divider()
+                }
+                Text("The Editor validates the entire file before saving. Changes apply after a successful reload. A TOML key belongs to the most recent table header; put root-level options before the first table.")
+                    .font(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
+            .padding(SpacingToken.xl)
+        }
+        .onChange(of: searchTarget, initial: true) { scrollToSearchTarget(proxy) }
         }
     }
-}
 
-private struct ReferenceSection<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: Content
-
-    init(_ title: String, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline)
-            content
-        }
-    }
-}
-
-private struct ReferenceRow: View {
-    let key: String
-    let description: String
-
-    init(_ key: String, _ description: String) {
-        self.key = key
-        self.description = description
-    }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(key)
-                .font(.system(size: 12, design: .monospaced))
-                .frame(width: 255, alignment: .leading)
-            Text(description)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+    private func scrollToSearchTarget(_ proxy: ScrollViewProxy) {
+        guard let id = searchTarget?.id,
+              let sectionID = SettingsControl(rawValue: id)?.referenceSectionID
+        else { return }
+        // Layout lands after the reveal; retry once settled.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            withAnimation { proxy.scrollTo(sectionID, anchor: .center) }
         }
     }
 }

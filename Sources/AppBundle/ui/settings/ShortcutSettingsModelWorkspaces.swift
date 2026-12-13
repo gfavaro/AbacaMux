@@ -3,6 +3,12 @@ import Foundation
 import MASShortcut
 
 extension ShortcutSettingsModel {
+    func applyPairedWorkspaceShortcuts(base: NSEvent.ModifierFlags) {
+        workspaceSwitchModifiers = base
+        workspaceMoveModifiers = base.union(.shift)
+        persistBindings(assignments)
+    }
+
     func workspacePatternIncludesModifier(_ modifier: NSEvent.ModifierFlags, kind: WorkspaceShortcutKind) -> Bool {
         workspacePatternModifiers(for: kind).contains(modifier)
     }
@@ -47,11 +53,6 @@ extension ShortcutSettingsModel {
         errorMessage = nil
         let notation = shortcut.flatMap(notation(from:))
         setWorkspaceOverrideNotation(notation, workspaceName: workspaceName, kind: kind)
-    }
-
-    func clearWorkspaceOverride(workspaceName: String, kind: WorkspaceShortcutKind) {
-        errorMessage = nil
-        setWorkspaceOverrideNotation(nil, workspaceName: workspaceName, kind: kind)
     }
 
     func workspaceEffectiveNotation(for workspaceName: String, kind: WorkspaceShortcutKind) -> String? {
