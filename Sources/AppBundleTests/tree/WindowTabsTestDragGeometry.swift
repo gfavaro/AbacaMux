@@ -46,12 +46,21 @@ import XCTest
 
         let groupFrame = try XCTUnwrap(tabGroup.lastAppliedLayoutPhysicalRect)
         let activeFrame = try XCTUnwrap(active.lastAppliedLayoutPhysicalRect)
-        let tabBarHeight = resolvedWindowTabBarHeight()
+        let tabBarHeight = resolvedWindowTabReservedHeight()
 
         XCTAssertEqual(activeFrame.topLeftX, groupFrame.topLeftX + windowTabGroupShellHorizontalInset())
         XCTAssertEqual(activeFrame.topLeftY, groupFrame.topLeftY + tabBarHeight)
         XCTAssertEqual(activeFrame.width, groupFrame.width - windowTabGroupShellHorizontalInset() * 2)
         XCTAssertEqual(activeFrame.height, groupFrame.height - tabBarHeight - windowTabGroupShellBottomInset())
+    }
+
+    @MainActor
+    func testTabBarHeightFollowsConfigDownToItsFloor() {
+        config.windowTabs.height = 28
+        XCTAssertEqual(resolvedWindowTabBarHeight(), 28)
+        XCTAssertEqual(resolvedWindowTabReservedHeight(), 28)
+        config.windowTabs.height = 24
+        XCTAssertEqual(resolvedWindowTabBarHeight(), 28, "The bar never gets shorter than its controls")
     }
 
     @MainActor
@@ -61,6 +70,7 @@ import XCTest
         let groupFrame = windowTabGroupFrameRect(forActiveWindowContentRect: activeContentFrame)
         let tabBarFrame = windowTabBarRect(forGroupFrameRect: groupFrame)
 
+        // The group reserves its 36-point tab bar above the window.
         XCTAssertEqual(groupFrame.topLeftX, 40)
         XCTAssertEqual(groupFrame.topLeftY, 60)
         XCTAssertEqual(groupFrame.width, 500)
@@ -302,28 +312,12 @@ import XCTest
         let root = workspace.rootTilingContainer
         root.changeOrientation(.v)
         let target = TestWindow.new(id: 1, parent: root)
-        let source = TestWindow.new(id: 2, parent: root)
+        _ = TestWindow.new(id: 2, parent: root)
 
-        XCTAssertTrue(canOfferWindowStackSplit(
-            sourceNode: source,
-            targetNode: target,
-            position: .above,
-        ))
-        XCTAssertTrue(canOfferWindowStackSplit(
-            sourceNode: source,
-            targetNode: target,
-            position: .below,
-        ))
-        XCTAssertTrue(canOfferWindowStackSplit(
-            sourceNode: source,
-            targetNode: target,
-            position: .left,
-        ))
-        XCTAssertTrue(canOfferWindowStackSplit(
-            sourceNode: source,
-            targetNode: target,
-            position: .right,
-        ))
+        XCTAssertNotNil(windowStackSplitContext(targetNode: target, position: .above))
+        XCTAssertNotNil(windowStackSplitContext(targetNode: target, position: .below))
+        XCTAssertNotNil(windowStackSplitContext(targetNode: target, position: .left))
+        XCTAssertNotNil(windowStackSplitContext(targetNode: target, position: .right))
     }
 
     @MainActor
@@ -333,19 +327,11 @@ import XCTest
         let root = workspace.rootTilingContainer
         let leftStack = TilingContainer.newVTiles(parent: root, adaptiveWeight: WEIGHT_AUTO)
         _ = TestWindow.new(id: 1, parent: leftStack)
-        let source = TestWindow.new(id: 2, parent: leftStack)
+        _ = TestWindow.new(id: 2, parent: leftStack)
         let target = TestWindow.new(id: 3, parent: root)
 
-        XCTAssertTrue(canOfferWindowStackSplit(
-            sourceNode: source,
-            targetNode: target,
-            position: .left,
-        ))
-        XCTAssertTrue(canOfferWindowStackSplit(
-            sourceNode: source,
-            targetNode: target,
-            position: .right,
-        ))
+        XCTAssertNotNil(windowStackSplitContext(targetNode: target, position: .left))
+        XCTAssertNotNil(windowStackSplitContext(targetNode: target, position: .right))
     }
 
     @MainActor

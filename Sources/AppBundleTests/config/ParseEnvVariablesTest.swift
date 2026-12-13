@@ -47,8 +47,8 @@ final class ParseEnvVariablesTest: XCTestCase {
             """,
         )
         assertEquals(errors.descriptions, [
-            "exec.env-vars.BAR: Env variable 'FOO' isn't presented in WinMux.app env vars, or not available for interpolation (because it's mutated)",
-            "exec.env-vars.FOO: Env variable 'BAR' isn't presented in WinMux.app env vars, or not available for interpolation (because it's mutated)",
+            "exec.env-vars.BAR: Env variable 'FOO' isn't presented in WinMuxX.app env vars, or not available for interpolation (because it's mutated)",
+            "exec.env-vars.FOO: Env variable 'BAR' isn't presented in WinMuxX.app env vars, or not available for interpolation (because it's mutated)",
         ])
     }
 
@@ -66,7 +66,7 @@ final class ParseEnvVariablesTest: XCTestCase {
 private func testSucInterpolation(_ str: String, _ vars: [String: String] = [:], expected: String) {
     switch str.interpolate(with: vars) {
         case .success(let actual): assertEquals(actual, expected)
-        case .failure(let actual): assertEquals(actual, [])
+        case .failure(let actual): XCTFail("Expected successful interpolation: \(actual)")
     }
 }
 

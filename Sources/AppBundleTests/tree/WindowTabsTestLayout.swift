@@ -1,51 +1,95 @@
 @testable import AppBundle
 import AppKit
+import Common
 import CoreGraphics
 import XCTest
 
 @MainActor extension WindowTabsTest {
-    func testMovedObsIgnoresSidebarManagedDragSession() {
-        XCTAssertTrue(shouldIgnoreMovedObsForManagedWindowDragSession(
-            observedWindowId: 10,
-            currentWindowId: 10,
-            kind: .move,
-            subject: .window,
-            detachOrigin: .window,
-            startedInSidebar: true,
-        ))
+    func testWorkspaceRevealLeavesFloatingWindowParkedDuringFullscreenLayout() {
+        setUpWorkspacesForTests()
+        let workspace = focus.workspace
+        let tile = TestWindow.new(id: 9401, parent: workspace.rootTilingContainer)
+        let floating = TestWindow.new(id: 9402, parent: workspace)
+        tile.markAsMostRecentChild()
+        tile.isFullscreen = true
+
+        XCTAssertTrue(WindowPresentation(tile).revealsWithWorkspace(fullscreenTarget: workspace.fullscreenLayoutTarget))
+        XCTAssertFalse(WindowPresentation(floating).revealsWithWorkspace(fullscreenTarget: workspace.fullscreenLayoutTarget))
+
+        tile.isFullscreen = false
+        XCTAssertTrue(WindowPresentation(floating).revealsWithWorkspace(fullscreenTarget: workspace.fullscreenLayoutTarget))
     }
 
-    func testMovedObsIgnoresTabStripDetachDragSession() {
-        XCTAssertTrue(shouldIgnoreMovedObsForManagedWindowDragSession(
-            observedWindowId: 10,
-            currentWindowId: 10,
-            kind: .move,
-            subject: .window,
-            detachOrigin: .tabStrip,
-            startedInSidebar: false,
-        ))
+    func testDialogsRevealDespiteFullscreenAndModalsNeverParkWithWorkspace() {
+        setUpWorkspacesForTests()
+        let workspace = focus.workspace
+        let tile = TestWindow.new(id: 9406, parent: workspace.rootTilingContainer)
+        let dialog = TestWindow.new(id: 9407, parent: workspace)
+        let modal = TestWindow.new(id: 9408, parent: workspace)
+        tile.markAsMostRecentChild()
+        tile.isFullscreen = true
+        dialog.axClassification = .dialog
+        modal.axClassification = .modalDialog
+
+        // Unlike the regular floating window above, dialogs/modals reveal even
+        // while a fullscreen sibling is up: their apps are blocked on them.
+        XCTAssertTrue(WindowPresentation(dialog).revealsWithWorkspace(fullscreenTarget: workspace.fullscreenLayoutTarget))
+        XCTAssertTrue(WindowPresentation(modal).revealsWithWorkspace(fullscreenTarget: workspace.fullscreenLayoutTarget))
+
+        let hidden = Workspace.get(byName: "other")
+        XCTAssertFalse(hidden.isVisible)
+        let hiddenModal = TestWindow.new(id: 9409, parent: hidden)
+        hiddenModal.axClassification = .modalDialog
+        let hiddenDialog = TestWindow.new(id: 9410, parent: hidden)
+        hiddenDialog.axClassification = .dialog
+        XCTAssertFalse(WindowPresentation(hiddenModal).parksWithWorkspace)
+        XCTAssertTrue(WindowPresentation(hiddenDialog).parksWithWorkspace)
     }
 
-    func testMovedObsIgnoresManagedGroupBodyDragSession() {
-        XCTAssertTrue(shouldIgnoreMovedObsForManagedWindowDragSession(
-            observedWindowId: 10,
-            currentWindowId: 10,
-            kind: .move,
-            subject: .group,
-            detachOrigin: .window,
-            startedInSidebar: false,
-        ))
+    func testWorkspaceRevealSkipsInactiveTabsAndWindowsOutsideFullscreenTabGroup() {
+        setUpWorkspacesForTests()
+        let workspace = focus.workspace
+        let tabs = TilingContainer(parent: workspace.rootTilingContainer, adaptiveWeight: WEIGHT_AUTO, .v, .tabGroup, index: INDEX_BIND_LAST)
+        let active = TestWindow.new(id: 9403, parent: tabs)
+        let inactive = TestWindow.new(id: 9404, parent: tabs)
+        let floating = TestWindow.new(id: 9405, parent: workspace)
+        active.markAsMostRecentChild()
+        active.isFullscreen = true
+
+        let target = workspace.fullscreenLayoutTarget
+        XCTAssertTrue(target === tabs)
+        XCTAssertTrue(WindowPresentation(active).revealsWithWorkspace(fullscreenTarget: target))
+        XCTAssertFalse(WindowPresentation(inactive).revealsWithWorkspace(fullscreenTarget: target))
+        XCTAssertFalse(WindowPresentation(floating).revealsWithWorkspace(fullscreenTarget: target))
     }
 
-    func testMovedObsKeepsNormalBodyDragSessionActive() {
-        XCTAssertFalse(shouldIgnoreMovedObsForManagedWindowDragSession(
-            observedWindowId: 10,
-            currentWindowId: 10,
-            kind: .move,
-            subject: .window,
-            detachOrigin: .window,
-            startedInSidebar: false,
-        ))
+    func testBlockingDialogRevealActivatesHiddenOwnerWorkspace() {
+        setUpWorkspacesForTests()
+        let hidden = Workspace.get(byName: "other")
+        XCTAssertFalse(hidden.isVisible)
+        let owner = TestWindow.new(id: 9411, parent: hidden.rootTilingContainer)
+
+        revealWorkspaceForBlockingDialog(owner)
+
+        XCTAssertTrue(hidden.isVisible)
+        // Already visible: revealing again is a no-op, not a re-activation.
+        revealWorkspaceForBlockingDialog(owner)
+        XCTAssertTrue(hidden.isVisible)
+    }
+
+    func testMovedObservationRoutingForDragOriginsAndSubjects() {
+        let cases: [(String, WindowDragSubject, TabDetachOrigin, Bool, Bool)] = [
+            ("sidebar", .window, .window, true, true),
+            ("detached tab", .window, .tabStrip, false, true),
+            ("group body", .group, .window, false, true),
+            ("window body", .window, .window, false, false),
+        ]
+        for (label, subject, origin, sidebar, ignored) in cases {
+            XCTAssertEqual(shouldIgnoreMovedObsForManagedWindowDragSession(
+                observedWindowId: 10, currentWindowId: 10, kind: .move,
+                subject: subject, detachOrigin: origin, startedInSidebar: sidebar
+            ), ignored, label)
+        }
     }
 
     @MainActor
@@ -243,5 +287,17 @@ import XCTest
         await updateWindowTabModel()
 
         XCTAssertTrue(TrayMenuModel.shared.windowTabStrips.isEmpty)
+    }
+}
+
+@MainActor extension WindowTabsTest {
+    func testAccordionNamesAndSavedStateBecomeTabGroups() throws {
+        XCTAssertEqual("tabbed".parseLayout(), .tabGroup)
+        XCTAssertEqual("accordion".parseLayout(), .tabGroup, "Configs naming the removed accordion keep loading")
+        XCTAssertEqual("stacked".parseLayout(), .tabGroup)
+        XCTAssertEqual(try JSONDecoder().decode(Layout.self, from: Data(#""accordion""#.utf8)), .tabGroup,
+            "Saved state from before the removal restores as a tab group")
+        XCTAssertEqual(try JSONDecoder().decode(Layout.self, from: JSONEncoder().encode(Layout.tabGroup)), .tabGroup)
+        XCTAssertThrowsError(try JSONDecoder().decode(Layout.self, from: Data(#""diagonal""#.utf8)))
     }
 }

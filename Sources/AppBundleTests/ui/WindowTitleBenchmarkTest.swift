@@ -6,26 +6,26 @@ final class WindowTitleBenchmarkTest: XCTestCase {
     func testWindowTitleRefreshBenchmark() async throws {
         try await runScenario(name: "cold", iterations: 1)
         try await runScenario(name: "steady", iterations: 10)
+        // Larger sidebar: catches per-workspace work that scales with the
+        // workspace count (destinations, visibility) hiding at 4 workspaces.
+        try await runScenario(name: "large", iterations: 3, workspaceCount: 30)
     }
 
     @MainActor
-    private func runScenario(name: String, iterations: Int) async throws {
+    private func runScenario(name: String, iterations: Int, workspaceCount: Int = 4) async throws {
         setUpWorkspacesForTests()
 
         TrayMenuModel.shared.isEnabled = true
         TrayMenuModel.shared.workspaceSidebarWorkspaces = []
         TrayMenuModel.shared.windowTabStrips = []
-        TrayMenuModel.shared.workspaceSidebarVisibleWidth = 0
         TrayMenuModel.shared.workspaceSidebarTopPadding = 12
         TrayMenuModel.shared.workspaceSidebarHoveredWorkspaceName = nil
-        TrayMenuModel.shared.isWorkspaceSidebarExpanded = false
 
         config.workspaceSidebar.enabled = true
         config.windowTabs.enabled = true
 
-        let workspaceCount = 4
         let windowsPerWorkspace = 5
-        let titleDelayNanoseconds: UInt64 = 1_000_000
+        let titleDelayNanoseconds: UInt64 = ProcessInfo.processInfo.environment["WINDOW_TITLE_BENCHMARK_LABEL"] == nil ? 0 : 1_000_000
 
         for workspaceIndex in 0 ..< workspaceCount {
             let workspace = Workspace.get(byName: "bench-\(workspaceIndex)")
@@ -64,7 +64,7 @@ final class WindowTitleBenchmarkTest: XCTestCase {
         )
         print("WINDOW_TITLE_BENCHMARK \(result.json)")
 
-        XCTAssertGreaterThan(BenchmarkTitleWindow.titleGetCount, 0)
+        XCTAssertEqual(BenchmarkTitleWindow.titleGetCount, workspaceCount * windowsPerWorkspace)
     }
 }
 

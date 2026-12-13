@@ -125,7 +125,7 @@ extension WorkspaceSidebarDragTest {
     }
 
     @MainActor
-    func testSidebarWorkspaceClickDoesNotFocusWorkspaceVisibleOnOtherMonitor() {
+    func testSidebarWorkspaceClickFocusesVisibleWorkspaceOnOtherMonitor() {
         let main = WorkspaceSidebarDragTestMonitor(
             monitorAppKitNsScreenScreensId: 1,
             name: "Main",
@@ -149,13 +149,13 @@ extension WorkspaceSidebarDragTest {
         XCTAssertTrue(secondary.setActiveWorkspace(secondaryWorkspace))
         XCTAssertTrue(mainWorkspace.focusWorkspace())
 
-        XCTAssertFalse(focusWorkspaceFromSidebar(
+        XCTAssertTrue(focusWorkspaceFromSidebar(
             secondaryWorkspace,
             targetMonitorScopeId: workspaceSidebarMonitorScopeId(for: main),
         ))
         XCTAssertEqual(main.activeWorkspace, mainWorkspace)
         XCTAssertEqual(secondary.activeWorkspace, secondaryWorkspace)
-        XCTAssertEqual(focus.workspace, mainWorkspace)
+        XCTAssertEqual(focus.workspace, secondaryWorkspace)
     }
 
     @MainActor
@@ -190,18 +190,16 @@ extension WorkspaceSidebarDragTest {
         ))
         XCTAssertEqual(main.activeWorkspace, mainWorkspace)
         XCTAssertEqual(secondary.activeWorkspace, hiddenWorkspace)
-        XCTAssertEqual(focus.workspace, hiddenWorkspace)
+        XCTAssertEqual(focus.workspace, hiddenWorkspace, "Selecting a workspace focuses it on the display showing it")
     }
 
     @MainActor
     func testMonitorScopeSelectionIsPanelLocal() {
-        let previousSharedScope = TrayMenuModel.shared.workspaceSidebarSelectedMonitorScopeId
-        TrayMenuModel.shared.workspaceSidebarSelectedMonitorScopeId = workspaceSidebarDefaultScopeId
-        defer { TrayMenuModel.shared.workspaceSidebarSelectedMonitorScopeId = previousSharedScope }
-
-        let mainModel = TrayMenuModel()
-        let secondaryModel = TrayMenuModel()
-        mainModel.workspaceSidebarMonitorScopes = [
+        let previousScopes = TrayMenuModel.shared.workspaceSidebarMonitorScopes
+        defer { TrayMenuModel.shared.workspaceSidebarMonitorScopes = previousScopes }
+        let main = WorkspaceSidebarPanelState(targetMonitorScopeId: "monitor:0.0,0.0")
+        let secondary = WorkspaceSidebarPanelState(targetMonitorScopeId: "monitor:1440.0,0.0")
+        TrayMenuModel.shared.workspaceSidebarMonitorScopes = [
             WorkspaceSidebarMonitorScopeViewModel(
                 id: workspaceSidebarDefaultScopeId,
                 displayName: "Default",
@@ -217,13 +215,11 @@ extension WorkspaceSidebarDragTest {
                 isFocusedMonitor: false,
             ),
         ]
-        secondaryModel.workspaceSidebarMonitorScopes = mainModel.workspaceSidebarMonitorScopes
 
-        selectWorkspaceSidebarMonitorScope("monitor:1440.0,0.0", viewModel: mainModel)
+        selectWorkspaceSidebarMonitorScope("monitor:1440.0,0.0", state: main)
 
-        XCTAssertEqual(mainModel.workspaceSidebarSelectedMonitorScopeId, "monitor:1440.0,0.0")
-        XCTAssertEqual(secondaryModel.workspaceSidebarSelectedMonitorScopeId, workspaceSidebarDefaultScopeId)
-        XCTAssertEqual(TrayMenuModel.shared.workspaceSidebarSelectedMonitorScopeId, workspaceSidebarDefaultScopeId)
+        XCTAssertEqual(main.selectedMonitorScopeId, "monitor:1440.0,0.0")
+        XCTAssertEqual(secondary.selectedMonitorScopeId, workspaceSidebarDefaultScopeId, "Each display keeps its own filter")
     }
 
     @MainActor
@@ -303,7 +299,7 @@ extension WorkspaceSidebarDragTest {
             ),
             WorkspaceSidebarWorkspaceViewModel(
                 name: "2",
-                projectId: "project-b",
+                projectId: workspaceProjectDefaultId,
                 displayName: "2",
                 sidebarLabel: "",
                 isGeneratedName: false,
@@ -315,20 +311,13 @@ extension WorkspaceSidebarDragTest {
             ),
         ]
 
-        let grouped = workspaceSidebarVisibleWorkspacesByProject(
+        let visible = workspaceSidebarVisibleWorkspaces(
             workspaces: workspaces,
             selectedScopeId: workspaceSidebarFocusedScopeId,
             focusedMonitorScopeId: focusedScope,
         )
 
-        XCTAssertEqual(grouped["default"]?.map(\.name), ["1"])
-        XCTAssertNil(grouped["project-b"])
+        XCTAssertEqual(visible.map(\.name), ["1"])
     }
 
-    func testProjectPagerRendersOnlyCurrentAndSwipeTargetPages() {
-        XCTAssertTrue(shouldRenderWorkspaceSidebarProjectPage(index: 1, displayIndex: 1, swipeDirection: nil, projectCount: 4))
-        XCTAssertFalse(shouldRenderWorkspaceSidebarProjectPage(index: 0, displayIndex: 1, swipeDirection: nil, projectCount: 4))
-        XCTAssertTrue(shouldRenderWorkspaceSidebarProjectPage(index: 2, displayIndex: 1, swipeDirection: 1, projectCount: 4))
-        XCTAssertFalse(shouldRenderWorkspaceSidebarProjectPage(index: 3, displayIndex: 1, swipeDirection: 1, projectCount: 4))
-    }
 }

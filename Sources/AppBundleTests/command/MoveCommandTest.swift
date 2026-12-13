@@ -3,8 +3,7 @@ import Common
 import XCTest
 
 @MainActor
-final class MoveCommandTest: XCTestCase {
-    override func setUp() async throws { setUpWorkspacesForTests() }
+final class MoveCommandTest: WorkspaceTestCase {
 
     func testMove_swapWindows() async throws {
         let root = Workspace.get(byName: name).rootTilingContainer.apply {
@@ -14,6 +13,60 @@ final class MoveCommandTest: XCTestCase {
 
         try await MoveCommand(args: MoveCmdArgs(rawArgs: [], .right)).run(.defaultEnv, .emptyStdin)
         assertEquals(root.layoutDescription, .h_tiles([.window(2), .window(1)]))
+    }
+
+    func testMasterMoveSwapsVerticallyAndStopsAtTheEdge() async throws {
+        let workspace = Workspace.get(byName: name)
+        let root = workspace.rootTilingContainer
+        root.layout = .tiles
+        let master = TestWindow.new(id: 7301, parent: root)
+        let upper = TestWindow.new(id: 7302, parent: root)
+        let lower = TestWindow.new(id: 7303, parent: root)
+        workspace.transitionArrangement(to: .master)
+        try await workspace.layoutWorkspace()
+        let upperRect = try XCTUnwrap(upper.lastAppliedLayoutPhysicalRect)
+        let lowerRect = try XCTUnwrap(lower.lastAppliedLayoutPhysicalRect)
+        XCTAssertNotEqual(upperRect.minY, lowerRect.minY, "The stack is vertical")
+        XCTAssertTrue(upper.focusWindow())
+        let down = try await MoveCommand(args: MoveCmdArgs(rawArgs: [], .down)).run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(down.exitCode, 0, "Vertical moves swap within the stack")
+        try await workspace.layoutWorkspace()
+        XCTAssertEqual(upper.lastAppliedLayoutPhysicalRect, lowerRect)
+        XCTAssertEqual(lower.lastAppliedLayoutPhysicalRect, upperRect)
+        XCTAssertTrue(master.focusWindow())
+        let masterRect = try XCTUnwrap(master.lastAppliedLayoutPhysicalRect)
+        let right = try await MoveCommand(args: MoveCmdArgs(rawArgs: [], .right)).run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(right.exitCode, 0)
+        try await workspace.layoutWorkspace()
+        XCTAssertNotEqual(master.lastAppliedLayoutPhysicalRect, masterRect, "Moving the master right visibly swaps it into the stack")
+        let stop = try XCTUnwrap(parseCommand("move --boundaries-action stop left").cmdOrDie as? MoveCommand)
+        let left = try await stop.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(left.exitCode, 0, "--boundaries-action stop succeeds at the workspace edge, as it did before")
+    }
+
+    func testDwindleMoveSwapsSameParentSlotsWithoutChangingRatios() async throws {
+        config.defaultRootContainerLayout = .dwindle
+        let workspace = Workspace.get(byName: name)
+        let root = workspace.rootTilingContainer
+        let left = TestWindow.new(id: 7201, parent: root)
+        let upperRight = TestWindow.new(id: 7202, parent: root)
+        let lowerRight = TestWindow.new(id: 7203, parent: root)
+        root.setDwindleSplitRatio(0.65, at: 0)
+        workspace.normalizeContainers()
+        let originalShares = root.dwindleChildRatios
+        try await workspace.layoutWorkspace()
+
+        let originalLeftRect = try XCTUnwrap(left.lastAppliedLayoutPhysicalRect)
+        let originalUpperRightRect = try XCTUnwrap(upperRight.lastAppliedLayoutPhysicalRect)
+        let originalLowerRightRect = lowerRight.lastAppliedLayoutPhysicalRect
+        XCTAssertTrue(left.focusWindow())
+        try await MoveCommand(args: MoveCmdArgs(rawArgs: [], .right)).run(.defaultEnv, .emptyStdin)
+        try await workspace.layoutWorkspace()
+
+        XCTAssertEqual(left.lastAppliedLayoutPhysicalRect, originalUpperRightRect)
+        XCTAssertEqual(upperRight.lastAppliedLayoutPhysicalRect, originalLeftRect)
+        XCTAssertEqual(lowerRight.lastAppliedLayoutPhysicalRect, originalLowerRightRect)
+        XCTAssertEqual(root.dwindleChildRatios, originalShares)
     }
 
     func testMove_swapWithTabGroupTreatsTabGroupAsSingleNode() async throws {
@@ -170,40 +223,22 @@ final class MoveCommandTest: XCTestCase {
         assertEquals(result.exitCode, 0)
     }
 
-    func testStop_onRootNode() async throws {
-        let workspace = Workspace.get(byName: name)
-        workspace.rootTilingContainer.apply {
-            assertEquals(TestWindow.new(id: 1, parent: $0).focusWindow(), true)
-            TestWindow.new(id: 2, parent: $0)
-            TestWindow.new(id: 3, parent: $0)
+    func testRootBoundaryPreservesLayoutForStopAndFail() async throws {
+        for (command, expectedExit): (String, Int32) in [
+            ("move --boundaries-action stop left", 0),
+            ("move --boundaries-action stop up", 0),
+            ("move --boundaries-action fail left", 1),
+        ] {
+            setUpWorkspacesForTests()
+            let workspace = Workspace.get(byName: name)
+            let root = workspace.rootTilingContainer
+            XCTAssertTrue(TestWindow.new(id: 1, parent: root).focusWindow())
+            _ = TestWindow.new(id: 2, parent: root)
+            _ = TestWindow.new(id: 3, parent: root)
+            let result = try await parseCommand(command).cmdOrDie.run(.defaultEnv, .emptyStdin)
+            XCTAssertEqual(workspace.layoutDescription, .workspace([.h_tiles([.window(1), .window(2), .window(3)])]), command)
+            XCTAssertEqual(result.exitCode, expectedExit, command)
         }
-
-        let result = try await parseCommand("move --boundaries-action stop left").cmdOrDie.run(.defaultEnv, .emptyStdin)
-        assertEquals(
-            workspace.layoutDescription,
-            .workspace([
-                .h_tiles([.window(1), .window(2), .window(3)]),
-            ]),
-        )
-        assertEquals(result.exitCode, 0)
-    }
-
-    func testStop_onRootNode_withOppositeOrientation() async throws {
-        let workspace = Workspace.get(byName: name)
-        workspace.rootTilingContainer.apply {
-            assertEquals(TestWindow.new(id: 1, parent: $0).focusWindow(), true)
-            TestWindow.new(id: 2, parent: $0)
-            TestWindow.new(id: 3, parent: $0)
-        }
-
-        let result = try await parseCommand("move --boundaries-action stop up").cmdOrDie.run(.defaultEnv, .emptyStdin)
-        assertEquals(
-            workspace.layoutDescription,
-            .workspace([
-                .h_tiles([.window(1), .window(2), .window(3)]),
-            ]),
-        )
-        assertEquals(result.exitCode, 0)
     }
 
     func testStop_onRootNode_whenNoBoundary() async throws {
@@ -242,24 +277,6 @@ final class MoveCommandTest: XCTestCase {
             ]),
         )
         assertEquals(result.exitCode, 0)
-    }
-
-    func testFail() async throws {
-        let workspace = Workspace.get(byName: name)
-        workspace.rootTilingContainer.apply {
-            assertEquals(TestWindow.new(id: 1, parent: $0).focusWindow(), true)
-            TestWindow.new(id: 2, parent: $0)
-            TestWindow.new(id: 3, parent: $0)
-        }
-
-        let result = try await parseCommand("move --boundaries-action fail left").cmdOrDie.run(.defaultEnv, .emptyStdin)
-        assertEquals(
-            workspace.layoutDescription,
-            .workspace([
-                .h_tiles([.window(1), .window(2), .window(3)]),
-            ]),
-        )
-        assertEquals(result.exitCode, 1)
     }
 
     func testMoveOut() async throws {
@@ -336,7 +353,7 @@ extension TreeNode {
             case .macosPopupWindowsContainer: .macosPopupWindowsContainer
             case .tilingContainer(let container):
                 switch container.layout {
-                    case .tiles:
+                    case .tiles, .master, .dwindle:
                         container.orientation == .h
                             ? .h_tiles(container.children.map(\.layoutDescription))
                             : .v_tiles(container.children.map(\.layoutDescription))

@@ -37,6 +37,20 @@ func cgWindowBounds(windowNumber: Int) -> CGRect? {
 
 final class WindowTabsTest: XCTestCase {
     @MainActor
+    func testDragStackMakesATabGroupAndJoinsAnExistingOne() throws {
+        setUpWorkspacesForTests()
+        let root = Workspace.get(byName: "drag-stack").rootTilingContainer
+        let target = TestWindow.new(id: 1, parent: root)
+        let source = TestWindow.new(id: 2, parent: root)
+        createOrAppendWindowTabStack(sourceWindow: source, onto: target)
+        let group = try XCTUnwrap(target.parent as? TilingContainer)
+        XCTAssertEqual(group.layout, .tabGroup)
+        let third = TestWindow.new(id: 3, parent: root)
+        createOrAppendWindowTabStack(sourceWindow: third, onto: target)
+        XCTAssertTrue(third.parent === group)
+    }
+
+    @MainActor
     func testCreateTabStackFromTwoSiblingWindows() {
         setUpWorkspacesForTests()
         let workspace = Workspace.get(byName: "tabs")
@@ -154,6 +168,37 @@ final class WindowTabsTest: XCTestCase {
         )
 
         XCTAssertEqual(replacementFocus?.windowOrNil, expectedTab)
+    }
+
+    @MainActor
+    func testFocusAfterWindowClosureIgnoresClosureOfUnfocusedWindow() {
+        // From WinMux PR #32: a short-lived floating window the user never focused closes.
+        setUpWorkspacesForTests()
+        let workspace = Workspace.get(byName: "tabs")
+        let tabGroup = TilingContainer(parent: workspace.rootTilingContainer, adaptiveWeight: WEIGHT_AUTO, .v, .tabGroup, index: INDEX_BIND_LAST)
+        let working = TestWindow.new(id: 1, parent: tabGroup)
+        let older = TestWindow.new(id: 2, parent: tabGroup)
+        let viewer = TestWindow.new(id: 9, parent: workspace)
+        XCTAssertTrue(older.focusWindow())
+        let previousFocus = focus
+        XCTAssertTrue(working.focusWindow())
+
+        let replacementFocus = focusAfterWindowClosure(
+            closingWindow: viewer,
+            focusedWindowIdBeforeClosure: working.windowId,
+            deadWindowWorkspace: workspace,
+            currentFocus: focus,
+            previousFocus: previousFocus,
+            previousPreviousFocus: nil,
+            refreshSnapshotCloseFallback: previousFocus,
+            refreshSnapshotPreviousFocus: previousFocus,
+            refreshSnapshotPreviousPreviousFocus: nil,
+            previousFocusedWorkspace: prevFocusedWorkspace,
+            previousFocusedWorkspaceDate: .now,
+        )
+
+        XCTAssertNil(replacementFocus, "Focus stays on the window being worked in")
+        XCTAssertEqual(focus.windowOrNil, working)
     }
 
     @MainActor
@@ -341,11 +386,8 @@ final class WindowTabsTest: XCTestCase {
     }
 
     func testNativeFocusShortcutIsDisabledForTabbedLogicalWindows() {
-        XCTAssertFalse(shouldUseActivationOnlyForNativeFocus(
-            targetWindowId: 4,
-            lastNativeFocusedWindowId: 1,
-            logicalWindowsCount: 4,
-        ))
+        XCTAssertFalse(shouldUseActivationOnlyForNativeFocus(logicalWindowsCount: 4))
+        XCTAssertTrue(shouldUseActivationOnlyForNativeFocus(logicalWindowsCount: 1))
     }
 
     @MainActor
@@ -362,6 +404,7 @@ final class WindowTabsTest: XCTestCase {
 
         XCTAssertGreaterThan(tabInteractionZone.height, tabDropZone.height)
         XCTAssertGreaterThan(swapDropZone.minY, tabDropZone.maxY)
+        XCTAssertTrue(swapDropZone.contains(CGPoint(x: 160, y: 154)))
     }
 
     @MainActor
@@ -390,62 +433,8 @@ final class WindowTabsTest: XCTestCase {
         XCTAssertGreaterThan(tabDropZone.height, tabBarRect.height)
         XCTAssertGreaterThan(tabInteractionZone.height, tabDropZone.height)
         XCTAssertGreaterThan(swapDropZone.minY, tabDropZone.maxY)
+        XCTAssertTrue(swapDropZone.contains(CGPoint(x: 200, y: 182)))
     }
 
-    @MainActor
-    func testWindowSwapZoneKeepsCenterActive() {
-        setUpWorkspacesForTests()
-        let workspace = Workspace.get(byName: "tabs")
-        let window = TestWindow.new(id: 1, parent: workspace.rootTilingContainer)
-        window.lastAppliedLayoutPhysicalRect = Rect(topLeftX: 0, topLeftY: 0, width: 360, height: 240)
 
-        let swapDropZone = window.swapDropZoneRect.orDie()
-        XCTAssertTrue(swapDropZone.contains(swapDropZone.center))
-    }
-
-    @MainActor
-    func testTabGroupSwapZoneKeepsBodyActive() {
-        setUpWorkspacesForTests()
-        let workspace = Workspace.get(byName: "tabs")
-        let tabGroup = TilingContainer(parent: workspace.rootTilingContainer, adaptiveWeight: WEIGHT_AUTO, .v, .tabGroup, index: INDEX_BIND_LAST)
-        _ = TestWindow.new(id: 1, parent: tabGroup)
-        _ = TestWindow.new(id: 2, parent: tabGroup)
-        tabGroup.lastAppliedLayoutPhysicalRect = Rect(topLeftX: 0, topLeftY: 0, width: 420, height: 280)
-
-        let swapDropZone = tabGroup.swapDropZoneRect.orDie()
-        XCTAssertTrue(swapDropZone.contains(swapDropZone.center))
-    }
-
-    @MainActor
-    func testFocusAfterWindowClosureIgnoresClosureOfUnfocusedWindow() {
-        setUpWorkspacesForTests()
-        let workspace = Workspace.get(byName: "tabs")
-        let root = workspace.rootTilingContainer
-        let tabGroup = TilingContainer(parent: root, adaptiveWeight: WEIGHT_AUTO, .v, .tabGroup, index: INDEX_BIND_LAST)
-        let otherTab = TestWindow.new(id: 1, parent: tabGroup)
-        let focusedWindow = TestWindow.new(id: 2, parent: tabGroup)
-        // Telegram's fullscreen video viewer is a floating window that opens and closes on its own
-        // while the user is focused somewhere else entirely.
-        let overlay = TestWindow.new(id: 9, parent: workspace)
-
-        XCTAssertTrue(otherTab.focusWindow())
-        let previousFocus = focus
-        XCTAssertTrue(focusedWindow.focusWindow())
-
-        let replacementFocus = focusAfterWindowClosure(
-            closingWindow: overlay,
-            focusedWindowIdBeforeClosure: focusedWindow.windowId,
-            deadWindowWorkspace: workspace,
-            currentFocus: focus,
-            previousFocus: previousFocus,
-            previousPreviousFocus: nil,
-            refreshSnapshotCloseFallback: nil,
-            refreshSnapshotPreviousFocus: previousFocus,
-            refreshSnapshotPreviousPreviousFocus: nil,
-            previousFocusedWorkspace: prevFocusedWorkspace,
-            previousFocusedWorkspaceDate: .now,
-        )
-
-        XCTAssertNil(replacementFocus, "closing a window that never had focus must not move focus")
-    }
 }

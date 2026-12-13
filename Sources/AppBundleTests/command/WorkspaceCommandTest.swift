@@ -6,6 +6,95 @@ import XCTest
 final class WorkspaceCommandTest: XCTestCase {
     override func setUp() async throws { setUpWorkspacesForTests() }
 
+    func testFixedNumbersAndAutomaticDisplayNumberResolveToMatchingWorkspace() async throws {
+        config.persistentWorkspaces = ["1", "2", "3", "4", "5"]
+        materializePersistedWorkspaces()
+        let fixed = Workspace.get(byName: "2")
+        fixed.markAsAutomaticallyNamed()
+        let automatic = Workspace.get(byName: "7")
+        automatic.markAsAutomaticallyNamed()
+        _ = TestWindow.new(id: 950, parent: automatic.rootTilingContainer)
+        _ = automatic.focusWorkspace()
+        // Upstream resolution: numeric targets hit automatic positions
+        // first (automatics are [fixed, automatic], so 2 -> automatic);
+        // persistent names remain reachable explicitly via --name.
+        let automaticResult = try await parseCommand("workspace 2").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(automaticResult.exitCode, 0)
+        XCTAssertTrue(focus.workspace === automatic)
+        XCTAssertEqual(workspaceDefaultDisplayName(automatic.name), "Workspace 2")
+        let fixedResult = try await parseCommand("workspace --name 2").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(fixedResult.exitCode, 0)
+        XCTAssertTrue(focus.workspace === fixed)
+    }
+
+    func testWinMuxURLSchemeMapsAllowlistedRoutesOnly() throws {
+        config = parseConfig("""
+            [mode.main.binding]
+            alt-1 = 'workspace 1'
+            [mode.leader]
+            timeout-ms = 1000
+            """).config
+        func cmd(_ string: String) -> String? {
+            URL(string: string).flatMap { WinMuxURLScheme.command(for: $0) }
+        }
+        XCTAssertEqual(cmd("winmuxx://workspace/2"), "workspace 2")
+        XCTAssertEqual(cmd("winmuxx://workspace/next"), "workspace next")
+        XCTAssertEqual(cmd("winmuxx://workspace/prev"), "workspace prev")
+        XCTAssertEqual(cmd("winmuxx://move-window/3"), "move-node-to-workspace 3")
+        XCTAssertEqual(cmd("winmuxx://palette"), "palette")
+        XCTAssertEqual(cmd("winmuxx://palette?group=1"), "palette --group-by-workspace")
+        XCTAssertEqual(cmd("winmuxx://palette?recent=1"), "palette --recent")
+        XCTAssertEqual(cmd("winmuxx://focus/left"), "focus left")
+        XCTAssertEqual(cmd("winmuxx://layout/scrolling"), "workspace-layout scrolling")
+        XCTAssertEqual(cmd("winmuxx://open-sidebar"), "open-sidebar")
+        XCTAssertEqual(cmd("winmuxx://mode/leader"), "mode leader")
+        XCTAssertNil(cmd("winmuxx://mode/nope"))
+        // Injection attempts and unknown routes are ignored.
+        XCTAssertNil(cmd("winmuxx://workspace/2%20--focus-follows-window"))
+        XCTAssertNil(cmd("winmuxx://workspace/%3Bquit"))
+        XCTAssertNil(cmd("winmuxx://exec/rm"))
+        XCTAssertNil(cmd("winmuxx://focus/diagonal"))
+        XCTAssertNil(cmd("winmuxx://layout/tiles"))
+        XCTAssertNil(cmd("otherapp://workspace/2"))
+        // A leading dash would reach the command parser as a flag.
+        XCTAssertNil(cmd("winmuxx://workspace/--back-and-forth"))
+        XCTAssertNil(cmd("winmuxx://workspace/%2D%2Dback-and-forth"))
+        XCTAssertNil(cmd("winmuxx://move-window/--wrap-around"))
+        XCTAssertNil(cmd("winmuxx://mode/-leader"))
+        // Dot segments are not workspace names.
+        XCTAssertNil(cmd("winmuxx://workspace/."))
+        XCTAssertNil(cmd("winmuxx://workspace/.."))
+        XCTAssertNil(cmd("winmuxx://workspace/.hidden"))
+        // Extra path segments reject the route instead of being ignored.
+        XCTAssertNil(cmd("winmuxx://workspace/2/lixo"))
+        XCTAssertNil(cmd("winmuxx://workspace/next/2"))
+        XCTAssertNil(cmd("winmuxx://move-window/3/extra"))
+        XCTAssertNil(cmd("winmuxx://mode/leader/extra"))
+        XCTAssertNil(cmd("winmuxx://focus/left/extra"))
+        XCTAssertNil(cmd("winmuxx://layout/scrolling/extra"))
+        XCTAssertNil(cmd("winmuxx://palette/extra"))
+        XCTAssertNil(cmd("winmuxx://open-sidebar/extra"))
+        // Queries only belong to palette; userinfo/port/fragment nowhere.
+        XCTAssertNil(cmd("winmuxx://workspace/2?recent=1"))
+        XCTAssertNil(cmd("winmuxx://palette#fragment"))
+        XCTAssertNil(cmd("winmuxx://workspace:8080/2"))
+        XCTAssertNil(cmd("winmuxx://user@workspace/2"))
+        // The removed Sparkle route is no longer recognised.
+        XCTAssertNil(WinMuxURLScheme.route(for: URL(string: "winmuxx://check-for-updates")!))
+        XCTAssertNil(cmd("winmuxx://check-for-updates"))
+        // Palette query is exact: unknown, duplicate or non-1 values reject.
+        XCTAssertEqual(cmd("winmuxx://palette?recent=1&group=1"), "palette --recent --group-by-workspace")
+        XCTAssertNil(cmd("winmuxx://palette?recent=0"))
+        XCTAssertNil(cmd("winmuxx://palette?recent=1&recent=1"))
+        XCTAssertNil(cmd("winmuxx://palette?bogus=1"))
+        XCTAssertNil(cmd("winmuxx://palette?recent"))
+        // Workspace targets validate like CLI names: no reserved/underscore.
+        XCTAssertNil(cmd("winmuxx://workspace/_foo"))
+        XCTAssertNil(cmd("winmuxx://workspace/focused"))
+        XCTAssertNil(cmd("winmuxx://move-window/_foo"))
+        XCTAssertEqual(cmd("winmuxx://move-window/next"), "move-node-to-workspace next")
+    }
+
     func testParseWorkspaceCommand() {
         testParseCommandFail("workspace my mail", msg: "ERROR: Unknown argument 'mail'")
         testParseCommandFail("workspace 'my mail'", msg: "ERROR: Whitespace characters are forbidden in workspace names")
@@ -18,6 +107,23 @@ final class WorkspaceCommandTest: XCTestCase {
         assertEquals(parseCommand("workspace --stdin foo").errorOrNil, "--stdin and --no-stdin require using (next|prev) argument")
         testParseCommandSucc("workspace --stdin next", WorkspaceCmdArgs(target: .relative(.next)).copy(\.explicitStdinFlag, true))
         testParseCommandSucc("workspace --no-stdin next", WorkspaceCmdArgs(target: .relative(.next)).copy(\.explicitStdinFlag, false))
+        XCTAssertEqual(parseCommand("workspace --monitor secondary 2").errorOrNil, nil)
+        XCTAssertEqual(parseCommand("workspace --name 9").errorOrNil, nil)
+        XCTAssertEqual(parseCommand("workspace --monitor main --name 9").errorOrNil, nil)
+        XCTAssertNil(parseCommand("workspace --monitor main --auto-back-and-forth 2").errorOrNil)
+    }
+
+    func testNamedWorkspaceAlwaysHasACompleteParsedTargetForTheCli() throws {
+        for arguments in [["workspace", "--name", "3"], ["workspace", "--monitor", "main", "--name", "3"]] {
+            let parsed = try XCTUnwrap(parseCmdArgs(arguments.slice).cmdOrNil as? WorkspaceCmdArgs)
+            guard case .initialized(let target) = parsed.target else {
+                XCTFail("The CLI must not receive an uninitialized workspace target: \(arguments)")
+                continue
+            }
+            XCTAssertEqual(target, .direct(try XCTUnwrap(WorkspaceName.parse("3").getOrNil())))
+            XCTAssertFalse(target.isRelative)
+            XCTAssertEqual(parsed.internalName?.raw, "3")
+        }
     }
 
     func testDirectWorkspaceFocusDoesNotCreateMissingWorkspace() async throws {
@@ -42,6 +148,165 @@ final class WorkspaceCommandTest: XCTestCase {
         assertEquals(result.exitCode, 0)
         XCTAssertEqual(focus.workspace.name, "2")
         XCTAssertEqual(workspaceDisplayName("2"), "Workspace 2")
+    }
+
+    func testHiddenWorkspaceSwitchKeepsItsOwningMonitor() async throws {
+        let main = TestMonitor(
+            monitorAppKitNsScreenScreensId: 1,
+            name: "Main",
+            rect: Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080),
+            visibleRect: Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080),
+            isMain: true,
+        )
+        let secondary = TestMonitor(
+            monitorAppKitNsScreenScreensId: 2,
+            name: "Secondary",
+            rect: Rect(topLeftX: 1920, topLeftY: 0, width: 1920, height: 1080),
+            visibleRect: Rect(topLeftX: 1920, topLeftY: 0, width: 1920, height: 1080),
+            isMain: false,
+        )
+        setMonitorsForTests([main, secondary])
+        defer { setMonitorsForTests(nil) }
+
+        let workspace1 = Workspace.get(byName: "1")
+        let workspace2 = Workspace.get(byName: "2")
+        let workspace5 = Workspace.get(byName: "5")
+        [workspace1, workspace2, workspace5].forEach { $0.markAsAutomaticallyNamed() }
+        for (index, workspace) in [workspace1, workspace2, workspace5].enumerated() {
+            _ = TestWindow.new(id: UInt32(610 + index), parent: workspace.rootTilingContainer)
+        }
+        config.persistentWorkspaces = ["2"]
+        workspace2.seedMonitorIfNeeded(secondary)
+        XCTAssertTrue(main.setActiveWorkspace(workspace5))
+        XCTAssertTrue(secondary.setActiveWorkspace(workspace1))
+        XCTAssertTrue(workspace5.focusWorkspace())
+
+        XCTAssertNil(getNextPrevWorkspace(current: workspace5, isNext: false, wrapAround: false, stdin: "2\n5", on: main))
+        let result = try await parseCommand("workspace 2").cmdOrDie.run(.defaultEnv, .emptyStdin)
+
+        assertEquals(result.exitCode, 0)
+        XCTAssertTrue(main.activeWorkspace === workspace5)
+        XCTAssertTrue(secondary.activeWorkspace === workspace2)
+        XCTAssertTrue(focus.workspace === workspace2)
+        XCTAssertTrue(workspace1.workspaceMonitor.rect.topLeftCorner == main.rect.topLeftCorner)
+
+        // Hiding it and switching from Main again must not pull it back.
+        XCTAssertTrue(secondary.setActiveWorkspace(workspace1))
+        XCTAssertTrue(workspace5.focusWorkspace())
+        let again = try await parseCommand("workspace 2").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(again.exitCode, 0)
+        XCTAssertTrue(main.activeWorkspace === workspace5)
+        XCTAssertTrue(secondary.activeWorkspace === workspace2)
+
+        // Moving it is a separate explicit operation, and that new owner is remembered.
+        let moved = try await parseCommand("move-workspace-to-monitor main --workspace 2").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(moved.exitCode, 0)
+        XCTAssertTrue(main.activeWorkspace === workspace2)
+        XCTAssertTrue(main.setActiveWorkspace(workspace5))
+        let selected = try await parseCommand("workspace 2").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(selected.exitCode, 0)
+        XCTAssertTrue(main.activeWorkspace === workspace2)
+    }
+
+    func testExplicitMovesAcrossThreeDisplaysUpdateSelectionOwner() {
+        let displays = (0..<3).map { index in
+            TestMonitor(monitorAppKitNsScreenScreensId: index + 1, name: "Display \(index + 1)",
+                rect: Rect(topLeftX: Double(index * 1920), topLeftY: 0, width: 1920, height: 1080),
+                visibleRect: Rect(topLeftX: Double(index * 1920), topLeftY: 0, width: 1920, height: 1080),
+                isMain: index == 0)
+        }
+        setMonitorsForTests(displays)
+        defer { setMonitorsForTests(nil) }
+        let anchors = displays.enumerated().map { index, monitor in
+            let workspace = Workspace.get(byName: "anchor-\(index)")
+            _ = TestWindow.new(id: UInt32(700 + index), parent: workspace.rootTilingContainer)
+            XCTAssertTrue(monitor.setActiveWorkspace(workspace))
+            return workspace
+        }
+        let moved = Workspace.get(byName: "movable")
+        _ = TestWindow.new(id: 710, parent: moved.rootTilingContainer)
+        moved.seedMonitorIfNeeded(displays[0])
+        for index in [1, 2] {
+            XCTAssertTrue(activateWorkspaceOnMonitorPreservingSourceViewport(moved, targetMonitor: displays[index]))
+            XCTAssertTrue(displays[index].setActiveWorkspace(anchors[index]))
+            XCTAssertTrue(anchors[0].focusWorkspace())
+            let otherViewports = displays.enumerated().filter { $0.offset != index }.map { $0.element.activeWorkspace }
+            XCTAssertTrue(activateWorkspaceForUser(moved, on: displays[0]))
+            XCTAssertTrue(displays[index].activeWorkspace === moved)
+            XCTAssertEqual(displays.enumerated().filter { $0.offset != index }.map { $0.element.activeWorkspace }, otherViewports)
+        }
+    }
+
+    func testExplicitMonitorFocusesWorkspaceVisibleOnAnotherMonitorWithoutMovingIt() async throws {
+        let main = TestMonitor(
+            monitorAppKitNsScreenScreensId: 1,
+            name: "Main",
+            rect: Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080),
+            visibleRect: Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080),
+            isMain: true,
+        )
+        let secondary = TestMonitor(
+            monitorAppKitNsScreenScreensId: 2,
+            name: "Secondary",
+            rect: Rect(topLeftX: 1920, topLeftY: 0, width: 1920, height: 1080),
+            visibleRect: Rect(topLeftX: 1920, topLeftY: 0, width: 1920, height: 1080),
+            isMain: false,
+        )
+        setMonitorsForTests([main, secondary])
+        defer { setMonitorsForTests(nil) }
+
+        let mainWorkspace = Workspace.get(byName: "main")
+        let secondaryWorkspace = Workspace.get(byName: "secondary")
+        XCTAssertTrue(main.setActiveWorkspace(mainWorkspace))
+        XCTAssertTrue(secondary.setActiveWorkspace(secondaryWorkspace))
+        XCTAssertTrue(mainWorkspace.focusWorkspace())
+
+        let result = try await parseCommand("workspace --monitor main --name secondary").cmdOrDie.run(.defaultEnv, .emptyStdin)
+
+        assertEquals(result.exitCode, 0)
+        XCTAssertTrue(main.activeWorkspace === mainWorkspace)
+        XCTAssertTrue(secondary.activeWorkspace === secondaryWorkspace)
+        XCTAssertEqual(focus.workspace, secondaryWorkspace)
+    }
+
+    func testExplicitMonitorResolvesDisplayIndexInThatMonitorsActiveProject() async throws {
+        let main = TestMonitor(
+            monitorAppKitNsScreenScreensId: 1,
+            name: "Main",
+            rect: Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080),
+            visibleRect: Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080),
+            isMain: true,
+        )
+        let secondary = TestMonitor(
+            monitorAppKitNsScreenScreensId: 2,
+            name: "Secondary",
+            rect: Rect(topLeftX: 1920, topLeftY: 0, width: 1920, height: 1080),
+            visibleRect: Rect(topLeftX: 1920, topLeftY: 0, width: 1920, height: 1080),
+            isMain: false,
+        )
+        setMonitorsForTests([main, secondary])
+        defer { setMonitorsForTests(nil) }
+
+        let mainWorkspace = Workspace.get(byName: "main")
+        let projectId = workspaceProjectDefaultId
+        let first = Workspace.get(byName: "secondary-one")
+        let second = Workspace.get(byName: "secondary-two")
+        [first, second].forEach {
+            $0.assignProject(projectId)
+            $0.markAsAutomaticallyNamed()
+        }
+        _ = TestWindow.new(id: 800, parent: first.rootTilingContainer)
+        _ = TestWindow.new(id: 801, parent: second.rootTilingContainer)
+        XCTAssertTrue(main.setActiveWorkspace(mainWorkspace))
+        XCTAssertTrue(secondary.setActiveWorkspace(first))
+        XCTAssertTrue(mainWorkspace.focusWorkspace())
+
+        let result = try await parseCommand("workspace 2 --monitor secondary").cmdOrDie.run(.defaultEnv, .emptyStdin)
+
+        assertEquals(result.exitCode, 0)
+        XCTAssertTrue(main.activeWorkspace === mainWorkspace)
+        XCTAssertTrue(secondary.activeWorkspace === second)
+        XCTAssertTrue(focus.workspace === second)
     }
 
     func testDirectWorkspaceFocusDoesNotSkipBlankNumericWorkspace() async throws {
@@ -249,65 +514,8 @@ final class WorkspaceCommandTest: XCTestCase {
         XCTAssertEqual(workspaceDisplayName("1"), "Workspace 1")
     }
 
-    func testDirectWorkspaceShortcutPrefersActiveProjectDisplayIndex() async throws {
-        let defaultWorkspace = Workspace.get(byName: "1")
-        defaultWorkspace.markAsAutomaticallyNamed()
-        _ = TestWindow.new(id: 51, parent: defaultWorkspace.rootTilingContainer)
-        let project = createWorkspaceProject()
-        let projectWorkspace = try XCTUnwrap(switchWorkspaceProject(project.id, on: mainMonitor))
-        XCTAssertTrue(TestWindow.new(id: 56, parent: projectWorkspace.rootTilingContainer).focusWindow())
 
-        let result = try await WorkspaceCommand(
-            args: WorkspaceCmdArgs(target: .direct(.parse("1").getOrDie())),
-        ).run(.defaultEnv, .emptyStdin)
 
-        assertEquals(result.exitCode, 0)
-        XCTAssertTrue(focus.workspace === projectWorkspace)
-        XCTAssertEqual(focus.workspace.projectId, project.id)
-        XCTAssertEqual(workspaceDisplayName(focus.workspace.name), "Workspace 1")
-    }
-
-    func testDirectWorkspaceShortcutCreatesNextWorkspaceInsideActiveProject() async throws {
-        let defaultWorkspace1 = Workspace.get(byName: "1")
-        defaultWorkspace1.markAsAutomaticallyNamed()
-        _ = TestWindow.new(id: 52, parent: defaultWorkspace1.rootTilingContainer)
-        let defaultWorkspace2 = Workspace.get(byName: "2")
-        defaultWorkspace2.markAsAutomaticallyNamed()
-        _ = TestWindow.new(id: 53, parent: defaultWorkspace2.rootTilingContainer)
-        let project = createWorkspaceProject()
-        let firstProjectWorkspace = try XCTUnwrap(switchWorkspaceProject(project.id, on: mainMonitor))
-        XCTAssertTrue(TestWindow.new(id: 57, parent: firstProjectWorkspace.rootTilingContainer).focusWindow())
-
-        let result = try await WorkspaceCommand(
-            args: WorkspaceCmdArgs(target: .direct(.parse("2").getOrDie())),
-        ).run(.defaultEnv, .emptyStdin)
-
-        assertEquals(result.exitCode, 0)
-        XCTAssertEqual(focus.workspace.projectId, project.id)
-        XCTAssertFalse(focus.workspace === defaultWorkspace2)
-        XCTAssertEqual(workspaceDisplayName(focus.workspace.name), "Workspace 2")
-    }
-
-    func testWorkspaceNextCreatesWorkspaceInsideActiveProject() async throws {
-        let defaultWorkspace1 = Workspace.get(byName: "1")
-        defaultWorkspace1.markAsAutomaticallyNamed()
-        _ = TestWindow.new(id: 54, parent: defaultWorkspace1.rootTilingContainer)
-        let defaultWorkspace2 = Workspace.get(byName: "2")
-        defaultWorkspace2.markAsAutomaticallyNamed()
-        _ = TestWindow.new(id: 55, parent: defaultWorkspace2.rootTilingContainer)
-        let project = createWorkspaceProject()
-        let firstProjectWorkspace = try XCTUnwrap(switchWorkspaceProject(project.id, on: mainMonitor))
-        XCTAssertTrue(TestWindow.new(id: 58, parent: firstProjectWorkspace.rootTilingContainer).focusWindow())
-
-        let result = try await WorkspaceCommand(
-            args: WorkspaceCmdArgs(target: .relative(.next)),
-        ).run(.defaultEnv, .emptyStdin)
-
-        assertEquals(result.exitCode, 0)
-        XCTAssertEqual(focus.workspace.projectId, project.id)
-        XCTAssertFalse(focus.workspace === defaultWorkspace2)
-        XCTAssertEqual(workspaceDisplayName(focus.workspace.name), "Workspace 2")
-    }
 
     func testWorkspaceNextDoesNotCreateBlankWorkspaceWhenWrapping() async throws {
         let workspace1 = Workspace.get(byName: "1")
@@ -324,7 +532,7 @@ final class WorkspaceCommandTest: XCTestCase {
         XCTAssertNil(Workspace.existing(byName: "2"))
     }
 
-    func testDirectWorkspaceFocusDoesNotCreateConfiguredPersistentWorkspace() async throws {
+    func testDirectWorkspaceFocusMaterializesConfiguredPersistentWorkspaceAfterRefresh() async throws {
         config.persistentWorkspaces = ["2"]
 
         let result = try await WorkspaceCommand(
@@ -332,7 +540,7 @@ final class WorkspaceCommandTest: XCTestCase {
         ).run(.defaultEnv, .emptyStdin)
 
         assertEquals(result.exitCode, 1)
-        XCTAssertNil(Workspace.existing(byName: "2"))
+        XCTAssertNotNil(Workspace.existing(byName: "2"))
     }
 
     func testDirectWorkspaceFocusIgnoresWorkspaceWithOnlyMacosFullscreenWindows() async throws {

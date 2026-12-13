@@ -57,4 +57,19 @@ final class ListModesTest: XCTestCase {
         assertEquals(currentJsonResult.stdout, [expectedCurrentJson])
         assertEquals(currentJsonResult.stderr, [])
     }
+
+    @MainActor
+    func testListModesCurrentWhenDisabledReportsNone() async throws {
+        config.modes = ["main": Mode(bindings: [:], tapBindings: [:])]
+        let previous = activeMode
+        activeMode = nil
+        defer { activeMode = previous }
+        let current = try await ListModesCommand(args: ListModesCmdArgs(rawArgs: []).copy(\.current, true))
+            .run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(current.stdout, ["none"])
+        let json = try await ListModesCommand(args: ListModesCmdArgs(rawArgs: []).copy(\.current, true).copy(\.json, true))
+            .run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(json.stdout, [JSONEncoder.winMuxDefault.encodeToString([[String: String]]())])
+    }
+
 }

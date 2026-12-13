@@ -171,7 +171,7 @@ final class WindowShakeLayoutToggleTest: XCTestCase {
             detachOrigin: .window,
             startedInSidebar: false,
         )
-        setCurrentMouseManipulationKind(.move)
+        currentMouseManipulation = .move(session)
         pendingWindowDragIntent = testPendingShakeDragIntent(windowId: window.windowId)
 
         beginShakeRecognition(driver: driver, window: window, session: session, startingAt: 10)
@@ -204,7 +204,7 @@ final class WindowShakeLayoutToggleTest: XCTestCase {
             startedInSidebar: false,
         )
         config.enableShakeToToggleTiling = false
-        setCurrentMouseManipulationKind(.move)
+        currentMouseManipulation = .move(session)
 
         beginShakeRecognition(driver: driver, window: tiled, session: session, startingAt: 20)
 
@@ -249,14 +249,16 @@ final class WindowShakeLayoutToggleTest: XCTestCase {
         PendingWindowDragIntent(
             sourceWindowId: windowId,
             sourceSubject: .window,
-            kind: .moveToWorkspace(workspaceName: "elsewhere"),
-            previewRect: Rect(topLeftX: 0, topLeftY: 0, width: 10, height: 10),
-            interactionRect: Rect(topLeftX: 0, topLeftY: 0, width: 10, height: 10),
-            title: "Move",
-            subtitle: "Move",
-            previewStyle: .workspaceMove,
-            previewGeometry: .rounded,
-            isGroup: false,
+            destination: WindowDragIntentDestination(
+                kind: .moveToWorkspace(workspaceName: "elsewhere"),
+                previewRect: Rect(topLeftX: 0, topLeftY: 0, width: 10, height: 10),
+                interactionRect: Rect(topLeftX: 0, topLeftY: 0, width: 10, height: 10),
+                title: "Move",
+                subtitle: "Move",
+                previewStyle: .workspaceMove,
+                previewGeometry: .rounded,
+                isGroup: false,
+            ),
             isPointerSettled: true,
         )
     }

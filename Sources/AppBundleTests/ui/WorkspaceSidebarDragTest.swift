@@ -91,13 +91,10 @@ private func makeWorkspaceSidebarSearchFixture() -> [WorkspaceSidebarWorkspaceVi
 }
 
 private func workspaceSidebarSnapshotForTopFilterBar(
-    projects: [WorkspaceSidebarProjectViewModel],
     monitorScopes: [WorkspaceSidebarMonitorScopeViewModel],
 ) -> WorkspaceSidebarSnapshot {
     WorkspaceSidebarSnapshot(
         workspaces: [],
-        projects: projects,
-        activeProjectId: workspaceProjectDefaultId,
         monitorScopes: monitorScopes,
         selectedMonitorScopeId: workspaceSidebarDefaultScopeId,
         targetMonitorScopeId: workspaceSidebarDefaultScopeId,
@@ -123,6 +120,35 @@ private func workspaceSidebarSnapshotForTopFilterBar(
 }
 
 final class WorkspaceSidebarDragTest: XCTestCase {
+    func testUnfilteredKeyboardNavigationIncludesWorkspaceHeadersAndWindows() {
+        let workspaces = makeWorkspaceSidebarSearchFixture()
+        let targets = workspaceSidebarSearchSelections(workspaces: workspaces, includeWorkspaceHeaders: true)
+        XCTAssertEqual(Array(targets.prefix(6)), [.workspace("coding"), .window(101), .window(102),
+            .workspace("research"), .window(202), .window(203)])
+        XCTAssertEqual(Set(targets).count, targets.count)
+        XCTAssertEqual(workspaceSidebarInitialNavigationSelection(workspaces: workspaces), .workspace("coding"))
+    }
+
+    func testSidebarArrowNavigationWrapsAndHandlesRemovedTargets() {
+        let targets: [WorkspaceSidebarSearchSelection] = [.workspace("coding"), .window(101), .workspace("empty")]
+        XCTAssertEqual(workspaceSidebarSelectionAfterMoving(.workspace("coding"), selections: targets, delta: -1), .workspace("empty"))
+        XCTAssertEqual(workspaceSidebarSelectionAfterMoving(.workspace("coding"), selections: targets, delta: 1), .window(101))
+        XCTAssertEqual(workspaceSidebarSelectionAfterMoving(.workspace("empty"), selections: targets, delta: 1), .workspace("coding"))
+        // Page-sized moves still clamp instead of wrapping.
+        XCTAssertEqual(workspaceSidebarSelectionAfterMoving(.workspace("coding"), selections: targets, delta: -10), .workspace("coding"))
+        XCTAssertEqual(workspaceSidebarSelectionAfterMoving(.window(999), selections: targets, delta: -1), .workspace("empty"))
+        XCTAssertNil(workspaceSidebarSelectionAfterMoving(.window(101), selections: [], delta: 1))
+    }
+
+    func testSidebarInitialSelectionStartsAtFocusedWorkspace() {
+        let focused = WorkspaceSidebarWorkspaceViewModel(name: "focused", projectId: workspaceProjectDefaultId,
+            displayName: "Focused", sidebarLabel: "Focused", isGeneratedName: false,
+            monitorScopeId: workspaceSidebarDefaultScopeId, monitorName: nil, isFocused: true, isVisible: true, items: [])
+        let workspaces = makeWorkspaceSidebarSearchFixture() + [focused]
+        XCTAssertEqual(workspaceSidebarInitialNavigationSelection(workspaces: workspaces), .workspace("focused"))
+        XCTAssertEqual(workspaceSidebarSearchSelections(workspaces: [focused], includeWorkspaceHeaders: true), [.workspace("focused")])
+        XCTAssertNil(workspaceSidebarInitialNavigationSelection(workspaces: []))
+    }
     func testCompactClockAccessibilityHonorsSecondsVisibility() {
         let date = Date(timeIntervalSince1970: 1_700_000_000)
         let timeWithoutSeconds = date.formatted(date: .omitted, time: .shortened)
@@ -139,11 +165,8 @@ final class WorkspaceSidebarDragTest: XCTestCase {
     }
 
     @MainActor
-    func testTopFilterBarHidesForSingleProjectWithoutFocusFilter() {
+    func testTopFilterBarHidesWithoutFocusFilter() {
         let view = WorkspaceSidebarView(snapshot: workspaceSidebarSnapshotForTopFilterBar(
-            projects: [
-                WorkspaceSidebarProjectViewModel(id: workspaceProjectDefaultId, displayName: "Default", colorHex: nil),
-            ],
             monitorScopes: [
                 WorkspaceSidebarMonitorScopeViewModel(
                     id: workspaceSidebarDefaultScopeId,
@@ -161,9 +184,6 @@ final class WorkspaceSidebarDragTest: XCTestCase {
     @MainActor
     func testTopFilterBarShowsWhenFocusFilterIsEnabled() {
         let view = WorkspaceSidebarView(snapshot: workspaceSidebarSnapshotForTopFilterBar(
-            projects: [
-                WorkspaceSidebarProjectViewModel(id: workspaceProjectDefaultId, displayName: "Default", colorHex: nil),
-            ],
             monitorScopes: [
                 WorkspaceSidebarMonitorScopeViewModel(
                     id: workspaceSidebarDefaultScopeId,
@@ -183,46 +203,6 @@ final class WorkspaceSidebarDragTest: XCTestCase {
         ))
 
         XCTAssertTrue(view.shouldShowTopFilterBar)
-    }
-
-    @MainActor
-    func testTopFilterBarShowsWhenAnotherProjectExists() {
-        let view = WorkspaceSidebarView(snapshot: workspaceSidebarSnapshotForTopFilterBar(
-            projects: [
-                WorkspaceSidebarProjectViewModel(id: workspaceProjectDefaultId, displayName: "Default", colorHex: nil),
-                WorkspaceSidebarProjectViewModel(id: "project-1", displayName: "Project 1", colorHex: nil),
-            ],
-            monitorScopes: [
-                WorkspaceSidebarMonitorScopeViewModel(
-                    id: workspaceSidebarDefaultScopeId,
-                    displayName: "Default",
-                    subtitle: nil,
-                    systemImageName: "display",
-                    isFocusedMonitor: false,
-                ),
-            ],
-        ))
-
-        XCTAssertTrue(view.shouldShowTopFilterBar)
-    }
-
-    @MainActor
-    func testWorkspaceSidebarSnapshotIncludesEmptyWorkspaceInBrowsedProject() async {
-        setUpWorkspacesForTests()
-        let project = createWorkspaceProject()
-        let projectWorkspaceNames = Set(Workspace.all.filter { $0.projectId == project.id }.map(\.name))
-
-        XCTAssertFalse(projectWorkspaceNames.isEmpty)
-        XCTAssertFalse(projectWorkspaceNames.contains(focus.workspace.name))
-
-        let sidebarWorkspaces = await buildWorkspaceSidebarWorkspaceViewModels(
-            currentFocus: focus,
-            workspaceLabels: [:],
-            availableMonitors: sortedMonitors,
-        )
-        let sidebarProjectWorkspaceNames = Set(sidebarWorkspaces.filter { $0.projectId == project.id }.map(\.name))
-
-        XCTAssertEqual(sidebarProjectWorkspaceNames, projectWorkspaceNames)
     }
 
     @MainActor
@@ -396,19 +376,11 @@ final class WorkspaceSidebarDragTest: XCTestCase {
     func testWorkspaceSidebarSearchFiltersByWindowTitleAndAppName() {
         let workspaces = makeWorkspaceSidebarSearchFixture()
 
-        let titleResults = workspaceSidebarFilteredWorkspacesByProject(
-            [workspaceProjectDefaultId: workspaces],
-            projects: [],
-            query: "release",
-        )[workspaceProjectDefaultId] ?? []
+        let titleResults = workspaceSidebarFilteredWorkspaces(workspaces, query: "release")
         XCTAssertEqual(titleResults.map(\.name), ["coding"])
         XCTAssertEqual(titleResults.first?.items.map(\.id), ["window:101"])
 
-        let appResults = workspaceSidebarFilteredWorkspacesByProject(
-            [workspaceProjectDefaultId: workspaces],
-            projects: [],
-            query: "safari",
-        )[workspaceProjectDefaultId] ?? []
+        let appResults = workspaceSidebarFilteredWorkspaces(workspaces, query: "safari")
         XCTAssertEqual(appResults.map(\.name), ["research"])
         XCTAssertEqual(appResults.first?.items.map(\.id), ["group:201"])
         if case .tabGroup(let group) = appResults.first?.items.first?.kind {
@@ -423,11 +395,7 @@ final class WorkspaceSidebarDragTest: XCTestCase {
     func testWorkspaceSidebarSearchKeepsWholeWorkspaceForWorkspaceMatch() {
         let workspaces = makeWorkspaceSidebarSearchFixture()
 
-        let results = workspaceSidebarFilteredWorkspacesByProject(
-            [workspaceProjectDefaultId: workspaces],
-            projects: [],
-            query: "coding",
-        )[workspaceProjectDefaultId] ?? []
+        let results = workspaceSidebarFilteredWorkspaces(workspaces, query: "coding")
 
         XCTAssertEqual(results.map(\.name), ["coding"])
         XCTAssertEqual(results.first?.items.map(\.id), ["window:101", "window:102"])
@@ -490,162 +458,13 @@ final class WorkspaceSidebarDragTest: XCTestCase {
         )
     }
 
-    func testProjectSwipeDirectionRequiresHorizontalIntent() {
-        XCTAssertEqual(
-            workspaceSidebarProjectSwipeDirection(horizontalTranslation: -40, verticalTranslation: 4),
-            1,
-        )
-        XCTAssertEqual(
-            workspaceSidebarProjectSwipeDirection(horizontalTranslation: 40, verticalTranslation: 4),
-            -1,
-        )
-        XCTAssertNil(
-            workspaceSidebarProjectSwipeDirection(horizontalTranslation: -40, verticalTranslation: 38),
-        )
-        XCTAssertNil(
-            workspaceSidebarProjectSwipeDirection(horizontalTranslation: -4, verticalTranslation: 0),
-        )
-    }
 
-    func testProjectSwipeNavigatesWithoutWrapping() {
-        XCTAssertEqual(
-            workspaceSidebarProjectIndexAfterSwipe(currentIndex: 1, projectCount: 3, direction: 1),
-            2,
-        )
-        XCTAssertEqual(
-            workspaceSidebarProjectIndexAfterSwipe(currentIndex: 1, projectCount: 3, direction: -1),
-            0,
-        )
-        XCTAssertNil(
-            workspaceSidebarProjectIndexAfterSwipe(currentIndex: 2, projectCount: 3, direction: 1),
-        )
-        XCTAssertNil(
-            workspaceSidebarProjectIndexAfterSwipe(currentIndex: 0, projectCount: 3, direction: -1),
-        )
-    }
 
-    func testProjectSwipeCreatesOnlyPastEdgesAfterBreakPoint() {
-        XCTAssertFalse(
-            shouldCreateWorkspaceSidebarProjectAfterSwipe(
-                currentIndex: 1,
-                projectCount: 3,
-                direction: 1,
-                distance: 120,
-            ),
-        )
-        XCTAssertFalse(
-            shouldCreateWorkspaceSidebarProjectAfterSwipe(
-                currentIndex: 2,
-                projectCount: 3,
-                direction: 1,
-                distance: 96,
-            ),
-        )
-        XCTAssertTrue(
-            shouldCreateWorkspaceSidebarProjectAfterSwipe(
-                currentIndex: 2,
-                projectCount: 3,
-                direction: 1,
-                distance: 110,
-            ),
-        )
-        XCTAssertTrue(
-            shouldCreateWorkspaceSidebarProjectAfterSwipe(
-                currentIndex: 0,
-                projectCount: 3,
-                direction: -1,
-                distance: 110,
-            ),
-        )
-    }
 
-    func testProjectSwipeFormationProgressOnlyAtEdges() {
-        XCTAssertEqual(
-            workspaceSidebarProjectEdgeCreationProgress(
-                currentIndex: 1,
-                projectCount: 3,
-                direction: 1,
-                distance: 100,
-            ),
-            0,
-        )
-        XCTAssertEqual(
-            workspaceSidebarProjectEdgeCreationProgress(
-                currentIndex: 2,
-                projectCount: 3,
-                direction: 1,
-                distance: 22,
-            ),
-            0,
-        )
-        XCTAssertEqual(
-            workspaceSidebarProjectEdgeCreationProgress(
-                currentIndex: 2,
-                projectCount: 3,
-                direction: 1,
-                distance: 104,
-            ),
-            1,
-        )
-    }
 
-    func testProjectSwipeSwitchProgressReachesOneAtNavigationThreshold() {
-        XCTAssertEqual(workspaceSidebarProjectSwipeSwitchProgress(distance: 0), 0)
-        XCTAssertEqual(workspaceSidebarProjectSwipeSwitchProgress(distance: 22), 0.5)
-        XCTAssertEqual(workspaceSidebarProjectSwipeSwitchProgress(distance: 44), 1)
-        XCTAssertEqual(workspaceSidebarProjectSwipeSwitchProgress(distance: 64), 1)
-    }
 
-    func testProjectPagerDragTracksRealAdjacentPagesDirectly() {
-        XCTAssertEqual(
-            workspaceSidebarProjectPagerDragOffset(
-                horizontalTranslation: -60,
-                currentIndex: 0,
-                projectCount: 2,
-                pageWidth: 200,
-            ),
-            -60,
-        )
-        XCTAssertEqual(
-            workspaceSidebarProjectPagerDragOffset(
-                horizontalTranslation: -240,
-                currentIndex: 0,
-                projectCount: 2,
-                pageWidth: 200,
-            ),
-            -200,
-        )
-    }
 
-    func testProjectPagerDragUsesResistanceAtProjectEdges() {
-        XCTAssertEqual(
-            workspaceSidebarProjectPagerDragOffset(
-                horizontalTranslation: 120,
-                currentIndex: 0,
-                projectCount: 1,
-                pageWidth: 200,
-            ),
-            52,
-        )
-        XCTAssertEqual(
-            workspaceSidebarProjectPagerDragOffset(
-                horizontalTranslation: -120,
-                currentIndex: 0,
-                projectCount: 1,
-                pageWidth: 200,
-            ),
-            -52,
-        )
-    }
 
-    func testProjectHueIsStableAndNormalized() {
-        let firstHue = workspaceSidebarProjectHue(projectId: "project-alpha")
-        let secondHue = workspaceSidebarProjectHue(projectId: "project-alpha")
-
-        XCTAssertEqual(firstHue, secondHue)
-        XCTAssertGreaterThanOrEqual(firstHue, 0)
-        XCTAssertLessThan(firstHue, 1)
-    }
 
     func testProjectColorHexNormalizes() {
         XCTAssertEqual(normalizedWorkspaceSidebarColorHex("#60a5fa"), "#60A5FA")
@@ -659,16 +478,6 @@ final class WorkspaceSidebarDragTest: XCTestCase {
         XCTAssertNil(workspaceSidebarColor(hex: "not-a-color"))
     }
 
-    func testProjectSwipeScrollDeltaUsesDragDirection() {
-        XCTAssertEqual(
-            workspaceSidebarProjectSwipeTranslationAfterScroll(currentTranslation: 0, scrollingDeltaX: 24),
-            -24,
-        )
-        XCTAssertEqual(
-            workspaceSidebarProjectSwipeTranslationAfterScroll(currentTranslation: -24, scrollingDeltaX: -10),
-            -14,
-        )
-    }
 
     func testWorkspaceSidebarFocusedMonitorScopeOnlyMatchesFocusedMonitor() {
         XCTAssertTrue(
@@ -728,31 +537,27 @@ final class WorkspaceSidebarDragTest: XCTestCase {
             items: [],
         )
         XCTAssertTrue(
-            workspaceSidebarWorkspaceIsInUseOnOtherDisplay(
+            workspaceSidebarWorkspaceIsOnOtherDisplay(
                 workspace,
                 selectedScopeId: "monitor:0.0,0.0",
             ),
         )
         XCTAssertFalse(
-            workspaceSidebarWorkspaceIsInUseOnOtherDisplay(
+            workspaceSidebarWorkspaceIsOnOtherDisplay(
                 workspace,
                 selectedScopeId: "monitor:1440.0,0.0",
             ),
         )
     }
 
-    func testWorkspaceSidebarHoverCueWidthStaysCollapsed() {
-        XCTAssertEqual(
-            workspaceSidebarHoverCueWidth(collapsedWidth: 28, expandedWidth: 160),
-            CGFloat(28),
-        )
-    }
-
-    func testWorkspaceSidebarHoverCueWidthDoesNotProtrudeTowardExpandedWidth() {
-        XCTAssertEqual(
-            workspaceSidebarHoverCueWidth(collapsedWidth: 28, expandedWidth: 34),
-            CGFloat(28),
-        )
+    func testWorkspaceSidebarHoverCueFitsCollapsedAndExpandedWidths() {
+        for (expandedWidth, expected): (CGFloat, CGFloat) in [(160, 28), (34, 28), (28, 28), (20, 20)] {
+            XCTAssertEqual(
+                workspaceSidebarHoverCueWidth(collapsedWidth: 28, expandedWidth: expandedWidth),
+                expected,
+                "expanded width: \(expandedWidth)"
+            )
+        }
     }
 
     func testWorkspaceSidebarStatusBottomPaddingMatchesLeadingEdgePadding() {
@@ -795,16 +600,27 @@ final class WorkspaceSidebarDragTest: XCTestCase {
         )
     }
 
-    func testWorkspaceSidebarAutoHideUsesZeroRestingWidthAndKeepsConfiguredEdgeActivationWidth() {
+    func testWorkspaceSidebarAutoHideUsesZeroRestingWidthAndNarrowEdgeActivation() {
         var sidebarConfig = WorkspaceSidebarConfig()
         sidebarConfig.autoHide = true
         sidebarConfig.collapsedWidth = 36
 
         XCTAssertEqual(workspaceSidebarRestingWidth(sidebarConfig), 0)
-        XCTAssertEqual(workspaceSidebarHoverActivationWidth(sidebarConfig), 36)
+        XCTAssertEqual(workspaceSidebarHoverActivationWidth(sidebarConfig), 8)
 
         sidebarConfig.autoHide = false
         XCTAssertEqual(workspaceSidebarRestingWidth(sidebarConfig), 36)
+    }
+
+    func testAutoHideEdgeTriggerDoesNotGrowWithCollapsedRailWidth() {
+        var sidebarConfig = WorkspaceSidebarConfig()
+        sidebarConfig.autoHide = true
+        for width in [36, 44, 56, 100] {
+            sidebarConfig.collapsedWidth = width
+            XCTAssertEqual(workspaceSidebarHoverActivationWidth(sidebarConfig), 8)
+            XCTAssertEqual(workspaceSidebarBackingWidth(config: sidebarConfig, visibleWidth: 0,
+                isExpanded: false, isAnimating: false), 8)
+        }
     }
 
     func testAlwaysExpandedSidebarUsesExpandedRestingAndActivationWidths() {
@@ -890,6 +706,21 @@ final class WorkspaceSidebarDragTest: XCTestCase {
         )
     }
 
+    func testTextSelectionSuppressesHoverWithoutBlockingSidebarClicksOrWindowDrops() {
+        func suppress(expanded: Bool = false, held: Bool = true, inside: Bool = false,
+                      windowDrag: Bool = false, sidebarDrag: Bool = false) -> Bool {
+            shouldSuppressWorkspaceSidebarHoverForPointerPress(
+                isExpanded: expanded, isLeftMouseButtonDown: held,
+                pressStartedInsideSidebar: inside, isWindowDrag: windowDrag, isSidebarDrag: sidebarDrag)
+        }
+        XCTAssertTrue(suppress()) // Press in an app, then drag text across the edge.
+        XCTAssertFalse(suppress(held: false)) // Mouse-up permits a fresh dwell.
+        XCTAssertFalse(suppress(inside: true)) // Clicking a rail item still works.
+        XCTAssertFalse(suppress(windowDrag: true)) // Preserve external window drops.
+        XCTAssertFalse(suppress(sidebarDrag: true)) // Preserve sidebar reordering.
+        XCTAssertFalse(suppress(expanded: true)) // Explicit command opening still works.
+    }
+
     func testWorkspaceSidebarHoverExpansionIsSuppressedForSidebarOriginatedDrags() {
         XCTAssertTrue(
             shouldSuppressWorkspaceSidebarHoverExpansionForDrag(
@@ -917,18 +748,31 @@ final class WorkspaceSidebarDragTest: XCTestCase {
         let window = TestWindow.new(id: 7010, parent: focus.workspace.rootTilingContainer)
         window.isFullscreen = true
 
+        updateNativeFullscreenChromeSuppression()
         XCTAssertFalse(shouldSuppressChromeForFullscreenContent(on: mainMonitor))
-        XCTAssertFalse(shouldSuppressWorkspaceSidebarForFullscreenContent())
+        XCTAssertFalse(shouldSuppressWorkspaceSidebarForFullscreenContent(on: mainMonitor))
     }
 
     @MainActor
-    func testChromeIsSuppressedForNativeFullscreen() {
+    func testChromeIsSuppressedOnlyOnTheDisplayShowingNativeFullscreen() {
         setUpWorkspacesForTests()
-        shouldSuppressChromeForNativeFullscreenContent = true
-        defer { shouldSuppressChromeForNativeFullscreenContent = false }
-
-        XCTAssertTrue(shouldSuppressChromeForFullscreenContent(on: mainMonitor))
-        XCTAssertTrue(shouldSuppressWorkspaceSidebarForFullscreenContent())
+        let left = TestMonitor(displayUUID: "left", monitorAppKitNsScreenScreensId: 1, name: "left",
+            rect: Rect(topLeftX: 0, topLeftY: 0, width: 1000, height: 800),
+            visibleRect: Rect(topLeftX: 0, topLeftY: 0, width: 1000, height: 800), isMain: true)
+        let right = TestMonitor(displayUUID: "right", monitorAppKitNsScreenScreensId: 2, name: "right",
+            rect: Rect(topLeftX: 1000, topLeftY: 0, width: 1000, height: 800),
+            visibleRect: Rect(topLeftX: 1000, topLeftY: 0, width: 1000, height: 800), isMain: false)
+        setMonitorsForTests([left, right])
+        // A fullscreen video on the right display keeps covering it whatever is focused
+        // (WinMux PR #31); the left display keeps its chrome.
+        let video = TestWindow.new(id: 7020, parent: focus.workspace.macOsNativeFullscreenWindowsContainer)
+        XCTAssertEqual(fullscreenWindowDisplays(onScreen: [video.windowId: CGRect(x: 1100, y: 0, width: 900, height: 800)]), ["right"])
+        XCTAssertEqual(fullscreenWindowDisplays(onScreen: [:]), [], "Not on screen: nothing to keep clear")
+        fullscreenContentDisplays = ["right"]
+        defer { fullscreenContentDisplays = [] }
+        XCTAssertTrue(shouldSuppressChromeForFullscreenContent(on: right))
+        XCTAssertFalse(shouldSuppressChromeForFullscreenContent(on: left))
+        XCTAssertTrue(shouldSuppressWorkspaceSidebarForFullscreenContent(on: right))
     }
 
     func testWorkspaceHoverExitDoesNotClearNewerHoveredWorkspace() {

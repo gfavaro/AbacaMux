@@ -5,6 +5,8 @@ import HotKey
 import XCTest
 
 struct TestMonitor: Monitor {
+    var hardwareIdentity: MonitorHardwareIdentity? = nil
+    var displayUUID: String? = nil
     let monitorAppKitNsScreenScreensId: Int
     let name: String
     let rect: Rect
@@ -24,27 +26,42 @@ let projectRoot: URL = {
     return url
 }()
 
+/// SwiftUI creates its accessibility nodes only once assistive technology asks for them. The
+/// NSAccessibility protocol has no property for this attribute, so it is set by selector.
+@MainActor
+func setEnhancedUserInterfaceForTests(_ enabled: Bool) {
+    NSApplication.shared.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"),
+                                 with: enabled as NSNumber, with: "AXEnhancedUserInterface" as NSString)
+}
+
 @MainActor
 func setUpWorkspacesForTests() {
-    config = defaultConfig
-    setMonitorsForTests(nil)
-    configUrl = defaultConfigUrl
-    resetWorkspaceNameGenerationStateForTests()
-    resetCachedWindowTitles()
-    config.enableNormalizationFlattenContainers = false // Make layout tests more predictable
-    config.enableNormalizationOppositeOrientationForNestedContainers = false // Make layout tests more predictable
-    config.defaultRootContainerOrientation = .horizontal // Make default layout predictable
-
-    // Don't create any bindings and workspaces for tests
-    config.modes = [mainModeId: Mode(bindings: [:], tapBindings: [:])]
-    config.persistentWorkspaces = []
-
+    invalidateAutomaticDisplayIndicesCache()
+    layoutForNextDetectedWindow = nil
+    LayoutUndoHistory.shared.reset()
     for workspace in Workspace.all {
         for child in workspace.children {
             child.unbindFromParent()
         }
     }
-    resetWinMuxWorkspaceStateForTests()
+    // These roots have process lifetimes and are outside every workspace/runtime.
+    // Otherwise a minimized or popup test window survives into later fixtures.
+    for child in macosMinimizedWindowsContainer.children + macosPopupWindowsContainer.children {
+        child.unbindFromParent()
+    }
+
+    WinMuxRuntime.replaceForTests()
+    resetCachedWindowTitles()
+    config.enableNormalizationFlattenContainers = false // Make layout tests more predictable
+    config.enableNormalizationOppositeOrientationForNestedContainers = false // Make layout tests more predictable
+    config.defaultRootContainerOrientation = .horizontal // Make default layout predictable
+    config.defaultRootContainerLayout = .tiles // Keep tree tests focused on their explicit layout behavior
+
+    // Don't create any bindings and workspaces for tests
+    config.modes = [mainModeId: Mode(bindings: [:], tapBindings: [:])]
+    config.persistentWorkspaces = []
+    config.labsScrollingMinimapEnabled = true // Labs suites opt in; gate tests turn it off
+
     check(Workspace.get(byName: "setUpWorkspacesForTests").focusWorkspace())
     Workspace.reconcileWorkspaceState()
     check(focus.workspace.isEffectivelyEmpty)
@@ -52,8 +69,7 @@ func setUpWorkspacesForTests() {
     check(mainMonitor.setActiveWorkspace(focus.workspace))
 
     resetFocusCacheForTests()
-    shouldSuppressChromeForNativeFullscreenContent = false
-    nativeFullscreenSuppressedMonitorIds = []
+    fullscreenContentDisplays = []
     setScheduledRefreshOverrideForTests(nil)
     setBlockingRefreshOverridesForTests()
     cancelManipulatedWithMouseState()
@@ -74,12 +90,12 @@ extension ParsedCmd {
     var cmdOrDie: T { cmdOrNil ?? dieT() }
 }
 
-func testParseCommandFail(_ command: String, msg expected: String) {
+func testParseCommandFail(_ command: String, msg expected: String, file: StaticString = #filePath, line: UInt = #line) {
     let parsed = parseCommand(command)
     switch parsed {
-        case .cmd(let command): XCTFail("\(command) isn't supposed to be parcelable")
-        case .failure(let msg): assertEquals(msg, expected)
-        case .help: die() // todo test help
+        case .cmd(let command): XCTFail("\(command) isn't supposed to be parseable", file: file, line: line)
+        case .failure(let msg): assertEquals(msg, expected, file: file, line: line)
+        case .help: XCTFail("Expected parse failure, got help", file: file, line: line)
     }
 }
 
@@ -111,5 +127,37 @@ extension HotkeyBinding {
             ? keyCode.toString()
             : modifiers.toString() + "-" + keyCode.toString()
         self.init(modifiers, keyCode, commands, descriptionWithKeyNotation: descriptionWithKeyNotation)
+    }
+}
+
+/// A paired workspace world for navigation tests. Call cleanUp from teardown.
+@MainActor
+final class WorkspaceNavigationFixture {
+    private(set) var displays: [TestMonitor] = []
+    private(set) var spaces: [Workspace] = []
+
+    init() {
+        setUpWorkspacesForTests()
+        displays = (0..<3).map { index in
+            let rect = Rect(topLeftX: Double(index * 1920), topLeftY: 0, width: 1920, height: 1080)
+            return TestMonitor(monitorAppKitNsScreenScreensId: index + 1, name: "Display\(index + 1)",
+                               rect: rect, visibleRect: rect, isMain: index == 0)
+        }
+        setMonitorsForTests(displays)
+        spaces = (1...5).map { index in
+            let workspace = Workspace.get(byName: String(index))
+            TestWindow.new(id: UInt32(900 + index), parent: workspace.rootTilingContainer).markAsMostRecentChild()
+            return workspace
+        }
+        XCTAssertTrue(displays[0].setActiveWorkspace(spaces[0]))
+        XCTAssertTrue(displays[1].setActiveWorkspace(spaces[1]))
+        XCTAssertTrue(displays[2].setActiveWorkspace(spaces[4]))
+        XCTAssertTrue(spaces[0].focusWorkspace())
+    }
+
+    func cleanUp() {
+        setUpWorkspacesForTests()
+        spaces.removeAll()
+        displays.removeAll()
     }
 }

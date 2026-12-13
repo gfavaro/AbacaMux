@@ -4,6 +4,7 @@ import Common
 import XCTest
 
 extension ConfigTest {
+
     func testParseWorkspaceSidebar() {
         let (parsed, errors) = parseConfig(
             """
@@ -15,24 +16,16 @@ extension ConfigTest {
                 always-expanded = true
                 width = 280
                 monitor = ['secondary', 2]
-                show-status-pills = false
                 show-clock = false
                 show-seconds = false
                 show-date = false
                 show-weekday = false
-                use-liquid-glass = false
-                menu-bar-reserve-height = 30
-                project-deletion-action = 'move-windows-to-fallback'
+                chrome-style = 'solid'
 
             [workspace-sidebar.workspace-labels]
                 1 = 'Code'
                 2 = 'Web'
 
-            [workspace-sidebar.project-labels]
-                default = 'Personal'
-
-            [workspace-sidebar.project-colors]
-                default = '#ff8844'
             """,
         )
         assertEquals(errors, [])
@@ -44,20 +37,15 @@ extension ConfigTest {
                 stayOnTop: false,
                 autoHide: true,
                 alwaysExpanded: true,
-                collapsedWidth: 44,
+                collapsedWidth: 50, // omitted key: canonical default
                 width: 280,
                 monitor: [.secondary, .sequenceNumber(2)],
-                showStatusPills: false,
                 showClock: false,
                 showSeconds: false,
                 showDate: false,
                 showWeekday: false,
                 chromeStyle: .solid,
-                menuBarReserveHeight: 30,
-                projectDeletionAction: .moveWindowsToFallback,
                 workspaceLabels: ["1": "Code", "2": "Web"],
-                projectLabels: ["default": "Personal"],
-                projectColors: ["default": "#FF8844"],
             ),
         )
 
@@ -106,7 +94,7 @@ extension ConfigTest {
             """,
         )
         assertEquals(solidColorErrors.descriptions, [
-            "workspace-sidebar.solid-chrome-color: Possible values: black, onyx, charcoal, midnight, graphite, slate, steel, silver, fog, blue, indigo, lavender, ocean, teal, mint, green, sage, gold, cocoa, rose, mauve, plum, violet, apricot, custom",
+            "workspace-sidebar.solid-chrome-color: Possible values: purple, pink, red, orange, yellow, black, onyx, charcoal, midnight, graphite, slate, steel, silver, fog, blue, indigo, lavender, ocean, teal, mint, green, sage, gold, cocoa, rose, mauve, plum, violet, apricot, custom",
         ])
 
         let (_, alwaysExpandedWidthErrors) = parseConfig(
@@ -126,34 +114,13 @@ extension ConfigTest {
             [workspace-sidebar]
                 collapsed-width = 0
                 width = 0
-                menu-bar-reserve-height = -1
             """,
         )
         assertEquals(widthErrors.descriptions, [
             "workspace-sidebar.collapsed-width: Must be greater than 0",
-            "workspace-sidebar.menu-bar-reserve-height: Must be greater than or equal to 0",
             "workspace-sidebar.width: Must be greater than 0",
         ])
 
-        let (_, colorErrors) = parseConfig(
-            """
-            [workspace-sidebar.project-colors]
-                default = 'not-a-color'
-            """,
-        )
-        assertEquals(colorErrors.descriptions, [
-            "workspace-sidebar.project-colors.default: Must be a hex color like '#RRGGBB'",
-        ])
-
-        let (_, actionErrors) = parseConfig(
-            """
-            [workspace-sidebar]
-                project-deletion-action = 'explode'
-            """,
-        )
-        assertEquals(actionErrors.descriptions, [
-            "workspace-sidebar.project-deletion-action: Possible values: close-windows, move-windows-to-fallback",
-        ])
     }
 
     func testParseWindowTabs() {
@@ -176,37 +143,6 @@ extension ConfigTest {
         assertEquals(heightErrors.descriptions, [
             "window-tabs.height: Must be greater than 20",
         ])
-    }
-
-    func testParseRectangleShortcutsPresetIsRemoved() {
-        let (parsed, errors) = parseConfig(
-            """
-            shortcuts-preset = 'rectangle'
-            [mode.main.binding]
-                alt-h = 'focus left'
-            """,
-        )
-        assertEquals(errors.descriptions, [
-            "shortcuts-preset: The 'rectangle' shortcuts preset has been removed",
-        ])
-        XCTAssertEqual(parsed.shortcutsPreset, .rectangle)
-        XCTAssertNotNil(parsed.modes["main"])
-    }
-
-    func testRemovedRectangleShortcutsPresetDoesNotOverrideExplicitBindings() {
-        let (parsed, errors) = parseConfig(
-            """
-            shortcuts-preset = 'rectangle'
-            [mode.main.binding]
-                ctrl-alt-left = 'focus left'
-            """,
-        )
-        assertEquals(errors.descriptions, [
-            "shortcuts-preset: The 'rectangle' shortcuts preset has been removed",
-        ])
-
-        let explicitBinding = HotkeyBinding(.control.union(.option), .leftArrow, [FocusCommand.new(direction: .left)])
-        assertEquals(parsed.modes[mainModeId]?.bindings[explicitBinding.descriptionWithKeyCode], explicitBinding)
     }
 
     func testParseOnWindowDetected() {
@@ -376,7 +312,7 @@ extension ConfigTest {
             "q": .q,
             "unicorn": .u,
         ]))
-        let binding = HotkeyBinding(.option, .u, [WorkspaceCommand(args: WorkspaceCmdArgs(target: .direct(.parse("unicorn").getOrDie())))])
+        let binding = HotkeyBinding(.option, .u, [WorkspaceCommand(args: WorkspaceCmdArgs(target: .direct(.parse("wonderland").getOrDie())))])
         assertEquals(config.modes[mainModeId]?.bindings, [binding.descriptionWithKeyCode: binding])
 
         let (_, errors1) = parseConfig(

@@ -24,6 +24,70 @@ final class TreeNodeTest: XCTestCase {
         XCTAssertNil(window.parent)
     }
 
+    func testDwindleSplitsFocusedWindowIntoResizableContainer() {
+        config.defaultRootContainerLayout = .dwindle
+        let workspace = Workspace.get(byName: "dwindle")
+        let first = TestWindow.new(id: 990, parent: workspace.rootTilingContainer)
+
+        let binding = bindingDataForNewTilingWindow(workspace, window: nil)
+        let split = binding.parent as? TilingContainer
+        let second = TestWindow.new(id: 991, parent: binding.parent, adaptiveWeight: binding.adaptiveWeight)
+
+        XCTAssertNotNil(split)
+        XCTAssertEqual(split?.layout, .dwindle)
+        XCTAssertEqual(split?.layout, .dwindle)
+        XCTAssertEqual(split?.children, [first, second])
+        XCTAssertEqual(split?.orientation, .h)
+    }
+
+    func testAutomaticDwindleSurvivesNormalizationAndWindowRemoval() async throws {
+        config.defaultRootContainerLayout = .dwindle
+        config.enableNormalizationFlattenContainers = true
+        config.enableNormalizationOppositeOrientationForNestedContainers = true
+        let workspace = Workspace.get(byName: "automatic-dwindle")
+        let root = workspace.rootTilingContainer
+        let first = TestWindow.new(id: 992, parent: root)
+        first.markAsMostRecentChild()
+        try await workspace.layoutWorkspace()
+
+        let secondBinding = bindingDataForNewRegularWindow(workspace, window: nil)
+        let second = TestWindow.new(id: 993, parent: secondBinding.parent, adaptiveWeight: secondBinding.adaptiveWeight)
+        second.markAsMostRecentChild()
+        workspace.normalizeContainers()
+        XCTAssertTrue(workspace.rootTilingContainer === root)
+        XCTAssertEqual(root.layout, .dwindle)
+        XCTAssertEqual((second.parent as? TilingContainer)?.orientation, .h)
+        try await workspace.layoutWorkspace()
+
+        let thirdBinding = bindingDataForNewRegularWindow(workspace, window: nil)
+        let third = TestWindow.new(id: 994, parent: thirdBinding.parent, adaptiveWeight: thirdBinding.adaptiveWeight)
+        third.markAsMostRecentChild()
+        workspace.normalizeContainers()
+        XCTAssertEqual((third.parent as? TilingContainer)?.orientation, .v)
+        try await workspace.layoutWorkspace()
+        let firstRect = first.lastAppliedLayoutPhysicalRect.orDie()
+        let secondRect = second.lastAppliedLayoutPhysicalRect.orDie()
+        let thirdRect = third.lastAppliedLayoutPhysicalRect.orDie()
+        XCTAssertLessThan(firstRect.minX, secondRect.minX)
+        XCTAssertEqual(secondRect.minX, thirdRect.minX)
+        XCTAssertLessThan(secondRect.minY, thirdRect.minY)
+
+        second.unbindFromParent()
+        third.unbindFromParent()
+        workspace.normalizeContainers()
+        XCTAssertTrue(workspace.rootTilingContainer === root)
+        XCTAssertEqual(root.allLeafWindowsRecursive, [first])
+        try await workspace.layoutWorkspace()
+        first.markAsMostRecentChild()
+
+        let reopenedBinding = bindingDataForNewRegularWindow(workspace, window: nil)
+        let reopened = TestWindow.new(id: 995, parent: reopenedBinding.parent, adaptiveWeight: reopenedBinding.adaptiveWeight)
+        workspace.normalizeContainers()
+        XCTAssertTrue(workspace.rootTilingContainer === root)
+        XCTAssertTrue(first.parent === reopened.parent)
+        XCTAssertEqual((reopened.parent as? TilingContainer)?.orientation, .h)
+    }
+
     func testNewRegularWindowsFloatWhenAutomaticTilingIsDisabled() {
         let workspace = Workspace.get(byName: name)
         let window = TestWindow.new(id: 502, parent: workspace.rootTilingContainer)
@@ -124,24 +188,27 @@ final class TreeNodeTest: XCTestCase {
         XCTAssertTrue(workspace.rootTilingContainer.children.singleOrNil() is TestWindow)
     }
 
-    func testReconcileWorkspaceStateKeepsOnlyEmptyWorkspaceInProject() {
-        let project = createWorkspaceProject()
+    func testReconcileWorkspaceStateKeepsVisibleEmptyWorkspace() {
+        _ = TestWindow.new(id: 8103, parent: focus.workspace.rootTilingContainer)
         let workspace = Workspace.get(byName: "draft")
         workspace.markAsSidebarManaged()
-        workspace.assignProject(project.id)
+        XCTAssertTrue(workspace.focusWorkspace())
 
         Workspace.reconcileWorkspaceState()
 
         XCTAssertTrue(Workspace.all.contains(workspace))
     }
 
-    func testReconcileWorkspaceStateKeepsPersistentEmptyWorkspace() {
-        config.persistentWorkspaces = ["keep"]
-        let workspace = Workspace.get(byName: "keep")
+    func testReconcileMaterializesConfiguredPersistentWorkspaceWithoutChangingViewport() {
+        let active = focus.workspace
+        config.persistentWorkspaces = ["keep-empty"]
 
         Workspace.reconcileWorkspaceState()
 
-        XCTAssertTrue(Workspace.all.contains(workspace))
+        let persistent = Workspace.existing(byName: "keep-empty")
+        XCTAssertNotNil(persistent)
+        XCTAssertTrue(persistent?.isConfiguredPersistent == true)
+        XCTAssertTrue(mainMonitor.activeWorkspace === active)
     }
 
     func testReconcileWorkspaceStateKeepsFreshFocusedEmptyWorkspace() {
@@ -226,7 +293,7 @@ final class TreeNodeTest: XCTestCase {
         Workspace.reconcileWorkspaceState()
 
         XCTAssertTrue(Workspace.existing(byName: workspace.name) === workspace)
-        XCTAssertNotEqual(nextSidebarCreatedWorkspaceName(), workspace.name)
+        XCTAssertNotEqual(nextAutomaticWorkspaceName(for: mainMonitor), workspace.name)
     }
 
     func testRestoredMinimizedWindowUsesCurrentWorkspaceWhenOriginalWorkspaceWasCollected() async throws {
@@ -276,29 +343,6 @@ final class TreeNodeTest: XCTestCase {
         )
     }
 
-    func testNextSidebarDraftWorkspaceNameReusesLowestAvailableGap() {
-        _ = Workspace.get(byName: "__sidebar_draft_workspace_1")
-        _ = Workspace.get(byName: "__sidebar_draft_workspace_3")
-
-        XCTAssertEqual(nextSidebarDraftWorkspaceName(), "__sidebar_draft_workspace_2")
-    }
-
-    func testNextSidebarDraftWorkspaceNameReusesCollectedDraftName() {
-        _ = Workspace.get(byName: "__sidebar_draft_workspace_1")
-        _ = Workspace.get(byName: "__sidebar_draft_workspace_2")
-
-        Workspace.reconcileWorkspaceState()
-
-        XCTAssertEqual(nextSidebarDraftWorkspaceName(), "__sidebar_draft_workspace_1")
-    }
-
-    func testNextSidebarDraftWorkspaceNameClearsStalePersistedDraftLabelBeforeReuse() {
-        config.workspaceSidebar.workspaceLabels["__sidebar_draft_workspace_1"] = "Old Name"
-
-        XCTAssertEqual(nextSidebarDraftWorkspaceName(), "__sidebar_draft_workspace_1")
-        XCTAssertNil(config.workspaceSidebar.workspaceLabels["__sidebar_draft_workspace_1"])
-    }
-
     func testReconcileWorkspaceStateClearsCollectedDraftWorkspaceLabel() {
         config.workspaceSidebar.workspaceLabels["__sidebar_draft_workspace_1"] = "Old Name"
         _ = Workspace.get(byName: "__sidebar_draft_workspace_1")
@@ -309,33 +353,37 @@ final class TreeNodeTest: XCTestCase {
         XCTAssertEqual(workspaceDisplayName("__sidebar_draft_workspace_1"), "Workspace 1")
     }
 
-    func testReconcileWorkspaceStateClearsCollectedWorkspaceLabel() {
+    func testReconcileWorkspaceStateKeepsTheLabelOfACollectedWorkspace() {
+        // WinMux issue #27: the label is the user's config; the workspace comes back later.
         config.workspaceSidebar.workspaceLabels["ghost"] = "Ghost Name"
         _ = Workspace.get(byName: "ghost")
 
         Workspace.reconcileWorkspaceState()
 
-        XCTAssertNil(config.workspaceSidebar.workspaceLabels["ghost"])
-        XCTAssertEqual(workspaceDisplayName("ghost"), "ghost")
+        XCTAssertNil(Workspace.existing(byName: "ghost"), "The empty workspace is still collected")
+        XCTAssertEqual(config.workspaceSidebar.workspaceLabels["ghost"], "Ghost Name")
+        XCTAssertEqual(workspaceDisplayName("ghost"), "Ghost Name", "It is labelled again when it returns")
     }
 
-    func testReconcileWorkspaceStateClearsOrphanedDraftWorkspaceLabel() {
-        config.workspaceSidebar.workspaceLabels["__sidebar_draft_workspace_7"] = "Old Name"
+    func testStartupKeepsLabelsForWorkspacesThatDoNotExistYet() {
+        // WinMux issue #27: labels for workspaces a rule or window creates later.
+        config.workspaceSidebar.workspaceLabels["chat"] = "id/c"
 
         Workspace.reconcileWorkspaceState()
 
-        XCTAssertNil(config.workspaceSidebar.workspaceLabels["__sidebar_draft_workspace_7"])
-        XCTAssertEqual(workspaceDisplayName("__sidebar_draft_workspace_7"), "Workspace 7")
+        XCTAssertEqual(config.workspaceSidebar.workspaceLabels["chat"], "id/c")
+        XCTAssertNil(Workspace.existing(byName: "chat"), "A label creates no workspace")
+        XCTAssertNil(Workspace.existing(byName: "id/c"))
     }
 
-    func testReconcileWorkspaceStateClearsOrphanedWorkspaceLabel() {
-        config.workspaceSidebar.workspaceLabels["ghost"] = "Ghost Name"
+    func testDeletingAWorkspaceForgetsItsLabel() throws {
+        config.workspaceSidebar.workspaceLabels["gone"] = "Gone"
+        let gone = Workspace.get(byName: "gone")
+        _ = TestWindow.new(id: 3901, parent: gone.rootTilingContainer)
 
-        Workspace.reconcileWorkspaceState()
+        try deleteWorkspace(gone)
 
-        XCTAssertNil(config.workspaceSidebar.workspaceLabels["ghost"])
-        XCTAssertEqual(workspaceDisplayName("ghost"), "ghost")
-        XCTAssertNil(Workspace.existing(byName: "Ghost Name"))
+        XCTAssertNil(config.workspaceSidebar.workspaceLabels["gone"])
     }
 
     func testReconcileWorkspaceStateKeepsLabelOfNotYetCreatedPersistentWorkspace() {
@@ -351,18 +399,13 @@ final class TreeNodeTest: XCTestCase {
     func testWorkspaceDisplayNameUsesSidebarDraftFallback() {
         XCTAssertEqual(workspaceDisplayName("__sidebar_draft_workspace_4"), "Workspace 4")
     }
+    func testReconcileWorkspaceStateClearsOrphanedDraftWorkspaceLabel() {
+        config.workspaceSidebar.workspaceLabels["__sidebar_draft_workspace_7"] = "Old Name"
 
-    func testShouldShowWorkspaceInSidebarIncludesPersistentEmptyWorkspace() {
-        config.persistentWorkspaces = ["persistent"]
-        let persistentWorkspace = Workspace.get(byName: "persistent")
+        Workspace.reconcileWorkspaceState()
 
-        XCTAssertTrue(
-            shouldShowWorkspaceInSidebar(
-                persistentWorkspace,
-                currentFocus: focus,
-                isEditingWorkspace: false,
-            ),
-        )
+        XCTAssertNil(config.workspaceSidebar.workspaceLabels["__sidebar_draft_workspace_7"])
+        XCTAssertEqual(workspaceDisplayName("__sidebar_draft_workspace_7"), "Workspace 7")
     }
 
     func testUserFacingWorkspacesExcludeUnretainedFocusedEmptyWorkspace() {
@@ -488,15 +531,39 @@ final class TreeNodeTest: XCTestCase {
         XCTAssertEqual(restorableWorkspaces([emptyWorkspace, occupiedWorkspace]), [occupiedWorkspace])
     }
 
+    func testAfterADropOnlyOurOwnSettlingIsIgnored() {
+        let workspace = Workspace.get(byName: "a")
+        let window = TestWindow.new(id: 9101, parent: workspace.rootTilingContainer)
+        let tile = Rect(topLeftX: 100, topLeftY: 50, width: 800, height: 600)
+        window.lastAppliedLayoutPhysicalRect = tile
+        suppressPostDragAxObserverEvents(for: [window.windowId])
+        let moved = kAXMovedNotification as String
+        XCTAssertTrue(shouldIgnoreAxObserverEventForPostDragSuppression(windowId: window.windowId, notif: moved,
+            liveFrame: { _ in CGRect(x: 100, y: 50, width: 800, height: 600) }), "Our own settling on the tile is ignored")
+        XCTAssertFalse(shouldIgnoreAxObserverEventForPostDragSuppression(windowId: window.windowId, notif: moved,
+            liveFrame: { _ in CGRect(x: 400, y: 300, width: 500, height: 400) }), "The app moving it elsewhere counts")
+        window.lastAppliedLayoutPhysicalRect = nil
+        XCTAssertTrue(shouldIgnoreAxObserverEventForPostDragSuppression(windowId: window.windowId, notif: moved,
+            liveFrame: { _ in CGRect(x: 400, y: 300, width: 500, height: 400) }), "Without a record of ours, it is ignored as before")
+        XCTAssertFalse(shouldIgnoreAxObserverEventForPostDragSuppression(windowId: 9102, notif: moved), "Other windows are untouched")
+    }
+
+    func testAResizeReplacesAMoveWhole() {
+        currentMouseManipulation = .move(.init(windowId: 7, subject: .group, detachOrigin: .tabStrip, startedInSidebar: true))
+        beginMouseResizeManipulation(windowId: 8)
+        defer { currentMouseManipulation = .none }
+        XCTAssertEqual(currentlyManipulatedWithMouseWindowId, 8)
+        XCTAssertEqual(getCurrentMouseManipulationKind(), .resize)
+        XCTAssertEqual(getCurrentMouseDragSubject(), .window, "No move's details outlive the move")
+        XCTAssertEqual(getCurrentMouseTabDetachOrigin(), .window)
+        XCTAssertFalse(getCurrentMouseDragStartedInSidebar())
+    }
+
     func testCancelManipulatedWithMouseStateClearsDragTracking() {
         let workspace = Workspace.get(byName: "a")
         let window = TestWindow.new(id: 1, parent: workspace.rootTilingContainer)
         setDraggedWindowAnchorRect(Rect(topLeftX: 0, topLeftY: 0, width: 100, height: 100), for: window.windowId)
-        currentlyManipulatedWithMouseWindowId = window.windowId
-        setCurrentMouseManipulationKind(.move)
-        setCurrentMouseDragSubject(.group)
-        setCurrentMouseTabDetachOrigin(.tabStrip)
-        setCurrentMouseDragStartedInSidebar(true)
+        currentMouseManipulation = .move(.init(windowId: window.windowId, subject: .group, detachOrigin: .tabStrip, startedInSidebar: true))
 
         cancelManipulatedWithMouseState()
 

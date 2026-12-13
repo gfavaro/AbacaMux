@@ -13,9 +13,10 @@ import XCTest
         let source = TestWindow.new(id: 1, parent: root)
         let target = TestWindow.new(id: 2, parent: root)
         _ = TestWindow.new(id: 3, parent: root)
-        let previousDetachOrigin = getCurrentMouseTabDetachOrigin()
-        setCurrentMouseTabDetachOrigin(.tabStrip)
-        defer { setCurrentMouseTabDetachOrigin(previousDetachOrigin) }
+        // A tab dragged out of its strip.
+        let previous = currentMouseManipulation
+        currentMouseManipulation = .move(.init(windowId: source.windowId, subject: .window, detachOrigin: .tabStrip, startedInSidebar: false))
+        defer { currentMouseManipulation = previous }
 
         XCTAssertTrue(applyWindowStackSplitDragIntent(
             sourceWindow: source,
@@ -102,11 +103,8 @@ import XCTest
         XCTAssertTrue(targetWorkspace.rootTilingContainer.children.last === source)
     }
 
-    func testStickyWindowDragIntentDisabledForDetachPreview() {
+    func testStickyWindowDragIntentEligibilityByPreviewStyle() {
         XCTAssertFalse(shouldUseStickyWindowDragIntent(previewStyle: .detach))
-    }
-
-    func testStickyWindowDragIntentEnabledForTabInsertAndSwapPreviews() {
         XCTAssertTrue(shouldUseStickyWindowDragIntent(previewStyle: .tabInsert))
         XCTAssertTrue(shouldUseStickyWindowDragIntent(previewStyle: .stackSplit))
         XCTAssertTrue(shouldUseStickyWindowDragIntent(previewStyle: .swap))
@@ -337,36 +335,6 @@ import XCTest
         config.windowTabs.enabled = false
 
         XCTAssertFalse(updatePendingWindowDragIntent(sourceWindow: source, mouseLocation: mouseLocation))
-    }
-
-    @MainActor
-    func testDetachedTabStillOffersTabReentryHint() {
-        setUpWorkspacesForTests()
-        clearPendingWindowDragIntent()
-        let previousWindowTabs = config.windowTabs.enabled
-        config.windowTabs.enabled = true
-        defer {
-            config.windowTabs.enabled = previousWindowTabs
-            clearPendingWindowDragIntent()
-        }
-
-        let workspace = Workspace.get(byName: "tabs")
-        XCTAssertTrue(workspace.focusWorkspace())
-        let tabGroup = TilingContainer(parent: workspace.rootTilingContainer, adaptiveWeight: WEIGHT_AUTO, .v, .tabGroup, index: INDEX_BIND_LAST)
-        let source = TestWindow.new(id: 1, parent: tabGroup)
-        let target = TestWindow.new(id: 2, parent: tabGroup)
-        tabGroup.lastAppliedLayoutPhysicalRect = Rect(topLeftX: 0, topLeftY: 0, width: 420, height: 280)
-        source.lastAppliedLayoutPhysicalRect = Rect(topLeftX: 0, topLeftY: 34, width: 420, height: 246)
-        target.lastAppliedLayoutPhysicalRect = Rect(topLeftX: 0, topLeftY: 34, width: 420, height: 246)
-
-        XCTAssertTrue(updatePendingWindowDragIntent(
-            sourceWindow: source,
-            mouseLocation: tabGroup.windowTabDropInteractionRect.orDie().center,
-            subject: .window,
-            detachOrigin: .tabStrip,
-        ))
-
-        XCTAssertEqual(debugPendingWindowDragIntentSummary()?.kind, .reorderTab(windowId: source.windowId, targetIndex: 0))
     }
 
     @MainActor

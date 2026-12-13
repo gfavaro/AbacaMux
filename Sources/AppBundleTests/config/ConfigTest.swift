@@ -5,6 +5,7 @@ import XCTest
 
 @MainActor
 final class ConfigTest: XCTestCase {
+
     func testParseI3Config() {
         let toml =
             """
@@ -43,6 +44,70 @@ final class ConfigTest: XCTestCase {
         XCTAssertFalse(config.workspaceSidebar.showDate)
         XCTAssertTrue(config.workspaceSidebar.showWeekday)
         XCTAssertTrue(config.enableShakeToToggleTiling)
+        XCTAssertEqual(config.defaultRootContainerLayout, .dwindle)
+        XCTAssertFalse(config.workspaceSidebar.enableFocus)
+        XCTAssertTrue(config.afterStartupCommand.isEmpty)
+        XCTAssertTrue(config.onFocusChanged.isEmpty)
+        XCTAssertTrue(config.workspaceToMonitorForceAssignment.isEmpty)
+        XCTAssertTrue(config.workspaceSidebar.workspaceLabels.isEmpty)
+        XCTAssertEqual(config.windowBorders, WindowBordersConfig())
+    }
+
+    // Better defaults: essentials bound out of the box, and the two hazard
+    // chords gone (alt-space stole input-source switching; ctrl-w was bound
+    // to workspace 12). The bundled reference config and the generated
+    // starter bindings must agree.
+    func testDefaultConfigShipsEssentialBindingsWithoutHazardChords() throws {
+        let toml = try String(contentsOf: projectRoot.appending(component: "resources/default-config.toml"), encoding: .utf8)
+        let (config, errors) = parseConfig(toml)
+        assertEquals(errors, [])
+        let bindingMap: [String: String] = Dictionary(uniqueKeysWithValues:
+            (config.modes[mainModeId]?.bindings.values.map {
+                ($0.descriptionWithKeyNotation, $0.commands.prettyDescription)
+            } ?? []))
+        let bindings = bindingMap
+        for (key, expected) in [
+            "alt-q": "close",
+            "alt-r": "retile",
+            "alt-e": "enable toggle",
+            "alt-c": "flatten-workspace-tree",
+            "alt-shift-s": "scratchpad toggle",
+            "alt-cmd-r": "reload-config",
+            "alt-a": "summon-workspace 1",
+            "alt-g": "summon-workspace 5",
+            "alt-slash": "layout horizontal vertical",
+            "alt-cmd-tab": "workspace-back-and-forth",
+            "alt-shift-backtick": "focus-back-and-forth",
+            "ctrl-f": "open-sidebar",
+            "alt-o": "palette",
+        ] {
+            XCTAssertEqual(bindings[key], expected, "default-config binding \(key)")
+        }
+        for hazard in ["alt-space", "ctrl-w", "ctrl-q", "ctrl-e", "ctrl-r", "ctrl-t"] {
+            XCTAssertNil(bindings[hazard], "hazard chord \(hazard) must stay unbound by default")
+        }
+        XCTAssertTrue(config.workspaceSwipe.enabled)
+        // The generated starter config carries the same essential bindings.
+        let starter = starterConfigText()
+        for fragment in ["alt-q = \"close\"", "alt-r = \"retile\"", "alt-e = \"enable toggle\"", "alt-slash = \"layout horizontal vertical\""] {
+            XCTAssertTrue(starter.contains(fragment), "starter config missing \(fragment)")
+        }
+        XCTAssertFalse(starter.contains("alt-space ="), "starter config must not bind alt-space")
+    }
+
+    func testReferenceConfigCommentedMonitorAndLabelExamples() {
+        let (_, errors) = parseConfig("""
+        config-version = 2
+        [workspace-sidebar]
+        monitor = [1, 'secondary']
+        [workspace-sidebar.workspace-labels]
+        "1" = "Terminal"
+        "2" = "Editor"
+        [workspace-to-monitor-force-assignment]
+        "1" = 'main'
+        "2" = 'secondary'
+        """)
+        assertEquals(errors, [])
     }
 
     func testParseAutomaticallyTileNewWindows() {
@@ -186,33 +251,44 @@ final class ConfigTest: XCTestCase {
         XCTAssertEqual(tapBindingPressedModifiersForTests(), [.leftAlt])
     }
 
-    func testFlipEventTapCancelsOptionLauncherButPreservesSingleTap() async throws {
+    func testKeyDownCancelsOptionLauncherButPreservesSingleTap() async throws {
         resetHotKeys()
         defer { resetHotKeys() }
-        let saved = UserDefaults.standard.object(forKey: "doubleSidedWindows")
-        defer { UserDefaults.standard.set(saved, forKey: "doubleSidedWindows") }
-        UserDefaults.standard.set(false, forKey: "doubleSidedWindows")
         config.modes = [mainModeId: Mode(bindings: [:], tapBindings: [
             "left-alt": TapBinding(.leftAlt, [FocusCommand.new(direction: .left)]),
         ])]
         try await activateMode(mainModeId)
         let optionDown: NSEvent.ModifierFlags = [.option, TapModifierKey.leftAlt.deviceSpecificModifierFlag]
-        let gesture = DoubleSidedWindowGesture()
-        // These key and mouse paths do not post events through the proxy.
-        let proxy = OpaquePointer(bitPattern: 1)!
-        let event = CGEvent(keyboardEventSource: nil, virtualKey: 48, keyDown: true)!
-        event.flags = .maskAlternate
-        for type: CGEventType in [.keyDown, .leftMouseDown] {
+        let fired = tapBindingTriggerCountForTests()
+        for _ in 0 ..< 2 {
             noteTapBindingFlagsChanged(keyCode: 58, modifierFlags: optionDown)
             XCTAssertTrue(hasPendingTapBindingForTests())
-            // Bypass NSEvent monitors, as happens when the flip tap consumes input.
-            _ = gesture.handle(proxy: proxy, type: type, event: event)
+            // A key or click while Option is held cancels the tap launcher.
+            noteTapBindingKeyDown()
             noteTapBindingFlagsChanged(keyCode: 58, modifierFlags: [])
             XCTAssertFalse(hasPendingTapBindingForTests())
         }
+        XCTAssertEqual(tapBindingTriggerCountForTests(), fired)
+        // A clean tap fires on release, with no grace period.
         noteTapBindingFlagsChanged(keyCode: 58, modifierFlags: optionDown)
         noteTapBindingFlagsChanged(keyCode: 58, modifierFlags: [])
-        XCTAssertTrue(hasPendingTapBindingForTests())
+        XCTAssertEqual(tapBindingTriggerCountForTests(), fired + 1)
+        XCTAssertFalse(hasPendingTapBindingForTests())
+    }
+
+    func testHeldModifierIsNoTap() async throws {
+        resetHotKeys()
+        defer { resetHotKeys() }
+        config.modes = [mainModeId: Mode(bindings: [:], tapBindings: [
+            "right-alt": TapBinding(.rightAlt, [FocusCommand.new(direction: .left)]),
+        ])]
+        try await activateMode(mainModeId)
+        let down: NSEvent.ModifierFlags = [.option, TapModifierKey.rightAlt.deviceSpecificModifierFlag]
+        let fired = tapBindingTriggerCountForTests()
+        noteTapBindingFlagsChanged(keyCode: 61, modifierFlags: down)
+        try await Task.sleep(for: .milliseconds(350))
+        noteTapBindingFlagsChanged(keyCode: 61, modifierFlags: [])
+        XCTAssertEqual(tapBindingTriggerCountForTests(), fired)
     }
 
     func testBindingEqualityChecksCommandCount() {
@@ -241,6 +317,50 @@ final class ConfigTest: XCTestCase {
         XCTAssertNotEqual(short, long)
     }
 
+    func testWindowDetectedMatcherEqualityCoversRegexAndAllFields() {
+        let parsed = parseConfig("""
+            config-version = 2
+            [mode.main.binding]
+            alt-1 = 'workspace 1'
+            [[on-window-detected]]
+            if.app-id-regex = '^com\\.example\\.'
+            if.workspace = 'Code'
+            run = 'layout floating'
+            [[on-window-detected]]
+            if.app-id-regex = '^com\\.other\\.'
+            if.workspace = 'Code'
+            run = 'layout floating'
+            [[on-window-detected]]
+            if.app-id-regex = '^com\\.example\\.'
+            if.workspace = 'Mail'
+            run = 'layout floating'
+            """)
+        XCTAssertTrue(parsed.errors.isEmpty, "\(parsed.errors)")
+        let matchers = parsed.config.onWindowDetected.map(\.matcher)
+        XCTAssertEqual(matchers.count, 3)
+        XCTAssertNotEqual(matchers[0], matchers[1], "different regex patterns must not compare equal")
+        XCTAssertNotEqual(matchers[0], matchers[2], "different workspace must not compare equal")
+        XCTAssertEqual(matchers[0], matchers[0])
+    }
+
+    func testInvalidWorkspaceNamesInConfigAreErrors() {
+        for toml in [
+            "config-version = 2\npersistent-workspaces = ['_foo']",
+            "config-version = 2\npersistent-workspaces = ['next']",
+            "config-version = 2\npersistent-workspaces = ['has space']",
+        ] {
+            let parsed = parseConfig(toml)
+            XCTAssertFalse(parsed.errors.isEmpty, toml)
+            XCTAssertTrue(parsed.errors.descriptions.joined(separator: " ").contains("Invalid workspace name"), "\(parsed.errors)")
+        }
+        let valid = parseConfig("config-version = 2\npersistent-workspaces = []")
+        XCTAssertTrue(valid.errors.isEmpty, "\(valid.errors)")
+        // Quoted internal names in layout sections may contain spaces;
+        // the strict name validation applies to persistent-workspaces.
+        let quoted = parseConfig("config-version = 2\n[workspace.'A quoted workspace']\nlayout = 'master'")
+        XCTAssertTrue(quoted.errors.isEmpty, "\(quoted.errors)")
+    }
+
     func testModesMustContainDefaultModeError() {
         let (config, errors) = parseConfig(
             """
@@ -267,7 +387,7 @@ final class ConfigTest: XCTestCase {
         assertEquals(
             errors.descriptions,
             [
-                "mode.main.binding.aalt-j: Can\'t parse modifiers in \'aalt-j\' binding",
+                "mode.main.binding.aalt-j: Can\'t parse the prefix key 'aalt' in \'aalt-j\' binding",
                 "mode.main.binding.alt-hh: Can\'t parse the key in \'alt-hh\' binding",
             ],
         )
@@ -408,7 +528,7 @@ final class ConfigTest: XCTestCase {
                 The config contains:
                 1. usage of 'split' command
                 2. enable-normalization-flatten-containers = true
-                These two settings don't play nicely together. 'split' command has no effect when enable-normalization-flatten-containers is disabled.
+                These two settings don't play nicely together. 'split' command has no effect when enable-normalization-flatten-containers is enabled.
 
                 My recommendation: keep the normalizations enabled, and prefer 'join-with' over 'split'.
                 """],

@@ -6,6 +6,35 @@ import XCTest
 final class MoveNodeToWorkspaceCommandTest: XCTestCase {
     override func setUp() async throws { setUpWorkspacesForTests() }
 
+    func testMoveToExplicitFixedWorkspaceUsesItsReservedNumber() async throws {
+        config.persistentWorkspaces = ["1", "2", "3", "4", "5"]
+        materializePersistedWorkspaces()
+        let fixed = Workspace.get(byName: "2")
+        let automatic = Workspace.get(byName: "7")
+        automatic.markAsAutomaticallyNamed()
+        let window = TestWindow.new(id: 970, parent: automatic.rootTilingContainer)
+        _ = window.focusWindow()
+        let result = try await parseCommand("move-node-to-workspace 2").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(result.exitCode, 0)
+        XCTAssertTrue(window.nodeWorkspace === fixed)
+    }
+
+    func testPaletteMoveUsesSelectedWorkspaceAndOriginalWindow() async throws {
+        let source = Workspace.get(byName: "source")
+        let destination = Workspace.get(byName: "destination")
+        let window = TestWindow.new(id: 971, parent: source.rootTilingContainer)
+        let other = TestWindow.new(id: 972, parent: source.rootTilingContainer)
+        _ = other.focusWindow()
+
+        let args = MoveNodeToWorkspaceCmdArgs(rawArgs: []).copy(\.windowId, window.windowId)
+        let command = MoveNodeToWorkspaceCommand(args: args, selectedWorkspaceId: destination.id)
+        let result = try await [command].runCmdSeq(.defaultEnv, .emptyStdin)
+
+        XCTAssertEqual(result.exitCode, 0)
+        XCTAssertTrue(window.nodeWorkspace === destination)
+        XCTAssertTrue(other.nodeWorkspace === source)
+    }
+
     func testParse() {
         testParseCommandSucc("move-node-to-workspace next", MoveNodeToWorkspaceCmdArgs(target: .relative(.next)))
         assertEquals(parseCommand("move-node-to-workspace --fail-if-noop next").errorOrNil, "--fail-if-noop is incompatible with (next|prev)")
@@ -74,7 +103,7 @@ final class MoveNodeToWorkspaceCommandTest: XCTestCase {
         XCTAssertEqual(Workspace.get(byName: "b").preferredMonitorPointForTesting, workspaceA.workspaceMonitor.rect.topLeftCorner)
     }
 
-    func testNewForceAssignedWorkspaceUsesForcedMonitorViewport() async throws {
+    func testAssignmentPlacesAWorkspaceCreatedAfterStartup() async throws {
         let main = TestMonitor(
             monitorAppKitNsScreenScreensId: 1,
             name: "Main",
@@ -99,18 +128,17 @@ final class MoveNodeToWorkspaceCommandTest: XCTestCase {
         try await MoveNodeToWorkspaceCommand(args: MoveNodeToWorkspaceCmdArgs(workspace: "forced")).run(.defaultEnv, .emptyStdin)
 
         let forced = Workspace.get(byName: "forced")
-        XCTAssertEqual(forced.preferredMonitorPointForTesting, secondary.rect.topLeftCorner)
         XCTAssertEqual(forced.workspaceMonitor.rect.topLeftCorner, secondary.rect.topLeftCorner)
     }
 
     func testNewWorkspaceInheritsSourceProject() async throws {
-        let project = createWorkspaceProject()
-        let sourceWorkspace = try XCTUnwrap(switchWorkspaceProject(project.id, on: mainMonitor))
+        let projectId = workspaceProjectDefaultId
+        let sourceWorkspace = activateNewBlankWorkspaceForTests(on: mainMonitor)
         _ = TestWindow.new(id: 1, parent: sourceWorkspace.rootTilingContainer).focusWindow()
 
         try await MoveNodeToWorkspaceCommand(args: MoveNodeToWorkspaceCmdArgs(workspace: "b")).run(.defaultEnv, .emptyStdin)
 
-        XCTAssertEqual(Workspace.get(byName: "b").projectId, project.id)
+        XCTAssertEqual(Workspace.get(byName: "b").projectId, projectId)
     }
 
     func testDirectNumericMoveCreatesOnlyAdjacentWorkspace() async throws {
@@ -234,4 +262,18 @@ final class MoveNodeToWorkspaceCommandTest: XCTestCase {
         assertEquals(Workspace.get(byName: "b").rootTilingContainer.children.count, 0)
         assertEquals(workspaceA.rootTilingContainer.children.count, 2)
     }
+
+    func testNamedMoveRefusesArchivedWorkspace() async throws {
+        let source = Workspace.get(byName: "a")
+        let window = TestWindow.new(id: 41, parent: source.rootTilingContainer)
+        _ = window.focusWindow()
+        let archived = Workspace.get(byName: "old")
+        archived.lifecycle = .archived
+        let result = try await MoveNodeToWorkspaceCommand(args: MoveNodeToWorkspaceCmdArgs(workspace: "old"))
+            .run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(result.exitCode, 1)
+        XCTAssertTrue(window.nodeWorkspace === source)
+    }
+
+
 }

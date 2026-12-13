@@ -85,22 +85,23 @@ final class WorkspaceLifecycleTest: XCTestCase {
     }
 
     func testMovingLastProjectWindowAwayLeavesOneActiveEmptyProjectWorkspace() async throws {
-        let defaultTarget = Workspace.get(byName: "default-target")
-        _ = TestWindow.new(id: 5, parent: defaultTarget.rootTilingContainer)
-        let project = createWorkspaceProject()
-        let projectWorkspace = try XCTUnwrap(switchWorkspaceProject(project.id, on: mainMonitor))
+        let projectId = workspaceProjectDefaultId
+        let projectWorkspace = activateNewBlankWorkspaceForTests(on: mainMonitor)
+        // Named moves stay inside the active project, so the destination is
+        // a second workspace in the same project.
+        let targetWorkspace = createBlankWorkspace(projectId: projectId, monitor: mainMonitor)
         let projectWindow = TestWindow.new(id: 6, parent: projectWorkspace.rootTilingContainer)
         _ = projectWindow.focusWindow()
 
         assertEquals(
-            try await MoveNodeToWorkspaceCommand(args: MoveNodeToWorkspaceCmdArgs(workspace: defaultTarget.name))
+            try await MoveNodeToWorkspaceCommand(args: MoveNodeToWorkspaceCmdArgs(workspace: targetWorkspace.name))
                 .run(.defaultEnv, .emptyStdin)
                 .exitCode,
             0,
         )
         Workspace.reconcileWorkspaceState()
 
-        XCTAssertEqual(mainMonitor.activeWorkspace.projectId, project.id)
+        XCTAssertEqual(mainMonitor.activeWorkspace.projectId, projectId)
         XCTAssertTrue(mainMonitor.activeWorkspace.isEffectivelyEmpty)
         XCTAssertEqual(emptyUserFacingWorkspaces(in: projectWorkspace.projectId), [projectWorkspace])
     }
@@ -184,13 +185,13 @@ final class WorkspaceLifecycleTest: XCTestCase {
         workspace.markAsAutomaticallyNamed()
         XCTAssertTrue(mainMonitor.setActiveWorkspace(workspace))
         let viewportId = MonitorViewportId(mainMonitor)
-        var viewport = winMuxWorkspaceState.monitorViewportsById[viewportId].orDie()
+        var viewport = runtime.workspaces.monitorViewportsById[viewportId].orDie()
         viewport.activeWorkspaceId = nil
-        winMuxWorkspaceState.monitorViewportsById[viewportId] = viewport
+        runtime.workspaces.monitorViewportsById[viewportId] = viewport
 
         Workspace.reconcileWorkspaceState()
 
-        XCTAssertNotNil(winMuxWorkspaceState.monitorViewportsById[viewportId]?.activeWorkspaceId)
+        XCTAssertNotNil(runtime.workspaces.monitorViewportsById[viewportId]?.activeWorkspaceId)
         XCTAssertEqual(mainMonitor.activeWorkspace.projectId, workspaceProjectDefaultId)
     }
 
@@ -212,8 +213,8 @@ final class WorkspaceLifecycleTest: XCTestCase {
         setMonitorsForTests([main, secondary])
         let defaultWorkspace = Workspace.get(byName: "default")
         XCTAssertTrue(main.setActiveWorkspace(defaultWorkspace))
-        let project = createWorkspaceProject()
-        let projectWorkspace = createBlankWorkspace(projectId: project.id, monitor: secondary)
+        let projectId = workspaceProjectDefaultId
+        let projectWorkspace = createBlankWorkspace(projectId: projectId, monitor: secondary)
         XCTAssertTrue(secondary.setActiveWorkspace(projectWorkspace))
 
         Workspace.reconcileWorkspaceState()
@@ -221,7 +222,7 @@ final class WorkspaceLifecycleTest: XCTestCase {
         XCTAssertTrue(main.activeWorkspace === defaultWorkspace)
         XCTAssertTrue(secondary.activeWorkspace === projectWorkspace)
         XCTAssertEqual(defaultWorkspace.projectId, workspaceProjectDefaultId)
-        XCTAssertEqual(projectWorkspace.projectId, project.id)
+        XCTAssertEqual(projectWorkspace.projectId, projectId)
     }
 
     func testSameProjectCanBeActiveOnDifferentMonitorsWithDifferentWorkspaces() {

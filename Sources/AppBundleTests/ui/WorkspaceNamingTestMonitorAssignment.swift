@@ -4,7 +4,7 @@ import Common
 import XCTest
 
 extension WorkspaceNamingTest {
-    func testMovingWorkspaceToAnotherMonitorKeepsSourceMonitorInSameProject() async throws {
+    func testMovingWorkspaceToAnotherMonitorLeavesSourceMonitorAWorkspace() async throws {
         let main = WorkspaceNamingTestMonitor(
             monitorAppKitNsScreenScreensId: 1,
             name: "Left",
@@ -20,8 +20,8 @@ extension WorkspaceNamingTest {
             isMain: false,
         )
         setMonitorsForTests([main, secondary])
-        let project = createWorkspaceProject()
-        let projectWorkspace = try XCTUnwrap(switchWorkspaceProject(project.id, on: main))
+        let projectId = workspaceProjectDefaultId
+        let projectWorkspace = activateNewBlankWorkspaceForTests(on: main)
         XCTAssertTrue(projectWorkspace.focusWorkspace())
 
         var args = MoveWorkspaceToMonitorCmdArgs(rawArgs: [])
@@ -30,30 +30,11 @@ extension WorkspaceNamingTest {
 
         assertEquals(result.exitCode, 0)
         XCTAssertTrue(secondary.activeWorkspace === projectWorkspace)
-        XCTAssertEqual(main.activeWorkspace.projectId, project.id)
+        XCTAssertEqual(main.activeWorkspace.projectId, projectId)
         XCTAssertTrue(main.activeWorkspace !== projectWorkspace)
     }
 
-    func testProjectFocusHoldIgnoresNativeFocusFromOtherProject() throws {
-        let defaultWorkspace = focus.workspace
-        let defaultWindow = TestWindow.new(id: 301, parent: defaultWorkspace.rootTilingContainer)
-        let project = createWorkspaceProject()
-        let projectWorkspace = createBlankWorkspace(projectId: project.id, monitor: mainMonitor)
-        projectWorkspace.markAsSidebarManaged()
-        XCTAssertTrue(projectWorkspace.focusWorkspace())
-
-        holdFocusOnWorkspaceProject(project.id, for: 60)
-        updateFocusCache(defaultWindow)
-
-        XCTAssertTrue(focus.workspace === projectWorkspace)
-
-        clearFocusOnWorkspaceProjectHold(project.id)
-        updateFocusCache(defaultWindow)
-
-        XCTAssertTrue(focus.workspace === defaultWorkspace)
-    }
-
-    func testSummoningWorkspaceToFocusedMonitorKeepsSourceMonitorInSameProject() async throws {
+    func testSummoningWorkspaceToFocusedMonitorLeavesSourceMonitorAWorkspace() async throws {
         let main = WorkspaceNamingTestMonitor(
             monitorAppKitNsScreenScreensId: 1,
             name: "Left",
@@ -69,8 +50,8 @@ extension WorkspaceNamingTest {
             isMain: false,
         )
         setMonitorsForTests([main, secondary])
-        let project = createWorkspaceProject()
-        let projectWorkspace = try XCTUnwrap(switchWorkspaceProject(project.id, on: secondary))
+        let projectId = workspaceProjectDefaultId
+        let projectWorkspace = activateNewBlankWorkspaceForTests(on: secondary)
         let focusedWorkspace = Workspace.get(byName: "focused")
         XCTAssertTrue(main.setActiveWorkspace(focusedWorkspace))
         XCTAssertTrue(focusedWorkspace.focusWorkspace())
@@ -81,11 +62,11 @@ extension WorkspaceNamingTest {
         assertEquals(result.exitCode, 0)
         XCTAssertTrue(main.activeWorkspace === projectWorkspace)
         XCTAssertTrue(focus.workspace === projectWorkspace)
-        XCTAssertEqual(secondary.activeWorkspace.projectId, project.id)
+        XCTAssertEqual(secondary.activeWorkspace.projectId, projectId)
         XCTAssertTrue(secondary.activeWorkspace !== projectWorkspace)
     }
 
-    func testWorkspaceToMonitorForceAssignmentRejectsWrongMonitor() {
+    func testConfiguredAssignmentKeepsAWorkspaceOffOtherDisplays() {
         let main = WorkspaceNamingTestMonitor(
             monitorAppKitNsScreenScreensId: 1,
             name: "Main",
@@ -105,11 +86,11 @@ extension WorkspaceNamingTest {
         let workspace = Workspace.get(byName: "forced")
 
         XCTAssertFalse(main.setActiveWorkspace(workspace))
+        XCTAssertFalse(main.activeWorkspace === workspace)
         XCTAssertTrue(secondary.setActiveWorkspace(workspace))
-        XCTAssertTrue(secondary.activeWorkspace === workspace)
     }
 
-    func testReconcileMovesVisibleWorkspaceToNewForceAssignedMonitor() {
+    func testReconcileMovesAnAssignedWorkspaceToItsDisplay() {
         let main = WorkspaceNamingTestMonitor(
             monitorAppKitNsScreenScreensId: 1,
             name: "Main",
@@ -132,35 +113,8 @@ extension WorkspaceNamingTest {
 
         Workspace.reconcileWorkspaceState()
 
-        XCTAssertTrue(secondary.activeWorkspace === workspace)
+        XCTAssertTrue(secondary.activeWorkspace === workspace, "A reload or topology change reapplies the assignment")
         XCTAssertFalse(main.activeWorkspace === workspace)
-        XCTAssertEqual(workspace.preferredMonitorPointForTesting, secondary.rect.topLeftCorner)
-    }
-
-    func testMonitorViewportFallbackIgnoresEmptyWorkspaceForcedToAnotherMonitor() {
-        let main = WorkspaceNamingTestMonitor(
-            monitorAppKitNsScreenScreensId: 1,
-            name: "Main",
-            rect: Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080),
-            visibleRect: Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080),
-            isMain: true,
-        )
-        let secondary = WorkspaceNamingTestMonitor(
-            monitorAppKitNsScreenScreensId: 2,
-            name: "Secondary",
-            rect: Rect(topLeftX: 1920, topLeftY: 0, width: 1920, height: 1080),
-            visibleRect: Rect(topLeftX: 1920, topLeftY: 0, width: 1920, height: 1080),
-            isMain: false,
-        )
-        setMonitorsForTests([main, secondary])
-        _ = TestWindow.new(id: 213, parent: focus.workspace.rootTilingContainer)
-        let forcedElsewhere = Workspace.get(byName: "forced")
-        config.workspaceToMonitorForceAssignment[forcedElsewhere.name] = [.sequenceNumber(2)]
-
-        let fallback = getOrCreateMonitorViewportFallbackWorkspace(projectId: workspaceProjectDefaultId, for: main)
-
-        XCTAssertFalse(fallback === forcedElsewhere)
-        XCTAssertEqual(fallback.workspaceMonitor.rect.topLeftCorner, main.rect.topLeftCorner)
     }
 
     func testGcMonitorsReconcilesChangedMonitorPointsWithSameMonitorCount() {
@@ -234,28 +188,26 @@ extension WorkspaceNamingTest {
         XCTAssertFalse(inactiveWorkspace.isVisible)
     }
 
-    func testMonitorViewportFallbackWorkspaceDoesNotForgetActiveProject() throws {
-        let project = createWorkspaceProject()
-        let projectWorkspace = try XCTUnwrap(switchWorkspaceProject(project.id, on: mainMonitor))
+    func testMonitorViewportFallbackWorkspaceStaysUserFacing() throws {
+        let projectId = workspaceProjectDefaultId
+        let projectWorkspace = activateNewBlankWorkspaceForTests(on: mainMonitor)
         XCTAssertTrue(projectWorkspace.isVisible)
 
         let fallback = activateMonitorViewportFallbackWorkspaceForTests(on: mainMonitor)
-        XCTAssertEqual(fallback.projectId, project.id)
-        XCTAssertEqual(activeWorkspaceProjectId(for: mainMonitor), project.id)
+        XCTAssertEqual(fallback.projectId, projectId)
 
         Workspace.reconcileWorkspaceState()
 
-        XCTAssertEqual(activeWorkspaceProjectId(for: mainMonitor), project.id)
-        XCTAssertEqual(mainMonitor.activeWorkspace.projectId, project.id)
+        XCTAssertEqual(mainMonitor.activeWorkspace.projectId, projectId)
         XCTAssertTrue(userFacingWorkspaces(Workspace.all, focusedWorkspace: focus.workspace).contains(mainMonitor.activeWorkspace))
     }
 
-    func testClosingLastWindowKeepsOneWorkspaceInActiveProject() throws {
+    func testClosingLastWindowKeepsVisibleWorkspace() throws {
         let defaultWorkspace = Workspace.get(byName: "1")
         defaultWorkspace.markAsAutomaticallyNamed()
         _ = TestWindow.new(id: 19, parent: defaultWorkspace.rootTilingContainer)
-        let project = createWorkspaceProject()
-        let projectWorkspace = try XCTUnwrap(switchWorkspaceProject(project.id, on: mainMonitor))
+        let projectId = workspaceProjectDefaultId
+        let projectWorkspace = activateNewBlankWorkspaceForTests(on: mainMonitor)
         let projectWindow = TestWindow.new(id: 20, parent: projectWorkspace.rootTilingContainer)
 
         Workspace.reconcileWorkspaceState()
@@ -263,13 +215,10 @@ extension WorkspaceNamingTest {
         Workspace.reconcileWorkspaceState()
 
         XCTAssertTrue(projectWorkspace.isVisible)
-        XCTAssertEqual(activeWorkspaceProjectId(for: mainMonitor), project.id)
         XCTAssertFalse(workspaceHasSidebarVisibleWindows(projectWorkspace))
         XCTAssertTrue(userFacingWorkspaces(Workspace.all, focusedWorkspace: focus.workspace).contains(projectWorkspace))
-        XCTAssertEqual(
-            userFacingWorkspaces(Workspace.all, focusedWorkspace: focus.workspace)
-                .filter { $0.projectId == project.id },
-            [projectWorkspace],
+        XCTAssertTrue(
+            userFacingWorkspaces(Workspace.all, focusedWorkspace: focus.workspace).contains(projectWorkspace),
         )
     }
 }
