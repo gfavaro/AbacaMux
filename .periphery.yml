@@ -1,0 +1,19 @@
+# Periphery dead-code scan configuration (make periphery).
+# Swift 6.4's swiftbuild engine writes the index store under .build/out
+# (with a v5/ subdirectory) instead of the legacy .build/debug/index/store
+# Periphery 3.6 expects, so point it there explicitly; the makefile target
+# builds tests first so test-only usages retain their declarations.
+# Encodable DTO properties are retained: they are written for JSON output,
+# never read back in-process. Vendored TOMLKit is excluded from the report.
+# Existing findings are recorded in .periphery-baseline.json; strict mode
+# fails the scan on any new finding. Regenerate the baseline deliberately
+# with: ./.deps/periphery/periphery scan --write-baseline .periphery-baseline.json
+index_store_path: .build/out
+skip_build: true
+strict: true
+disable_update_check: true
+relative_results: true
+retain_encodable_properties: true
+report_exclude:
+  - Vendor/**
+baseline: .periphery-baseline.json

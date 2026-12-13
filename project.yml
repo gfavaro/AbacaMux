@@ -15,44 +15,42 @@ targets:
   WinMux:
     type: application
     platform: macOS
-    deploymentTarget: "13.0"
+    deploymentTarget: "26.0"
     info:
       path: resources/WinMux-Info.plist
       properties:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Viewer
+            CFBundleURLName: com.gfavaro.winmuxx
+            CFBundleURLSchemes:
+              - winmuxx
         LSUIElement: true
-        SUEnableAutomaticChecks: true
-        SUFeedURL: https://github.com/ZimengXiong/winmux/releases/latest/download/appcast.xml
-        SUPublicEDKey: $(SPARKLE_PUBLIC_KEY)
     sources:
       - "Sources/WinMuxApp"
       - path: "resources"
-        excludes:
-          - "marketing"
-          - "screenshots"
     dependencies:
       - package: WinMuxPackage
         product: AppBundle
-      - package: WinMuxPackage
-        product: SparkleSupport
     # https://developer.apple.com/documentation/xcode/build-settings-reference
     settings:
       base:
         SWIFT_VERSION: 6.2 # Swift Language Version
         MARKETING_VERSION: ${XCODEGEN_WINMUX_VERSION}
-        CURRENT_PROJECT_VERSION: ${XCODEGEN_WINMUX_VERSION}
-        SPARKLE_PUBLIC_KEY: ${XCODEGEN_WINMUX_SPARKLE_PUBLIC_KEY}
+        CURRENT_PROJECT_VERSION: ${XCODEGEN_WINMUX_BUILD_NUMBER}
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: ${XCODEGEN_WINMUX_CODE_SIGN_IDENTITY}
         DEVELOPMENT_TEAM: ${XCODEGEN_WINMUX_DEVELOPMENT_TEAM}
+        # script/fork-build.sh sets it to link the version and commit into the app (buildInfo.swift).
+        OTHER_LDFLAGS: $(inherited) $(WINMUX_BUILD_INFO_LDFLAGS)
       configs:
         Debug:
-          PRODUCT_NAME: WinMux-Debug
-          PRODUCT_BUNDLE_IDENTIFIER: com.zimengxiong.winmux.debug
+          PRODUCT_NAME: WinMuxX-Debug
+          PRODUCT_BUNDLE_IDENTIFIER: com.gfavaro.winmuxx.debug
         Release:
-          PRODUCT_NAME: WinMux
-          PRODUCT_BUNDLE_IDENTIFIER: com.zimengxiong.winmux
+          PRODUCT_NAME: WinMuxX
+          PRODUCT_BUNDLE_IDENTIFIER: com.gfavaro.winmuxx
           ENABLE_HARDENED_RUNTIME: YES
           SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
           GCC_TREAT_WARNINGS_AS_ERRORS: YES
