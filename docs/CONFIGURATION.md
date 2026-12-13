@@ -220,9 +220,40 @@ To use another color, set the root-level `accent-color`:
 accent-color = '#7AA2F7' # #RRGGBB; omit it to follow macOS
 ```
 
-It colors borders set to `'accent'`, the active tab, the hover bar and mode indicators
-without their own `indicator-color`.
-A theme tool can write it to match WinMuxX to the rest of the desktop.
+It colors borders set to `'accent'`, the active tab, the hover bar, mode
+indicators without their own `indicator-color`, and the Mapa's selection
+and drop previews. A theme tool can write it to match AbacaMux to the
+rest of the desktop; with `auto-reload-config` on (the default) the new
+color applies live.
+
+### Scene
+
+[Scene](https://github.com/InsaneArts/scene) by InsaneArts is a macOS app
+that applies one theme across the desktop, terminals and editors. It is
+not part of AbacaMux; AbacaMux is simply a consumer of the colors Scene
+publishes. Scene runs user scripts (Settings → Scripts) after each theme
+change with the on-screen look in variables such as `SCENE_ACCENT`
+(`#rrggbb`), plus both looks as JSON at `~/.config/scene/theme.json`.
+Today the integration point is `accent-color`: a Scene script that writes
+it into the AbacaMux config recolors borders, tabs, the hover bar and the
+Mapa on the next config reload:
+
+```sh
+#!/bin/sh
+# Scene script: keep AbacaMux's accent on the Scene theme.
+config="$HOME/.config/winmuxx/winmux.toml"
+[ -n "$SCENE_ACCENT" ] || exit 0
+if grep -q "^accent-color" "$config"; then
+  /usr/bin/sed -i '' "s/^accent-color.*/accent-color = '$SCENE_ACCENT'/" "$config"
+else
+  printf "accent-color = '%s'\n" "$SCENE_ACCENT" | cat - "$config" > "$config.tmp" && mv "$config.tmp" "$config"
+fi
+```
+
+Deeper integration (surface/background/foreground from Scene's
+`theme.json`, watched live) is a future step; the accent is the whole
+contract for now, and the built-in default remains the system accent
+unless `accent-color` is set.
 
 ## Hover bar
 
