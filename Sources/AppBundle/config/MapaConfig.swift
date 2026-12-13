@@ -41,11 +41,12 @@ struct MapaConfig: Equatable, ConvenienceCopyable {
     /// Reveal the Mapa by hovering a display edge. Off by default: the
     /// keyboard (the old palette shortcut) is the primary trigger.
     var hoverTrigger = false
-    /// Three-finger swipe axis that opens the Mapa, Mission Control style.
-    /// Off by default so it cannot collide with `[workspace-swipe]` or the
-    /// Labs scrolling strip; set `vertical` once workspace swipes move to
-    /// `axis = 'horizontal'`. Doctor warns on a same-axis collision.
-    var gesture: MapaGesture = .off
+    /// Three-finger swipe axis that opens the Mapa, Mission Control style:
+    /// vertical bottom-to-top by default, while workspace swipes run
+    /// horizontally (the macOS arrangement), so the axes do not collide.
+    /// In a Scrolling workspace left/right still pans the strip. Doctor
+    /// warns on a same-axis collision, and workspace swipes win that axis.
+    var gesture: MapaGesture = .vertical
     /// Shortcut that renames the selected workspace inside the Mapa.
     /// F2 always works too; double-clicking the workspace name also renames.
     var renameShortcut = "cmd-r"

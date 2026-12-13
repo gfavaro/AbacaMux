@@ -210,9 +210,7 @@ func mapaWarnings(_ config: Config) -> [String] {
     if config.mapa.gesture != .off {
         let axis = config.mapa.gesture.rawValue
         if config.workspaceSwipe.enabled, config.workspaceSwipe.axis.rawValue == axis {
-            warnings.append("[mapa] gesture = '\(axis)' collides with [workspace-swipe] axis = '\(axis)'; move workspace swipes to the other axis (horizontal workspaces, vertical Mapa, like macOS) or set [mapa] gesture = 'off'")
-        } else {
-            warnings.append("[mapa] gesture = '\(axis)' is configured but gesture wiring is not active yet; open the Mapa with the palette shortcut for now")
+            warnings.append("[mapa] gesture = '\(axis)' collides with [workspace-swipe] axis = '\(axis)'; workspace swipes keep that axis and the Mapa gesture is inactive — move workspace swipes to the other axis (horizontal workspaces, vertical Mapa, like macOS) or set [mapa] gesture = 'off'")
         }
     }
     if config.mapa.hoverTrigger {

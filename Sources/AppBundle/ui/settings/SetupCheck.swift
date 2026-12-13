@@ -16,15 +16,21 @@ struct SetupCheckInput {
     var accessibilityGranted: Bool
     var otherWindowManagers: [String]
     var workspaceSwipe: Bool
-    /// macOS trackpad setting: 2 assigns the gesture to three fingers.
+    var workspaceSwipeAxis: WorkspaceSwipeAxis = .horizontal
+    var mapaGesture: MapaGesture = .vertical
+    /// macOS trackpad settings: 2 assigns the gesture to three fingers.
     var macThreeFingerVerticalSwipe: Bool
+    var macThreeFingerHorizontalSwipe: Bool = true
 
     @MainActor static var current: Self {
         return Self(
             accessibilityGranted: AXIsProcessTrusted(),
             otherWindowManagers: runningOtherWindowManagers(),
             workspaceSwipe: config.labsScrollingMinimapEnabled && config.workspaceSwipe.enabled,
+            workspaceSwipeAxis: config.workspaceSwipe.axis,
+            mapaGesture: mapaEffectiveGesture(config),
             macThreeFingerVerticalSwipe: macTrackpadGesture("TrackpadThreeFingerVertSwipeGesture") == 2,
+            macThreeFingerHorizontalSwipe: macTrackpadGesture("TrackpadThreeFingerHorizSwipeGesture") == 2,
         )
     }
 }
@@ -40,13 +46,33 @@ func setupCheckItems(_ input: SetupCheckInput) -> [SetupCheckItem] {
         SetupCheckItem(id: "other-window-managers", title: "No other window manager", ok: input.otherWindowManagers.isEmpty,
                        detail: input.otherWindowManagers.isEmpty ? "None running." : "\(input.otherWindowManagers.joined(separator: ", ")) also moves windows; quit it so the two do not fight."),
     ]
-    // The swipe is macOS's own: it needs Mission Control's gesture on three fingers.
-    if input.workspaceSwipe {
+    // The swipes are macOS's own: each axis AbacaMux reads needs its
+    // gesture on three fingers (Mission Control vertical, Swipe between
+    // full-screen applications horizontal). Defaults: horizontal switches
+    // workspaces, vertical bottom-to-top opens the Mapa.
+    let needsVertical = input.mapaGesture == .vertical ||
+        (input.workspaceSwipe && input.workspaceSwipeAxis == .vertical)
+    let needsHorizontal = input.mapaGesture == .horizontal ||
+        (input.workspaceSwipe && input.workspaceSwipeAxis == .horizontal)
+    if needsVertical {
+        let purpose = input.mapaGesture == .vertical
+            ? "Three fingers bottom-to-top open the Mapa; top-to-bottom closes it."
+            : "Three fingers up or down move to the workspace below or above."
         items.append(SetupCheckItem(id: "three-finger-swipe", title: "Three-finger swipe up and down", ok: input.macThreeFingerVerticalSwipe,
             detail: input.macThreeFingerVerticalSwipe
-                ? "Three fingers up or down move to the workspace below or above, in sidebar order, with macOS's own recognition. Mission Control stays on its keyboard shortcut."
-                : "Set Trackpad › More Gestures › Mission Control to three fingers; AbacaMux switches workspaces with that swipe.",
+                ? "\(purpose) Mission Control stays on its keyboard shortcut."
+                : "Set Trackpad › More Gestures › Mission Control to three fingers; \(purpose.prefix(1).lowercased() + purpose.dropFirst())",
             fixURL: input.macThreeFingerVerticalSwipe ? nil : trackpadSettings))
+    }
+    if needsHorizontal {
+        let purpose = input.mapaGesture == .horizontal
+            ? "Three fingers left open the Mapa; right closes it (in Scrolling, left/right pans columns)."
+            : "Three fingers left or right switch workspaces, like macOS Spaces (in Scrolling, left/right pans columns)."
+        items.append(SetupCheckItem(id: "three-finger-swipe-horizontal", title: "Three-finger swipe left and right", ok: input.macThreeFingerHorizontalSwipe,
+            detail: input.macThreeFingerHorizontalSwipe
+                ? purpose
+                : "Set Trackpad › More Gestures › Swipe between full-screen applications to three fingers; \(purpose.prefix(1).lowercased() + purpose.dropFirst())",
+            fixURL: input.macThreeFingerHorizontalSwipe ? nil : trackpadSettings))
     }
     return items
 }

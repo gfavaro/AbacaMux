@@ -8,7 +8,9 @@ struct WorkspaceSwipeConfig: Equatable, ConvenienceCopyable {
     /// Control on three fingers (Setup Check flags the mismatch) and is
     /// harmless when the gesture is assigned elsewhere.
     var enabled = true
-    var axis: WorkspaceSwipeAxis = .vertical
+    /// Horizontal by default, like macOS Spaces, leaving the vertical
+    /// bottom-to-top swipe for the Mapa (`[mapa] gesture`).
+    var axis: WorkspaceSwipeAxis = .horizontal
 }
 
 private let workspaceSwipeParser: [String: any ParserProtocol<WorkspaceSwipeConfig>] = [

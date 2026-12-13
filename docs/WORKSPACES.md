@@ -134,15 +134,22 @@ sidebar and selects its own workspace; each must show a different workspace.
 ## Workspace swipes
 
 **Settings → Workspaces → Workspace gesture** offers Off, Vertical, and Horizontal.
-Vertical switches in sidebar order with up/down. Horizontal switches in the same
-order with left/right, except in Scrolling where that gesture pans columns.
-Off leaves both gestures with macOS. Swipes are on by default, with a
-vertical axis; omit the table to keep that, or opt out explicitly:
+Horizontal (the default, like macOS Spaces) switches in presentation order
+with left/right, except in Scrolling where that gesture pans columns.
+Vertical switches in the same order with up/down. Off leaves the gesture
+with macOS. The other axis can open the Mapa: by default a vertical
+bottom-to-top swipe opens it (`[mapa] gesture = 'vertical'`) and swiping
+back down closes it. If both claim the same axis, workspace swipes keep
+it, the Mapa gesture stays inactive and `doctor` warns. Omit the tables
+to keep the defaults, or opt out explicitly:
 
 ```toml
 [workspace-swipe]
 enabled = true   # the default; set false to opt out
-axis = "vertical"
+axis = "horizontal"
+
+[mapa]
+gesture = "vertical"  # bottom-to-top opens the Mapa; 'off' disables
 ```
 
 When **System Settings → Trackpad → More Gestures → Mission Control** uses three

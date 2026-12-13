@@ -190,7 +190,7 @@ struct WorkspaceGestureSettings: View {
 
     @ViewBuilder private var gesturePicker: some View {
         SettingsPicker(.workspaceSwipes, selection: Binding(get: { enabled ? axis : "off" }, set: apply),
-                       help: "Labs, experimental. Left and right always pan columns in Scrolling when workspace gestures are enabled.") {
+                       help: "Labs, experimental. Horizontal (the default) leaves bottom-to-top for the Mapa; left and right always pan columns in Scrolling when workspace gestures are enabled.") {
             Text("Off").tag("off")
             Text("Vertical").tag("vertical")
             Text("Horizontal").tag("horizontal")

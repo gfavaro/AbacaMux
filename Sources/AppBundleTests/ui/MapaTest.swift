@@ -86,7 +86,8 @@ final class MapaTest: XCTestCase {
         XCTAssertTrue(defaults.errors.isEmpty, "\(defaults.errors)")
         XCTAssertEqual(defaults.config.mapa, MapaConfig())
         XCTAssertFalse(defaults.config.mapa.hoverTrigger)
-        XCTAssertEqual(defaults.config.mapa.gesture, .off)
+        XCTAssertEqual(defaults.config.mapa.gesture, .vertical)
+        XCTAssertEqual(defaults.config.workspaceSwipe.axis, .horizontal)
 
         let parsed = parseConfig("""
         config-version = 2
@@ -120,12 +121,62 @@ final class MapaTest: XCTestCase {
         XCTAssertTrue(mapaWarnings(config).contains { $0.contains("collides") })
 
         config.workspaceSwipe.axis = .horizontal
-        XCTAssertTrue(mapaWarnings(config).contains { $0.contains("not active yet") })
         XCTAssertFalse(mapaWarnings(config).contains { $0.contains("collides") })
 
         config = Config()
         config.mapa.hoverTrigger = true
         XCTAssertTrue(mapaWarnings(config).contains { $0.contains("hover-trigger") })
+    }
+
+    func testMapaGestureArbitration() {
+        var config = Config()
+        config.labsScrollingMinimapEnabled = true
+        // Defaults: horizontal workspaces, vertical Mapa — no collision.
+        XCTAssertEqual(mapaEffectiveGesture(config), .vertical)
+        // Same axis: workspace swipes keep it, Mapa gesture is inactive.
+        config.workspaceSwipe.axis = .vertical
+        XCTAssertEqual(mapaEffectiveGesture(config), .off)
+        // Labs off: workspace swipes are inactive, Mapa may use the axis.
+        config.labsScrollingMinimapEnabled = false
+        XCTAssertEqual(mapaEffectiveGesture(config), .vertical)
+        // Workspace swipes disabled: no collision either.
+        config.labsScrollingMinimapEnabled = true
+        config.workspaceSwipe.enabled = false
+        XCTAssertEqual(mapaEffectiveGesture(config), .vertical)
+        config.mapa.gesture = .off
+        XCTAssertEqual(mapaEffectiveGesture(config), .off)
+        config.mapa.gesture = .horizontal
+        config.workspaceSwipe.enabled = true
+        config.workspaceSwipe.axis = .horizontal
+        XCTAssertEqual(mapaEffectiveGesture(config), .off)
+        config.workspaceSwipe.axis = .vertical
+        XCTAssertEqual(mapaEffectiveGesture(config), .horizontal)
+    }
+
+    func testMapaGestureReceiverDirections() {
+        var open = false
+        var opened = 0
+        var closed = 0
+        let receiver = MapaDockSwipeReceiver(axis: .vertical,
+            isMapaOpen: { open },
+            openMapa: { opened += 1; open = true },
+            closeMapa: { closed += 1; open = false })
+        // Bottom-to-top (negative progress) opens on commit.
+        XCTAssertEqual(receiver.dockSwipeBegan(positive: false, progress: 0.2, timestamp: 0), .started)
+        receiver.dockSwipeEnded(commit: false, progress: 0.2, velocity: 0, timestamp: 1)
+        XCTAssertEqual(opened, 0, "cancelled swipe does not open")
+        XCTAssertEqual(receiver.dockSwipeBegan(positive: false, progress: 0.6, timestamp: 2), .started)
+        receiver.dockSwipeEnded(commit: true, progress: 0.6, velocity: 0, timestamp: 3)
+        XCTAssertEqual(opened, 1)
+        // Opening again while open is ignored; top-to-bottom closes.
+        XCTAssertEqual(receiver.dockSwipeBegan(positive: false, progress: 0.6, timestamp: 4), .ignored)
+        XCTAssertEqual(receiver.dockSwipeBegan(positive: true, progress: 0.6, timestamp: 5), .started)
+        receiver.dockSwipeEnded(commit: true, progress: 0.6, velocity: 0, timestamp: 6)
+        XCTAssertEqual(closed, 1)
+        // Top-to-bottom with the Mapa closed stays with macOS.
+        XCTAssertEqual(receiver.dockSwipeBegan(positive: true, progress: 0.6, timestamp: 7), .unavailable)
+        XCTAssertTrue(MapaDockSwipeReceiver.isOpeningSwipe(axis: .horizontal, positive: true))
+        XCTAssertFalse(MapaDockSwipeReceiver.isOpeningSwipe(axis: .horizontal, positive: false))
     }
 
     func testRenameShortcutParsing() {

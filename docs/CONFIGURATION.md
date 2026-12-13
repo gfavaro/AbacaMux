@@ -112,11 +112,17 @@ gesture = 'vertical'      # off, vertical (bottom-to-top opens) or horizontal
 rename-shortcut = 'cmd-r' # modifiers cmd/ctrl/alt/shift plus one key, or an F-key
 ```
 
-Gesture/hover wiring is deliberately off by default so it cannot collide
-with `[workspace-swipe]` or the Labs scrolling strip. The intended setup
-is horizontal workspace swipes with a vertical Mapa swipe, like macOS;
-`doctor` warns when the configured Mapa axis matches the workspace-swipe
-axis, and while a configured trigger is not yet wired. The legacy
+Gestures follow macOS: three-finger horizontal swipes switch workspaces
+(`[workspace-swipe] axis = 'horizontal'`, the default) and a vertical
+bottom-to-top swipe opens the Mapa (`[mapa] gesture = 'vertical'`, the
+default); swiping back down closes it. Both axes are configurable, and
+`gesture = 'off'` disables the Mapa swipe. If both claim the same axis,
+workspace swipes keep it, the Mapa gesture stays inactive and `doctor`
+warns. In a Scrolling workspace left/right always pans the strip, so the
+Labs scrolling gesture never collides. The swipes read macOS's own
+three-finger gestures, so Mission Control (vertical) and Swipe between
+full-screen applications (horizontal) must be assigned to three fingers
+in Trackpad settings. Hover opening is not wired yet. The legacy
 `[workspace-sidebar]` table still parses: `workspace-labels` keep naming
 workspaces and chrome keys feed the shared theme, but no sidebar panel
 is created and no layout inset is reserved. Doctor warns while
@@ -323,10 +329,10 @@ canonical struct defaults mirrored by the starter config.
 | `display` | Per-display overrides. |
 | `gaps` | Inner/outer spacing in points, per-display values allowed. |
 | `labs` | Experimental opt-ins: `scrolling-minimap` enables the Scrolling strip, strip map and workspace swipes. Off by default; absent, existing Scrolling bindings/layouts keep it on. |
-| `workspace-swipe` | Three-finger workspace switching (Labs; needs `labs.scrolling-minimap`). |
+| `workspace-swipe` | Three-finger workspace switching (Labs; needs `labs.scrolling-minimap`); `axis` defaults to `horizontal`. |
 | `scrolling` | Scrolling layout options (Labs): column width, presets, edge preview, minimap. |
 | `workspace-sidebar` | Legacy sidebar table: surface retired (mapa-first); keys tolerated, workspace labels and chrome theme still apply. |
-| `mapa` | Mapa overview: `hover-trigger` (default off), `gesture` swipe axis `off`/`vertical`/`horizontal` (default off). |
+| `mapa` | Mapa overview: `hover-trigger` (default off), `gesture` swipe axis `off`/`vertical`/`horizontal` (default `vertical`, bottom-to-top opens), `rename-shortcut` (default `cmd-r`). |
 | `menu-bar` | Menu bar indicator and icon appearance. |
 | `window-tabs` | Tab strips: enabled, height. |
 | `borders` | Window borders: enabled, width, colors, order, excluded apps. |

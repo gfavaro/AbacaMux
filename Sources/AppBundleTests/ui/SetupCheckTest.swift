@@ -42,7 +42,22 @@ final class SetupCheckTest: XCTestCase {
         input.macThreeFingerVerticalSwipe = false
         XCTAssertEqual(item()?.ok, false)
         XCTAssertNotNil(item()?.fixURL, "Trackpad settings fix it")
+        // Mapa gesture off and workspace swipes off: no vertical check.
         input.workspaceSwipe = false
+        input.mapaGesture = .off
         XCTAssertNil(item())
+    }
+
+    func testHorizontalSwipeCheckFollowsTheConfiguredAxes() {
+        var input = healthy
+        // Defaults: horizontal workspaces + vertical Mapa need both axes.
+        XCTAssertEqual(setupCheckItems(input).filter { $0.id.hasPrefix("three-finger") }.count, 2)
+        input.macThreeFingerHorizontalSwipe = false
+        let horizontal = setupCheckItems(input).first { $0.id == "three-finger-swipe-horizontal" }
+        XCTAssertEqual(horizontal?.ok, false)
+        XCTAssertNotNil(horizontal?.fixURL)
+        input.workspaceSwipe = false
+        input.mapaGesture = .vertical
+        XCTAssertNil(setupCheckItems(input).first { $0.id == "three-finger-swipe-horizontal" })
     }
 }

@@ -247,17 +247,121 @@ final class DockWorkspaceSwipeReceiver: DockSwipeReceiver {
     }
 }
 
+/// The Mapa gesture that actually runs: workspace swipes keep their axis
+/// when both claim it (doctor warns), so a collision degrades to the old
+/// behavior instead of two features fighting over one swipe. Labs being
+/// off means workspace swipes are inactive, so the Mapa may use the axis.
+func mapaEffectiveGesture(_ config: Config) -> MapaGesture {
+    let gesture = config.mapa.gesture
+    guard gesture != .off else { return .off }
+    let workspaceSwipeActive = config.labsScrollingMinimapEnabled && config.workspaceSwipe.enabled
+    if workspaceSwipeActive, config.workspaceSwipe.axis.rawValue == gesture.rawValue {
+        return .off
+    }
+    return gesture
+}
+
+/// Three-finger swipe that opens the Mapa (and the reverse swipe closes
+/// it). Vertical: bottom-to-top opens — negative progress, the content
+/// moving up, as in Mission Control; top-to-bottom closes an open Mapa
+/// and otherwise stays with macOS. Horizontal mirrors it: swipe left
+/// (positive) opens, right closes.
+@MainActor
+final class MapaDockSwipeReceiver: DockSwipeReceiver {
+    private let axis: MapaGesture
+    private let isMapaOpen: @MainActor () -> Bool
+    private let openMapa: @MainActor () -> Void
+    private let closeMapa: @MainActor () -> Void
+    private var pendingAction: (() -> Void)?
+
+    init(axis: MapaGesture,
+         isMapaOpen: @escaping @MainActor () -> Bool = { MapaPanel.shared.isMapaActive },
+         openMapa: @escaping @MainActor () -> Void = { Task { @MainActor in await MapaPanel.shared.show() } },
+         closeMapa: @escaping @MainActor () -> Void = { MapaPanel.shared.dismiss(restoreFocus: true) }) {
+        self.axis = axis
+        self.isMapaOpen = isMapaOpen
+        self.openMapa = openMapa
+        self.closeMapa = closeMapa
+    }
+
+    /// Whether this direction is the opening swipe for the axis.
+    nonisolated static func isOpeningSwipe(axis: MapaGesture, positive: Bool) -> Bool {
+        axis == .vertical ? !positive : positive
+    }
+
+    func dockSwipeMayStart() -> DockSwipeStart {
+        // A native fullscreen Space under the pointer is macOS's to swipe away from.
+        if let monitor = sortedMonitors.first(where: { $0.rect.contains(mouseLocation) }),
+           shouldSuppressChromeForFullscreenContent(on: monitor) { return .unavailable }
+        guard isWinMuxRuntimeReady, TrayMenuModel.shared.isEnabled,
+              !WindowBorderController.shared.isMissionControlActive,
+              !isMouseManipulationActive, !isLeftMouseButtonDown
+        else { return .unavailable }
+        return .started
+    }
+
+    func dockSwipeBegan(positive: Bool, progress: Double, timestamp: Double) -> DockSwipeStart {
+        if Self.isOpeningSwipe(axis: axis, positive: positive) {
+            guard !isMapaOpen() else { return .ignored }
+            pendingAction = openMapa
+            return .started
+        }
+        guard isMapaOpen() else { return .unavailable }
+        pendingAction = closeMapa
+        return .started
+    }
+
+    func dockSwipeChanged(_ progress: Double, timestamp: Double) {}
+
+    func dockSwipeEnded(commit: Bool, progress: Double, velocity: Double, timestamp: Double) {
+        defer { pendingAction = nil }
+        if commit { pendingAction?() }
+    }
+}
+
+/// Vertical receiver: the Mapa when it owns the axis, else workspace
+/// switching when that is configured vertical.
+@MainActor
+private final class VerticalDockSwipeReceiver: DockSwipeReceiver {
+    private let workspaces = DockWorkspaceSwipeReceiver(axis: .vertical)
+    private let mapa = MapaDockSwipeReceiver(axis: .vertical)
+    private var receiver: (any DockSwipeReceiver)?
+
+    func dockSwipeMayStart() -> DockSwipeStart {
+        receiver = mapaEffectiveGesture(config) == .vertical ? mapa :
+            workspaceSwipeGestureEnabled && config.workspaceSwipe.axis == .vertical ? workspaces : nil
+        return receiver?.dockSwipeMayStart() ?? .unavailable
+    }
+
+    func dockSwipeBegan(positive: Bool, progress: Double, timestamp: Double) -> DockSwipeStart {
+        receiver?.dockSwipeBegan(positive: positive, progress: progress, timestamp: timestamp) ?? .unavailable
+    }
+
+    func dockSwipeChanged(_ progress: Double, timestamp: Double) {
+        receiver?.dockSwipeChanged(progress, timestamp: timestamp)
+    }
+
+    func dockSwipeEnded(commit: Bool, progress: Double, velocity: Double, timestamp: Double) {
+        receiver?.dockSwipeEnded(commit: commit, progress: progress, velocity: velocity, timestamp: timestamp)
+        receiver = nil
+    }
+}
+
 /// Choose a receiver at touchdown and keep it for the entire gesture.
 @MainActor
 private final class HorizontalDockSwipeReceiver: DockSwipeReceiver {
     private let strip = DockScrollingSwipeReceiver()
     private let workspaces = DockWorkspaceSwipeReceiver(axis: .horizontal)
+    private let mapa = MapaDockSwipeReceiver(axis: .horizontal)
     private var receiver: (any DockSwipeReceiver)?
 
     func dockSwipeMayStart() -> DockSwipeStart {
         let workspace = sortedMonitors.first { $0.rect.contains(mouseLocation) }?.activeWorkspace
-        receiver = workspace?.arrangement == .scrolling ? strip :
-            config.workspaceSwipe.axis == .horizontal ? workspaces : nil
+        // Collision-safe with Labs: in a Scrolling workspace left/right
+        // always pans the strip, whatever else claims the horizontal axis.
+        receiver = workspace?.arrangement == .scrolling && workspaceSwipeGestureEnabled ? strip :
+            workspaceSwipeGestureEnabled && config.workspaceSwipe.axis == .horizontal ? workspaces :
+            mapaEffectiveGesture(config) == .horizontal ? mapa : nil
         return receiver?.dockSwipeMayStart() ?? .unavailable
     }
 
@@ -285,7 +389,7 @@ final class DockWorkspaceSwipeSource {
     private(set) var readsHorizontal = false
     private var vertical = DockSwipeTracker()
     private var horizontal = DockSwipeTracker()
-    private let workspaces = DockWorkspaceSwipeReceiver()
+    private let workspaces = VerticalDockSwipeReceiver()
     private let horizontalReceiver = HorizontalDockSwipeReceiver()
     private var held: [CGEvent] = []
     private var dockTap: (port: CFMachPort, source: CFRunLoopSource)?
@@ -302,11 +406,17 @@ final class DockWorkspaceSwipeSource {
     func syncConfiguration() {
         stop()
         guard !isUnitTest else { return }
-        guard workspaceSwipeGestureEnabled else { return }
-        let wantsVertical = config.workspaceSwipe.axis == .vertical && macTrackpadGesture("TrackpadThreeFingerVertSwipeGesture") == 2
-        let wantsHorizontal = macTrackpadGesture("TrackpadThreeFingerHorizSwipeGesture") == 2
+        // The Mapa gesture is core (not Labs), so the tap also runs when
+        // only it needs an axis.
+        let mapaGesture = mapaEffectiveGesture(config)
+        guard workspaceSwipeGestureEnabled || mapaGesture != .off else { return }
+        let needsVertical = mapaGesture == .vertical ||
+            (workspaceSwipeGestureEnabled && config.workspaceSwipe.axis == .vertical)
+        let needsHorizontal = mapaGesture == .horizontal || workspaceSwipeGestureEnabled
+        let wantsVertical = needsVertical && macTrackpadGesture("TrackpadThreeFingerVertSwipeGesture") == 2
+        let wantsHorizontal = needsHorizontal && macTrackpadGesture("TrackpadThreeFingerHorizSwipeGesture") == 2
         guard wantsVertical || wantsHorizontal else {
-            status = "Neither swipe is assigned to three fingers in macOS Trackpad settings. Set Mission Control for workspace switching or Swipe between full-screen applications for Scrolling."
+            status = "Neither swipe is assigned to three fingers in macOS Trackpad settings. Set Mission Control for the Mapa/workspace switching or Swipe between full-screen applications for Scrolling."
             return
         }
         let dock = makeTap(type: Self.dockControl)
@@ -320,11 +430,23 @@ final class DockWorkspaceSwipeSource {
         CGEvent.tapEnable(tap: envelope.port, enable: false)
         readsVertical = wantsVertical
         readsHorizontal = wantsHorizontal
-        let available = config.workspaceSwipe.axis == .vertical ? wantsVertical : wantsHorizontal
-        let required = config.workspaceSwipe.axis == .vertical ? "Mission Control" : "Swipe between full-screen applications"
-        let switchStatus = available ? "Workspace switching is available." : "Workspace switching needs \(required) set to three fingers."
-        let stripStatus = wantsHorizontal ? " In Scrolling, left/right pans columns." : ""
-        status = switchStatus + stripStatus
+        var parts: [String] = []
+        if mapaGesture != .off {
+            let available = mapaGesture == .vertical ? wantsVertical : wantsHorizontal
+            let required = mapaGesture == .vertical ? "Mission Control" : "Swipe between full-screen applications"
+            parts.append(available
+                ? "Mapa swipe (\(mapaGesture.rawValue)) is available."
+                : "Mapa swipe needs \(required) set to three fingers.")
+        }
+        if workspaceSwipeGestureEnabled {
+            let available = config.workspaceSwipe.axis == .vertical ? wantsVertical : wantsHorizontal
+            let required = config.workspaceSwipe.axis == .vertical ? "Mission Control" : "Swipe between full-screen applications"
+            parts.append(available
+                ? "Workspace switching (\(config.workspaceSwipe.axis.rawValue)) is available."
+                : "Workspace switching needs \(required) set to three fingers.")
+            if wantsHorizontal { parts.append("In Scrolling, left/right pans columns.") }
+        }
+        status = parts.joined(separator: " ")
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
             wakeObservers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { DockWorkspaceSwipeSource.shared.reviveIfNeeded() }
