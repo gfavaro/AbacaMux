@@ -50,6 +50,36 @@ func mapaDropTarget(at point: CGPoint,
     return MapaDropTarget(cardId: card.id, tileId: nil, zone: nil)
 }
 
+/// Where a dragged window would land overall: an existing card (with its
+/// intent zone), or the dashed "+" ghost card, which creates a brand-new
+/// workspace holding the dragged window.
+enum MapaWindowDropDestination: Equatable {
+    case workspace(MapaDropTarget)
+    case newWorkspace
+}
+
+func mapaWindowDropDestination(at point: CGPoint,
+                               cardFrames: [(id: String, frame: CGRect)],
+                               tileFrames: [(id: UInt32, cardId: String, frame: CGRect)],
+                               newWorkspaceFrame: CGRect?) -> MapaWindowDropDestination? {
+    if let newWorkspaceFrame, newWorkspaceFrame.contains(point) {
+        return .newWorkspace
+    }
+    return mapaDropTarget(at: point, cardFrames: cardFrames, tileFrames: tileFrames)
+        .map(MapaWindowDropDestination.workspace)
+}
+
+/// Keyboard equivalent of dropping on "+": Option+Right past the last
+/// card, or Option+Down from the last row (the ghost card sits below the
+/// grid), creates a new workspace for the Tab-selected window. Other
+/// clamped Option+arrows stay no-ops, as before.
+func mapaOptionArrowCreatesWorkspace(current: Int, dx: Int, dy: Int, count: Int, columns: Int) -> Bool {
+    guard count > 0, current >= 0, current < count else { return false }
+    if dx == 1, dy == 0 { return current == count - 1 }
+    if dx == 0, dy == 1 { return current + max(1, columns) >= count }
+    return false
+}
+
 /// Reorder landing for a dragged card: the card under the pointer and
 /// whether the dragged card lands after it (past its horizontal middle).
 func mapaReorderTarget(at point: CGPoint,
@@ -251,6 +281,31 @@ extension MapaPanel {
         }
     }
 
+    /// Drop on "+" / Option+arrow past the last card: create a brand-new
+    /// workspace and move the window (or its whole tab group) into it.
+    /// The ghost card is global, below every monitor group, so the new
+    /// space inherits the dragged window's project and monitor — the
+    /// window never jumps displays. Selection lands on the new card with
+    /// the moved window Tab-selected.
+    func moveMapaWindowToNewWorkspace(windowId: UInt32, tabCount: Int) {
+        var createdName: String?
+        performMapaMutation(description: "Moved window to new workspace", onReloaded: { [weak self] in
+            guard let self, let createdName else { return }
+            Task { @MainActor in
+                await self.reloadCards(selecting: createdName)
+                if self.model.selectedCard?.id == createdName {
+                    self.model.selectedTileId = windowId
+                }
+            }
+        }) {
+            guard let sourceWindow = Window.get(byId: windowId),
+                  let move = mapaMoveWindowToNewWorkspace(sourceWindow: sourceWindow, tabCount: tabCount)
+            else { return nil }
+            createdName = move.workspaceName
+            return move.undoEntry
+        }
+    }
+
     func createMapaWorkspace() {
         let existingIds = Set(model.cards.map(\.id))
         var createdName: String?
@@ -344,4 +399,67 @@ extension MapaPanel {
             }
         }
     }
+}
+
+// MARK: - Move to a brand-new workspace (drop on "+", Option+arrow past the end)
+
+struct MapaNewWorkspaceMove {
+    let workspaceName: String
+    let undoEntry: MapaUndoEntry
+}
+
+/// Creates a genuinely new workspace — never the retained empty slot, so
+/// dropping on "+" cannot land in a space that already had a card — on
+/// the source window's monitor and project, and moves the window (or its
+/// whole tab group; floating windows stay floating) into it. Undo moves
+/// the window back to its original parent/workspace and removes the
+/// created workspace, but only once it is empty again: if other windows
+/// joined it in the meantime it stays, rather than evicting them.
+@MainActor
+func mapaMoveWindowToNewWorkspace(sourceWindow: Window, tabCount: Int) -> MapaNewWorkspaceMove? {
+    let subject: WindowDragSubject = tabCount > 1 ? .group : .window
+    let sourceNode = dragSubjectNode(for: sourceWindow, subject: subject)
+    guard let sourceWorkspace = sourceNode.nodeWorkspace else { return nil }
+    let sourceWorkspaceName = sourceWorkspace.name
+    let originalParent = sourceNode.parent
+    let originalIndex = sourceNode.ownIndex ?? INDEX_BIND_LAST
+    let windowId = sourceWindow.windowId
+    syncClosedWindowsCacheToCurrentWorld()
+    suppressPostDragAxObserverEvents(for: sourceNode.allLeafWindowsRecursive.map(\.windowId))
+    let workspace = createBlankWorkspace(projectId: sourceWorkspace.projectId,
+                                         monitor: sourceWorkspace.workspaceMonitor)
+    let createdName = workspace.name
+    applySidebarWorkspaceMove(sourceNode: sourceNode, sourceWindow: sourceWindow,
+                              targetWorkspace: workspace)
+    guard sourceNode.nodeWorkspace === workspace else { return nil }
+    let undoEntry = MapaUndoEntry(
+        description: "move window back to \(sourceWorkspaceName) and remove new workspace \(workspaceDisplayName(createdName))",
+    ) {
+        guard let window = Window.get(byId: windowId) else { return false }
+        let node = dragSubjectNode(for: window, subject: subject)
+        // Resolve the way back before touching anything: if the original
+        // home is gone, leave the window in the created workspace.
+        let originalHome: NonLeafTreeNodeObject? = if let originalParent, originalParent.nodeWorkspace != nil {
+            originalParent
+        } else {
+            nil
+        }
+        let fallbackWorkspace = originalHome == nil
+            ? Workspace.existing(byName: sourceWorkspaceName)
+            : nil
+        guard originalHome != nil || fallbackWorkspace != nil else { return false }
+        syncClosedWindowsCacheToCurrentWorld()
+        suppressPostDragAxObserverEvents(for: node.allLeafWindowsRecursive.map(\.windowId))
+        if let originalHome {
+            node.bind(to: originalHome, adaptiveWeight: WEIGHT_AUTO, index: originalIndex)
+        } else if let fallbackWorkspace {
+            applySidebarWorkspaceMove(sourceNode: node, sourceWindow: window, targetWorkspace: fallbackWorkspace)
+        }
+        if let created = Workspace.existing(byName: createdName),
+           created.allLeafWindowsRecursive.isEmpty {
+            try? deleteWorkspace(created)
+        }
+        return node.nodeWorkspace?.name == sourceWorkspaceName
+    }
+    return MapaNewWorkspaceMove(workspaceName: createdName, undoEntry: undoEntry)
 }

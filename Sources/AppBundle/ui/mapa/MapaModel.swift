@@ -127,6 +127,10 @@ final class MapaModel {
     var statusMessage: String?
     /// Description of the last reorganize action Cmd+Z would undo.
     var undoDescription: String?
+    /// Extra top padding so content clears the menu bar / notch: the
+    /// panel background is fullscreen, the content is not. Set from the
+    /// focused monitor's visible frame at presentation.
+    var topContentInset: CGFloat = 0
 
     var filteredCards: [MapaWorkspaceCard] { mapaFilterCards(cards, query: query) }
 
@@ -187,4 +191,13 @@ func mapaGlideBaseline(durationMs: Int, animationsEnabled: Bool, reduceMotion: B
 func mapaGlideProgress(elapsed: Double, baseline: Double) -> Double {
     guard baseline > 0 else { return 1 }
     return windowMotionSpringProgress(elapsed: elapsed, rate: windowMotionSpringRate(baselineDuration: baseline))
+}
+
+/// Notch/menu-bar clearance for Mapa content: how far the monitor's
+/// visible frame starts below its full frame. On a notched MacBook the
+/// visible frame already excludes the notch-height menu bar; on an
+/// external display it excludes only the menu bar (zero when it
+/// auto-hides). Never negative.
+func mapaTopContentInset(monitorTop: CGFloat, visibleTop: CGFloat) -> CGFloat {
+    max(0, visibleTop - monitorTop)
 }

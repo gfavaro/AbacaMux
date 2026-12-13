@@ -105,14 +105,24 @@ workspace inline, persisted as its label; Esc closes and restores focus.
 The Mapa is also the reorganizer: drag a window rectangle onto another
 card — the miniature shows the same intent zones as a real drag (split
 left/right/above/below, swap in the middle, join as tab on top; dropping
-on the card itself appends) — drag a card header to reorder spaces, use
-the dashed ghost card or Cmd+N to create a space, and the × or Cmd+Backspace
+on the card itself appends) — or onto the dashed "+" ghost card, which
+creates a brand-new workspace holding that window (on the window's own
+monitor and project, so it never jumps displays; a tab group moves
+whole). Drag a card header to reorder spaces, use the ghost card or
+Cmd+N to create an empty space, and the × or Cmd+Backspace
 to close one (empty spaces close at once; with windows it asks first and
 the windows move to the neighboring workspace). Keyboard equivalents:
-Tab selects a window, Option+arrows move it to the adjacent card,
+Tab selects a window, Option+arrows move it to the adjacent card —
+Option+Right past the last card, or Option+Down from the last row,
+creates a new workspace holding it, like dropping it on "+" (not while
+filtering, when the ghost card is hidden) —
 Shift+arrows reorder the selected space. Cmd+Z undoes the last
 reorganize action of the Mapa session (move, reorder, create, close,
-rename). Opening glides in on the WindowMotion spring, following
+rename; undoing a drop on "+" returns the window and removes the
+created workspace once it is empty again). The Mapa background is
+fullscreen, but its content insets below the display's visible frame,
+so the header clears the notch on a notched MacBook and only the menu
+bar on an external display. Opening glides in on the WindowMotion spring, following
 `[animations]` and Reduce Motion; closing is instant. Color follows the shared
 chrome theme: root `accent-color` (or the system accent) plus
 `chrome-style` surface settings.

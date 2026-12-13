@@ -253,8 +253,108 @@ final class MapaTest: XCTestCase {
         XCTAssertNil(stack.pop())
     }
 
+    func testDropOnNewWorkspaceGhostCardResolves() {
+        let cards = [(id: "1", frame: CGRect(x: 0, y: 0, width: 300, height: 220)),
+                     (id: "2", frame: CGRect(x: 320, y: 0, width: 300, height: 220))]
+        let tiles = [(id: UInt32(10), cardId: "2", frame: CGRect(x: 340, y: 60, width: 260, height: 140))]
+        let ghost = CGRect(x: 0, y: 240, width: 300, height: 120)
+        // On "+": create-and-move, whatever tile geometry says.
+        XCTAssertEqual(mapaWindowDropDestination(at: CGPoint(x: 150, y: 300),
+                                                 cardFrames: cards, tileFrames: tiles,
+                                                 newWorkspaceFrame: ghost),
+                       .newWorkspace)
+        // On a card: the existing intent-zone resolution, unchanged.
+        XCTAssertEqual(mapaWindowDropDestination(at: CGPoint(x: 470, y: 130),
+                                                 cardFrames: cards, tileFrames: tiles,
+                                                 newWorkspaceFrame: ghost),
+                       .workspace(MapaDropTarget(cardId: "2", tileId: 10, zone: .middle)))
+        XCTAssertEqual(mapaWindowDropDestination(at: CGPoint(x: 330, y: 20),
+                                                 cardFrames: cards, tileFrames: tiles,
+                                                 newWorkspaceFrame: ghost),
+                       .workspace(MapaDropTarget(cardId: "2", tileId: nil, zone: nil)))
+        // Nowhere, and no ghost while filtering: no destination.
+        XCTAssertNil(mapaWindowDropDestination(at: CGPoint(x: 900, y: 900),
+                                               cardFrames: cards, tileFrames: tiles,
+                                               newWorkspaceFrame: ghost))
+        XCTAssertNil(mapaWindowDropDestination(at: CGPoint(x: 150, y: 300),
+                                               cardFrames: cards, tileFrames: tiles,
+                                               newWorkspaceFrame: nil))
+    }
+
+    func testOptionArrowPastLastCardCreatesWorkspace() {
+        // 7 cards, 3 columns: rows [0,1,2] [3,4,5] [6]
+        XCTAssertTrue(mapaOptionArrowCreatesWorkspace(current: 6, dx: 1, dy: 0, count: 7, columns: 3))
+        XCTAssertFalse(mapaOptionArrowCreatesWorkspace(current: 2, dx: 1, dy: 0, count: 7, columns: 3),
+                       "row end is not the last card")
+        XCTAssertFalse(mapaOptionArrowCreatesWorkspace(current: 5, dx: 1, dy: 0, count: 7, columns: 3))
+        XCTAssertTrue(mapaOptionArrowCreatesWorkspace(current: 6, dx: 0, dy: 1, count: 7, columns: 3))
+        XCTAssertTrue(mapaOptionArrowCreatesWorkspace(current: 4, dx: 0, dy: 1, count: 7, columns: 3),
+                      "last row, nothing below")
+        XCTAssertFalse(mapaOptionArrowCreatesWorkspace(current: 3, dx: 0, dy: 1, count: 7, columns: 3),
+                       "card 6 is below card 3")
+        XCTAssertFalse(mapaOptionArrowCreatesWorkspace(current: 6, dx: -1, dy: 0, count: 7, columns: 3))
+        XCTAssertFalse(mapaOptionArrowCreatesWorkspace(current: 6, dx: 0, dy: -1, count: 7, columns: 3))
+        XCTAssertFalse(mapaOptionArrowCreatesWorkspace(current: 0, dx: 1, dy: 0, count: 0, columns: 3))
+        XCTAssertTrue(mapaOptionArrowCreatesWorkspace(current: 0, dx: 1, dy: 0, count: 1, columns: 3))
+    }
+
+    func testTopContentInsetClearsNotchAndMenuBar() {
+        // Notched MacBook: visible frame starts below the notch-height
+        // menu bar. External display: menu bar only. Auto-hidden: zero.
+        XCTAssertEqual(mapaTopContentInset(monitorTop: 0, visibleTop: 38), 38)
+        XCTAssertEqual(mapaTopContentInset(monitorTop: 0, visibleTop: 25), 25)
+        XCTAssertEqual(mapaTopContentInset(monitorTop: 0, visibleTop: 0), 0)
+        XCTAssertEqual(mapaTopContentInset(monitorTop: 100, visibleTop: 90), 0, "never negative")
+    }
+
     func testSidebarPanelsNeverShow() {
         WorkspaceSidebarPanel.refreshAll()
         XCTAssertTrue(WorkspaceSidebarPanel.visiblePanels.isEmpty)
+    }
+}
+
+/// Drop-on-"+" creation, move and session undo against the live tree.
+@MainActor
+final class MapaNewWorkspaceTest: WorkspaceTestCase {
+    private func makeSource() -> (workspace: Workspace, sibling: Window, moved: Window) {
+        let source = Workspace.get(byName: "mapa-source")
+        source.assignProject(workspaceProjectDefaultId)
+        source.seedMonitorIfNeeded(mainMonitor)
+        let sibling = TestWindow.new(id: 7101, parent: source.rootTilingContainer)
+        let moved = TestWindow.new(id: 7102, parent: source.rootTilingContainer)
+        _ = source.focusWorkspace()
+        return (source, sibling, moved)
+    }
+
+    func testMoveToNewWorkspaceCreatesMovesAndUndoRestores() throws {
+        let (source, sibling, moved) = makeSource()
+        let move = try XCTUnwrap(mapaMoveWindowToNewWorkspace(sourceWindow: moved, tabCount: 1))
+
+        let created = try XCTUnwrap(Workspace.existing(byName: move.workspaceName))
+        XCTAssertFalse(created === source)
+        XCTAssertEqual(moved.nodeWorkspace?.name, move.workspaceName)
+        XCTAssertEqual(sibling.nodeWorkspace?.name, source.name, "only the dragged window moves")
+        XCTAssertEqual(created.projectId, source.projectId)
+        XCTAssertEqual(created.workspaceMonitor.name, source.workspaceMonitor.name,
+                       "new space inherits the dragged window's monitor")
+
+        XCTAssertTrue(move.undoEntry.undo())
+        XCTAssertEqual(moved.nodeWorkspace?.name, source.name, "undo returns the window")
+        XCTAssertNil(Workspace.existing(byName: move.workspaceName),
+                     "undo removes the created workspace once empty")
+        XCTAssertEqual(sibling.nodeWorkspace?.name, source.name)
+    }
+
+    func testUndoKeepsCreatedWorkspaceWhenAnotherWindowJoined() throws {
+        let (source, _, moved) = makeSource()
+        let move = try XCTUnwrap(mapaMoveWindowToNewWorkspace(sourceWindow: moved, tabCount: 1))
+        let created = try XCTUnwrap(Workspace.existing(byName: move.workspaceName))
+        let joined = TestWindow.new(id: 7103, parent: created.rootTilingContainer)
+
+        XCTAssertTrue(move.undoEntry.undo())
+        XCTAssertEqual(moved.nodeWorkspace?.name, source.name)
+        XCTAssertNotNil(Workspace.existing(byName: move.workspaceName),
+                        "a workspace that gained other windows is not evicted by undo")
+        XCTAssertEqual(joined.nodeWorkspace?.name, move.workspaceName)
     }
 }

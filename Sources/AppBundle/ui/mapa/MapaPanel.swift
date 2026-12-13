@@ -62,8 +62,13 @@ final class MapaPanel: NSPanelHud {
         undoStack.clear()
         model.selection = cards.firstIndex(where: \.isFocused) ?? 0
         guard nativePresentation else { return }
-        // Fullscreen on the focused monitor, schematic only.
-        let monitorRect = focus.workspace.workspaceMonitor.rect
+        // Fullscreen on the focused monitor, schematic only. The
+        // background covers the notch/menu-bar strip; content insets
+        // below the visible frame so nothing hides under the notch.
+        let monitor = focus.workspace.workspaceMonitor
+        model.topContentInset = mapaTopContentInset(monitorTop: monitor.rect.topLeftY,
+                                                    visibleTop: monitor.visibleRect.topLeftY)
+        let monitorRect = monitor.rect
         setFrame(
             NSRect(x: monitorRect.topLeftX,
                    y: (NSScreen.screens.first?.frame.maxY ?? 0) - monitorRect.topLeftY - monitorRect.height,
@@ -80,6 +85,9 @@ final class MapaPanel: NSPanelHud {
             actions: MapaActions(
                 moveWindow: { [weak self] windowId, tabCount, target in
                     self?.moveMapaWindow(windowId: windowId, tabCount: tabCount, to: target)
+                },
+                moveWindowToNewWorkspace: { [weak self] windowId, tabCount in
+                    self?.moveMapaWindowToNewWorkspace(windowId: windowId, tabCount: tabCount)
                 },
                 reorder: { [weak self] cardId, before in
                     self?.reorderMapaWorkspace(cardId: cardId, before: before)
@@ -202,7 +210,11 @@ final class MapaPanel: NSPanelHud {
 
     /// Reorganize keyboard equivalents: Cmd+Z undo, Cmd+N new space,
     /// Cmd+Backspace close, Shift+arrows reorder the selected space,
-    /// Option+arrows move the Tab-selected window to the adjacent card.
+    /// Option+arrows move the Tab-selected window to the adjacent card —
+    /// Option+Right past the last card or Option+Down from the last row
+    /// creates a new workspace holding it, like dropping it on "+".
+    /// (Not while filtering: the ghost card is hidden then, and "last"
+    /// would only mean last match.)
     private func handleReorganizeKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let key = event.charactersIgnoringModifiers?.lowercased()
@@ -234,6 +246,12 @@ final class MapaPanel: NSPanelHud {
                 return true
             }
             let filtered = model.filteredCards
+            if model.query.isEmpty,
+               mapaOptionArrowCreatesWorkspace(current: model.selection, dx: arrow.dx, dy: arrow.dy,
+                                               count: filtered.count, columns: model.columns) {
+                moveMapaWindowToNewWorkspace(windowId: tile.id, tabCount: tile.tabCount)
+                return true
+            }
             let targetIndex = mapaGridSelection(current: model.selection, dx: arrow.dx, dy: arrow.dy,
                                                 count: filtered.count, columns: model.columns)
             guard targetIndex != model.selection, filtered.indices.contains(targetIndex) else { return true }

@@ -16,7 +16,11 @@
   Labs scrolling; doctor warns on legacy `[workspace-sidebar]` tables
   and gesture-axis collisions. Sidebar labels and chrome theme keys
   still apply; sidebar panels are never created and reserve no layout
-  inset.
+  inset. Dragging a window rectangle onto the dashed "+" card creates a
+  new workspace holding it (its own monitor/project; Option+Right past
+  the last card or Option+Down from the last row is the keyboard
+  equivalent), Cmd+Z undoes it, and Mapa content insets below the
+  visible frame so the header clears the notch/menu bar.
 
 - Concurrent Accessibility reads, ordered mutation (ADR-019): native-state
   and popup-heuristic reads now start for every workspace at once, so a slow

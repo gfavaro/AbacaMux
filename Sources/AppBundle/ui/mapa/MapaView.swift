@@ -97,6 +97,7 @@ struct MapaSearchField: NSViewRepresentable {
 /// Reorganize callbacks the panel wires to live-tree mutations.
 struct MapaActions {
     var moveWindow: @MainActor (UInt32, Int, MapaDropTarget) -> Void = { _, _, _ in }
+    var moveWindowToNewWorkspace: @MainActor (UInt32, Int) -> Void = { _, _ in }
     var reorder: @MainActor (String, String?) -> Void = { _, _ in }
     var create: @MainActor () -> Void = {}
     var close: @MainActor (String) -> Void = { _ in }
@@ -122,6 +123,15 @@ private struct MapaTileFramesKey: PreferenceKey {
     }
 }
 
+/// Frame of the dashed "+" ghost card, a drop target while dragging a
+/// window: dropping there creates a new workspace holding it.
+private struct MapaNewWorkspaceFrameKey: PreferenceKey {
+    static let defaultValue: CGRect? = nil
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        value = nextValue() ?? value
+    }
+}
+
 struct MapaView: View {
     @Bindable var model: MapaModel
     let onActivate: @MainActor () -> Void
@@ -131,6 +141,7 @@ struct MapaView: View {
     @FocusState private var renameFocused: Bool
     @State private var cardFrames: [String: CGRect] = [:]
     @State private var tileFrames: [UInt32: MapaTileFrame] = [:]
+    @State private var newWorkspaceFrame: CGRect?
     @State private var draggingWindow: (tile: MapaWindowTile, cardId: String, location: CGPoint)?
     @State private var draggingCard: (cardId: String, location: CGPoint)?
 
@@ -138,13 +149,21 @@ struct MapaView: View {
         model.filteredCards.compactMap { card in cardFrames[card.id].map { (card.id, $0) } }
     }
 
-    private var dropTarget: MapaDropTarget? {
+    private var dropDestination: MapaWindowDropDestination? {
         guard let draggingWindow else { return nil }
-        return mapaDropTarget(
+        return mapaWindowDropDestination(
             at: draggingWindow.location,
             cardFrames: orderedCardFrames,
-            tileFrames: tileFrames.map { (id: $0.key, cardId: $0.value.cardId, frame: $0.value.frame) })
+            tileFrames: tileFrames.map { (id: $0.key, cardId: $0.value.cardId, frame: $0.value.frame) },
+            newWorkspaceFrame: model.query.isEmpty ? newWorkspaceFrame : nil)
     }
+
+    private var dropTarget: MapaDropTarget? {
+        if case .workspace(let target) = dropDestination { return target }
+        return nil
+    }
+
+    private var isNewWorkspaceDropTarget: Bool { dropDestination == .newWorkspace }
 
     private var reorderTarget: (targetId: String, placeAfter: Bool)? {
         guard let draggingCard else { return nil }
@@ -198,7 +217,13 @@ struct MapaView: View {
         .coordinateSpace(name: "mapa")
         .onPreferenceChange(MapaCardFramesKey.self) { cardFrames = $0 }
         .onPreferenceChange(MapaTileFramesKey.self) { tileFrames = $0 }
-        .padding(SpacingToken.xxl)
+        .onPreferenceChange(MapaNewWorkspaceFrameKey.self) { newWorkspaceFrame = $0 }
+        // Background stays fullscreen; content starts below the visible
+        // frame's top (menu bar / notch on a notched MacBook, menu bar
+        // only on an external display).
+        .padding(.horizontal, SpacingToken.xxl)
+        .padding(.bottom, SpacingToken.xxl)
+        .padding(.top, SpacingToken.xxl + model.topContentInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .opacity(model.openingProgress)
         .scaleEffect(0.965 + 0.035 * model.openingProgress)
@@ -241,7 +266,7 @@ struct MapaView: View {
                 .help("Undo \(undoDescription) (⌘Z)")
             }
             Spacer()
-            Text("←→↑↓ select · ↩ open · tab window · ⌘R rename · drag reorganizes · ⇧←→ reorder · ⌥←→ move window · ⌘N new · ⌘⌫ close · ⌘Z undo · esc close")
+            Text("←→↑↓ select · ↩ open · tab window · ⌘R rename · drag reorganizes (onto + = new workspace) · ⇧←→ reorder · ⌥←→ move window (past last card = new) · ⌘N new · ⌘⌫ close · ⌘Z undo · esc close")
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
     }
@@ -271,26 +296,53 @@ struct MapaView: View {
         } label: {
             VStack(spacing: SpacingToken.s) {
                 Image(systemName: "plus").font(.title2)
-                Text("New workspace").font(.callout.weight(.semibold))
-                Text("⌘N").font(.caption).foregroundStyle(.secondary)
+                Text(isNewWorkspaceDropTarget ? "Drop to create workspace" : "New workspace")
+                    .font(.callout.weight(.semibold))
+                Text(isNewWorkspaceDropTarget ? "The dragged window moves into it" : "⌘N · or drop a window here")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             .frame(width: 300, height: 120)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(isNewWorkspaceDropTarget ? mapaAccentColor : .secondary)
+        .background {
+            if isNewWorkspaceDropTarget {
+                RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
+                    .fill(mapaAccentColor.opacity(0.18))
+            }
+        }
         .overlay {
             RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
-                .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [6, 5]))
-                .foregroundStyle(Color.primary.opacity(0.3))
+                .strokeBorder(style: StrokeStyle(lineWidth: isNewWorkspaceDropTarget ? 2 : 1,
+                                                  dash: isNewWorkspaceDropTarget ? [] : [6, 5]))
+                .foregroundStyle(isNewWorkspaceDropTarget ? mapaAccentColor : Color.primary.opacity(0.3))
         }
-        .accessibilityLabel("Create a new workspace")
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: MapaNewWorkspaceFrameKey.self,
+                                       value: proxy.frame(in: .named("mapa")))
+            }
+        }
+        .help("Create a workspace (⌘N), or drop a dragged window here to create one holding it")
+        .accessibilityLabel("Create a new workspace, or drop a window here to create one holding it")
     }
 
     /// Floating chip + intent-zone preview in miniature while dragging.
     @ViewBuilder
     private var dragPreview: some View {
         if let draggingWindow {
+            if isNewWorkspaceDropTarget, let ghostFrame = newWorkspaceFrame {
+                RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
+                    .fill(mapaAccentColor.opacity(0.18))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
+                            .strokeBorder(mapaAccentColor, lineWidth: 2)
+                    }
+                    .frame(width: ghostFrame.width, height: ghostFrame.height)
+                    .position(x: ghostFrame.midX, y: ghostFrame.midY)
+                    .allowsHitTesting(false)
+            }
             if let target = dropTarget, target.cardId != draggingWindow.cardId || target.tileId != draggingWindow.tile.id,
                let tileId = target.tileId, let zone = target.zone,
                let tileFrame = tileFrames[tileId]?.frame,
@@ -309,10 +361,11 @@ struct MapaView: View {
                 title: draggingWindow.tile.tabCount > 1
                     ? "\(draggingWindow.tile.appName) · \(draggingWindow.tile.tabCount) tabs"
                     : draggingWindow.tile.title,
-                subtitle: dropTarget.map { target in
-                    let name = model.cards.first(where: { $0.id == target.cardId })?.displayName ?? target.cardId
-                    return "\(target.label) · \(name)"
-                },
+                subtitle: isNewWorkspaceDropTarget ? "New workspace · window moves into it"
+                    : dropTarget.map { target in
+                        let name = model.cards.first(where: { $0.id == target.cardId })?.displayName ?? target.cardId
+                        return "\(target.label) · \(name)"
+                    },
                 location: draggingWindow.location)
         } else if let draggingCard {
             dragChip(
@@ -561,15 +614,22 @@ struct MapaView: View {
                 .onEnded { value in
                     defer { draggingWindow = nil }
                     guard !tile.isMinimized,
-                          let target = mapaDropTarget(
+                          let destination = mapaWindowDropDestination(
                               at: value.location,
                               cardFrames: orderedCardFrames,
-                              tileFrames: tileFrames.map { (id: $0.key, cardId: $0.value.cardId, frame: $0.value.frame) }),
-                          target.cardId != card.id || (target.tileId != nil && target.tileId != tile.id)
+                              tileFrames: tileFrames.map { (id: $0.key, cardId: $0.value.cardId, frame: $0.value.frame) },
+                              newWorkspaceFrame: model.query.isEmpty ? newWorkspaceFrame : nil)
                     else { return }
-                    actions.moveWindow(tile.id, tile.tabCount, target)
+                    switch destination {
+                        case .newWorkspace:
+                            actions.moveWindowToNewWorkspace(tile.id, tile.tabCount)
+                        case .workspace(let target):
+                            guard target.cardId != card.id || (target.tileId != nil && target.tileId != tile.id)
+                            else { return }
+                            actions.moveWindow(tile.id, tile.tabCount, target)
+                    }
                 })
-        .help(tile.isMinimized ? "Minimized window" : "Drag to another workspace · Tab selects, ⌥arrows move")
+        .help(tile.isMinimized ? "Minimized window" : "Drag to another workspace, or onto + for a new one · Tab selects, ⌥arrows move")
         .accessibilityLabel("\(tile.appName): \(tile.title)\(tile.isFocused ? ", focused" : "")\(tile.isMinimized ? ", minimized" : "")")
     }
 
