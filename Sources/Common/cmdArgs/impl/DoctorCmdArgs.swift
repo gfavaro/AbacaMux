@@ -9,6 +9,12 @@ public struct DoctorCmdArgs: CmdArgs {
 
             Print diagnostics: permissions, monitors, per-app accessibility latency,
             and window manager state. Useful for bug reports and performance triage.
+
+            The report always prints to stdout. Exit code is non-zero when the
+            report contains an error: an invalid or unreadable config file, a
+            recorded config reload failure, or missing Accessibility permission.
+            Warnings (for example a missing config file or a conflicting window
+            manager) still exit zero.
             """,
         flags: [:],
         posArgs: [],
