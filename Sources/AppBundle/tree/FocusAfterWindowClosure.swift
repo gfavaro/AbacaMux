@@ -32,8 +32,7 @@ func focusAfterWindowClosure(
         previousFocusedWorkspaceDate.distance(to: now) < 1 &&
         (refreshSnapshotPreviousFocus?.windowOrNil == closingWindow || previousFocus?.windowOrNil == closingWindow)
     guard focusedWindowIdBeforeClosure == closingWindow.windowId || wasRecentlyFocusedBeforeCrossWorkspaceShift else {
-        debugFocusLog(
-            "focusAfterWindowClosure closing=\(closingWindow.windowId) skippedNotFocused focusedBefore=\(focusedWindowIdBeforeClosure?.description ?? "nil") currentFocus=\(debugDescribe(currentFocus))"
+        debugLog(.focus, "focusAfterWindowClosure closing=\(closingWindow.windowId) skippedNotFocused focusedBefore=\(focusedWindowIdBeforeClosure?.description ?? "nil") currentFocus=\(debugDescribe(currentFocus))"
         )
         return nil
     }
