@@ -152,6 +152,9 @@ struct MapaView: View {
         }
         .padding(SpacingToken.xxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .opacity(model.openingProgress)
+        .scaleEffect(0.965 + 0.035 * model.openingProgress)
+        .offset(y: (1 - model.openingProgress) * 18)
         .background { OverlaySurface(cornerRadius: 0) }
         .modifier(OverlayAppearance())
         .onGeometryChange(for: Int.self) { proxy in

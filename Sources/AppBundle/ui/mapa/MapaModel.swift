@@ -120,6 +120,8 @@ final class MapaModel {
     var selectedTileId: UInt32?
     var renamingCardId: String?
     var renameText = ""
+    /// 0 at presentation, animated to 1 with the WindowMotion glide.
+    var openingProgress: Double = 1
 
     var filteredCards: [MapaWorkspaceCard] { mapaFilterCards(cards, query: query) }
 
@@ -165,4 +167,19 @@ final class MapaModel {
             selectedTileId = nil
         }
     }
+}
+
+/// Glide opening baseline: the configured window-animation duration,
+/// clamped to a readable overview glide. Zero means instant (animations
+/// off or Reduce Motion), matching WindowMotion's own gates.
+func mapaGlideBaseline(durationMs: Int, animationsEnabled: Bool, reduceMotion: Bool) -> Double {
+    guard animationsEnabled, !reduceMotion, durationMs > 0 else { return 0 }
+    return min(0.26, max(0.16, Double(durationMs) / 1000))
+}
+
+/// Opening progress on WindowMotion's critically damped spring, so the
+/// Mapa lands with the same motion as the windows it reorganizes.
+func mapaGlideProgress(elapsed: Double, baseline: Double) -> Double {
+    guard baseline > 0 else { return 1 }
+    return windowMotionSpringProgress(elapsed: elapsed, rate: windowMotionSpringRate(baselineDuration: baseline))
 }

@@ -199,6 +199,18 @@ final class MapaTest: XCTestCase {
         XCTAssertEqual(parseConfig("config-version = 2\n").config.mapa.renameShortcut, "cmd-r")
     }
 
+    func testGlideBaselineAndProgress() {
+        XCTAssertEqual(mapaGlideBaseline(durationMs: 100, animationsEnabled: true, reduceMotion: false), 0.16)
+        XCTAssertEqual(mapaGlideBaseline(durationMs: 200, animationsEnabled: true, reduceMotion: false), 0.2)
+        XCTAssertEqual(mapaGlideBaseline(durationMs: 900, animationsEnabled: true, reduceMotion: false), 0.26)
+        XCTAssertEqual(mapaGlideBaseline(durationMs: 200, animationsEnabled: false, reduceMotion: false), 0)
+        XCTAssertEqual(mapaGlideBaseline(durationMs: 200, animationsEnabled: true, reduceMotion: true), 0)
+        XCTAssertEqual(mapaGlideBaseline(durationMs: 0, animationsEnabled: true, reduceMotion: false), 0)
+        XCTAssertEqual(mapaGlideProgress(elapsed: 0, baseline: 0.2), 0)
+        XCTAssertGreaterThan(mapaGlideProgress(elapsed: 0.2, baseline: 0.2), 0.98)
+        XCTAssertEqual(mapaGlideProgress(elapsed: 0, baseline: 0), 1)
+    }
+
     func testSidebarPanelsNeverShow() {
         WorkspaceSidebarPanel.refreshAll()
         XCTAssertTrue(WorkspaceSidebarPanel.visiblePanels.isEmpty)

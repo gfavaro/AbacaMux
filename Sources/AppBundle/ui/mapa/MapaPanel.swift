@@ -71,9 +71,25 @@ final class MapaPanel: NSPanelHud {
                 renameWorkspaceFromSidebar(workspaceName, displayName: displayName)
             },
         ))
+        // Glide in on WindowMotion's spring (see mapaGlideBaseline):
+        // rises and settles like the windows it reorganizes. Dismissal
+        // stays instant so Esc never waits on animation.
+        let glide = mapaGlideBaseline(durationMs: config.animations.durationMs,
+                                      animationsEnabled: config.animations.enabled,
+                                      reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        model.openingProgress = glide > 0 ? 0 : 1
         orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
         makeKey()
+        if glide > 0 {
+            let rate = windowMotionSpringRate(baselineDuration: glide)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, isMapaActive else { return }
+                withAnimation(.interpolatingSpring(mass: 1, stiffness: rate * rate, damping: 2 * rate)) {
+                    model.openingProgress = 1
+                }
+            }
+        }
         if let field = hostingView.firstDescendant(ofType: NativeSearchField.self) {
             makeFirstResponder(field)
         }
