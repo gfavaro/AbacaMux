@@ -75,7 +75,7 @@ test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$fork_plist")" = "$f
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$fork_plist")" = "$fork_version"
 # xcodegen rewrites the source plist from project.yml properties: any key not
 # declared there (here CFBundleURLTypes) silently vanishes from the bundle.
-test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleURLTypes:0:CFBundleURLSchemes:0' "$fork_plist")" = winmuxx
+test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleURLTypes:0:CFBundleURLSchemes:0' "$fork_plist")" = abacamux
 # ditto merges into an existing bundle: a resource removed since the last build would
 # stay behind, unsealed, and the copy would fail signature verification.
 rm -rf .release/AbacaMux.app
