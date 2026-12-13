@@ -8,18 +8,18 @@ extension TilingContainer {
 
     @MainActor
     var showsWindowTabs: Bool {
-        usesWindowTabBehavior && !hasFullscreenTab && !usesDoubleSidedWindows
-    }
-
-    @MainActor
-    var usesDoubleSidedWindows: Bool {
-        usesWindowTabBehavior && ExperimentalUISettings().doubleSidedWindows &&
-            children.count == 2 && children.allSatisfy { $0 is Window } && !hasFullscreenTab
+        usesWindowTabBehavior && !hasFullscreenTab
     }
 
     @MainActor
     var windowTabBarHeight: CGFloat {
         showsWindowTabs ? min(resolvedWindowTabBarHeight(), windowTabBarReferenceRect?.height ?? 0) : 0
+    }
+
+    /// What the group takes from its tile above the windows: its tab bar.
+    @MainActor
+    var windowTabReservedHeight: CGFloat {
+        showsWindowTabs ? min(resolvedWindowTabReservedHeight(), windowTabBarReferenceRect?.height ?? 0) : 0
     }
 
     @MainActor

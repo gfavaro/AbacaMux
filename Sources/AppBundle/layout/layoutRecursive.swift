@@ -1,13 +1,21 @@
 import AppKit
 import Common
 
+/// Space around the windows of a tab group whose tab strip is off, in points.
+let tabGroupPadding: CGFloat = 30
+
 extension Workspace {
     @MainActor
     func layoutWorkspace() async throws {
+        var pinIndicatorShown = false
+        defer { if !pinIndicatorShown { ScrollingPinIndicator.shared.hide(self) } }
+        applyConfiguredLayout()
+        normalizeMasterLayout()
         if isEffectivelyEmpty { return }
-        let rect = workspaceMonitor.visibleRectPaddedByOuterGaps
+        let rect = workspaceTilingRect(self)
         let context = LayoutContext(self)
-        if let tabGroup = rootTilingContainer.allTabbedContainersRecursive.first(where: \.hasFullscreenTab) {
+        let fullscreenTarget = fullscreenLayoutTarget
+        if let tabGroup = fullscreenTarget as? TilingContainer {
             lastAppliedLayoutPhysicalRect = rect
             lastAppliedLayoutVirtualRect = rect
             rootTilingContainer.lastAppliedLayoutPhysicalRect = rect
@@ -18,7 +26,7 @@ extension Workspace {
             try await tabGroup.layoutRecursive(rect.topLeftCorner, width: rect.width, height: rect.height, virtual: rect, context)
             return
         }
-        if let fullscreenWindow = rootTilingContainer.mostRecentWindowRecursive, fullscreenWindow.isFullscreen {
+        if let fullscreenWindow = fullscreenTarget as? Window {
             lastAppliedLayoutPhysicalRect = rect
             lastAppliedLayoutVirtualRect = rect
             rootTilingContainer.lastAppliedLayoutPhysicalRect = rect
@@ -26,7 +34,58 @@ extension Workspace {
             try await hideAllWindowsExcept(fullscreenWindow)
             fullscreenWindow.lastAppliedLayoutVirtualRect = rect
             fullscreenWindow.lastAppliedLayoutPhysicalRect = nil
-            fullscreenWindow.layoutFullscreen(context)
+            try await skippingUnansweredApp { try await fullscreenWindow.layoutFullscreen(context) }
+            return
+        }
+        if arrangement == .tabbed {
+            lastAppliedLayoutPhysicalRect = rect
+            lastAppliedLayoutVirtualRect = rect
+            rootTilingContainer.lastAppliedLayoutPhysicalRect = rect
+            rootTilingContainer.lastAppliedLayoutVirtualRect = rect
+            // Each tab group shows its chosen window under its own bar; every other window waits
+            // hidden, as background tabs do. The tree beneath stays as it was, so returning to
+            // Dwindle or Master restores it.
+            syncTabbedGroups()
+            let gaps = context.resolvedGaps.inner
+            let gap = CGSize(width: gaps.horizontal, height: gaps.vertical)
+            tabbedState.presentedLayout = foldedTabbedLayout(in: rect, gap: gap)
+            let frames = tabbedState.presentedLayout?.frames(in: rect, gap: gap) ?? []
+            // A group not shown now (its windows briefly missing, or folded into another's bar) is no
+            // neighbour to move to.
+            for group in tabbedGroups { group.lastFrame = nil }
+            let shown = Set(frames.compactMap { $0.0.displayedWindow?.windowId })
+            for window in rootTilingContainer.allLeafWindowsRecursive where !shown.contains(window.windowId) {
+                try await window.parkHiddenLayoutWindow()
+            }
+            for (group, frame) in frames {
+                group.lastFrame = frame
+                guard let window = group.displayedWindow else { continue }
+                let content = workspaceTabbedContentRect(frame)
+                try await window.layoutRecursive(content.topLeftCorner, width: content.width, height: content.height,
+                                                 virtual: content, context)
+            }
+            for window in children.filterIsInstance(of: Window.self) {
+                window.lastAppliedLayoutPhysicalRect = nil
+                window.lastAppliedLayoutVirtualRect = nil
+                try await skippingUnansweredApp { try await window.layoutFloatingWindow(context) }
+            }
+            return
+        }
+        if arrangement == .master || arrangement == .scrolling {
+            lastAppliedLayoutPhysicalRect = rect
+            lastAppliedLayoutVirtualRect = rect
+            rootTilingContainer.lastAppliedLayoutPhysicalRect = rect
+            rootTilingContainer.lastAppliedLayoutVirtualRect = rect
+            try await layoutWorkspaceGroups(in: rect, context)
+            if arrangement == .scrolling {
+                ScrollingPinIndicator.shared.update(self, rect: rect, gaps: context.resolvedGaps)
+                pinIndicatorShown = true
+            }
+            for window in children.filterIsInstance(of: Window.self) {
+                window.lastAppliedLayoutPhysicalRect = nil
+                window.lastAppliedLayoutVirtualRect = nil
+                try await skippingUnansweredApp { try await window.layoutFloatingWindow(context) }
+            }
             return
         }
         // If monitors are aligned vertically and the monitor below has smaller width, then macOS may not allow the
@@ -34,6 +93,32 @@ extension Workspace {
         // But I also faced this problem in monitors horizontal configuration. ¯\_(ツ)_/¯
         try await layoutRecursive(rect.topLeftCorner, width: rect.width, height: rect.height - 1, virtual: rect, context)
     }
+}
+
+/// The area under a Tabbed workspace's tab bar.
+@MainActor
+func workspaceTabbedContentRect(_ rect: Rect) -> Rect {
+    windowTabGroupContentRect(inGroupFrame: rect, headerHeight: min(resolvedWindowTabBarHeight(), rect.height))
+}
+
+@MainActor
+private func layoutWorkspaceGroups(in rect: Rect, _ context: LayoutContext) async throws {
+    let workspace = context.workspace
+    let scrolling = workspace.arrangement == .scrolling
+    if scrolling { workspace.scrollToFocusedColumnIfNeeded() }
+    let frames = workspace.arrangementGroupFrames(in: rect, gaps: context.resolvedGaps, snapshotCache: context.minimumSnapshotCache)
+    let viewport = scrolling ? workspace.scrollingMetrics.geometry.area : nil
+    let pinned = scrolling ? workspace.pinnedScrollingColumn : nil
+    for frame in frames {
+        // A Scrolling column off the viewport is pushed against the display edge by macOS,
+        // so what it then reports is not the app's real size. A pinned column is always shown.
+        let concealed = frame.node !== pinned &&
+            (viewport.map { !CGRect(origin: frame.virtual.topLeftCorner, size: frame.virtual.size).intersects($0) } ?? false)
+        for window in frame.node.allLeafWindowsRecursive { window.isConcealedByScrolling = concealed }
+        try await frame.node.layoutRecursive(frame.physical.topLeftCorner, width: frame.physical.width,
+                                             height: frame.physical.height, virtual: frame.virtual, context)
+    }
+    if scrolling { workspace.captureScrollingViewportAnchor() }
 }
 
 extension TreeNode {
@@ -48,23 +133,30 @@ extension TreeNode {
                 for window in workspace.children.filterIsInstance(of: Window.self) {
                     window.lastAppliedLayoutPhysicalRect = nil
                     window.lastAppliedLayoutVirtualRect = nil
-                    try await window.layoutFloatingWindow(context)
+                    try await skippingUnansweredApp { try await window.layoutFloatingWindow(context) }
                 }
             case .window(let window):
+                guard WindowPresentation(window).followsWorkspaceLayout else { return }
+                window.preserveRestoredWorkspacePreview = false
                 if window.windowId != currentlyManipulatedWithMouseWindowId || isPinnedDraggedWindow(window.windowId) {
                     let previousPhysicalRect = lastAppliedLayoutPhysicalRect
                     lastAppliedLayoutVirtualRect = virtual
                     let isFullscreenTab = window.nearestWindowTabGroup?.hasFullscreenTab == true
                     if window.isFullscreen && !isFullscreenTab && window == context.workspace.rootTilingContainer.mostRecentWindowRecursive {
                         lastAppliedLayoutPhysicalRect = nil
-                        window.layoutFullscreen(context)
+                        try await skippingUnansweredApp { try await window.layoutFullscreen(context) }
                     } else {
                         lastAppliedLayoutPhysicalRect = physicalRect
                         if !isFullscreenTab {
                             window.isFullscreen = false
                         }
-                        if !canReuseLastAppliedWindowFrame(previousPhysicalRect: previousPhysicalRect, nextPhysicalRect: physicalRect) {
-                            window.setAxFrame(point, CGSize(width: width, height: height))
+                        let leftAlone = !window.isHiddenInCorner && frameRecoveryLeavesAlone(window, tile: physicalRect)
+                        if !leftAlone, window.isHiddenInCorner || !canReuseLastAppliedWindowFrame(previousPhysicalRect: previousPhysicalRect, nextPhysicalRect: physicalRect) {
+                            let target = CGRect(origin: point, size: CGSize(width: width, height: height))
+                            if try await !skippingUnansweredApp({ try await runtime.windowMotion.apply(window, target: target) }) {
+                                // Not written: the next layout must not take this tile as applied.
+                                lastAppliedLayoutPhysicalRect = nil
+                            }
                         }
                     }
                 }
@@ -72,11 +164,13 @@ extension TreeNode {
                 lastAppliedLayoutPhysicalRect = physicalRect
                 lastAppliedLayoutVirtualRect = virtual
                 if container.usesWindowTabBehavior {
-                    debugFocusLog("layoutRecursive tabContainer=\(ObjectIdentifier(container)) physicalRect=\(physicalRect) virtualRect=\(virtual)")
+                    debugLog(.focus, "layoutRecursive tabContainer=\(ObjectIdentifier(container)) physicalRect=\(physicalRect) virtualRect=\(virtual)")
                 }
                 switch container.layout {
-                    case .tiles:
+                    case .tiles, .master:
                         try await container.layoutTiles(point, width: width, height: height, virtual: virtual, context)
+                    case .dwindle:
+                        try await container.layoutDwindle(point, width: width, height: height, virtual: virtual, context)
                     case .tabGroup:
                         try await container.layoutTabGroup(point, width: width, height: height, virtual: virtual, context)
                 }
@@ -103,16 +197,17 @@ private let reusableFrameTolerance: CGFloat = 1e-6
 private func canReuseLastAppliedWindowFrame(previousPhysicalRect: Rect?, nextPhysicalRect: Rect) -> Bool {
     guard refreshSessionEvent?.canReuseLastAppliedWindowFrames == true else { return false }
     guard let previousPhysicalRect else { return false }
-    func same(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) <= reusableFrameTolerance }
-    return same(previousPhysicalRect.topLeftX, nextPhysicalRect.topLeftX) &&
-        same(previousPhysicalRect.topLeftY, nextPhysicalRect.topLeftY) &&
-        same(previousPhysicalRect.width, nextPhysicalRect.width) &&
-        same(previousPhysicalRect.height, nextPhysicalRect.height)
+    // Repeated weight normalization can change fractions without changing the
+    // whole-point frame sent to AX. Compare the actual native targets.
+    let previous = CGRect(origin: previousPhysicalRect.topLeftCorner, size: previousPhysicalRect.size)
+    let next = CGRect(origin: nextPhysicalRect.topLeftCorner, size: nextPhysicalRect.size)
+    return windowMotionNativeTarget(previous) == windowMotionNativeTarget(next)
 }
 
 private struct LayoutContext {
     let workspace: Workspace
     let resolvedGaps: ResolvedGaps
+    let minimumSnapshotCache = MinimumSnapshotCache()
 
     @MainActor
     init(_ workspace: Workspace) {
@@ -124,12 +219,17 @@ private struct LayoutContext {
 extension Window {
     @MainActor
     fileprivate func layoutFloatingWindow(_ context: LayoutContext) async throws {
+        guard WindowPresentation(self).followsWorkspaceLayout else { return }
+                // A failed corner restoration must retry from its saved position, rather
+        // than treating the still-parked native frame as a cross-display move.
+        guard !isHiddenInCorner else { return }
+        preserveRestoredWorkspacePreview = false
         // With a single monitor the cross-monitor proportional move below is always a no-op,
         // so skip the AX round-trip it would need. This runs for every floating window on
         // every layout pass.
         if monitors.count == 1 {
             if isFullscreen {
-                layoutFullscreen(context)
+                try await layoutFullscreen(context)
                 isFullscreen = false
             }
             return
@@ -154,60 +254,66 @@ extension Window {
             setAxFrame(CGPoint(x: newX, y: newY), nil)
         }
         if isFullscreen {
-            layoutFullscreen(context)
+            try await layoutFullscreen(context)
             isFullscreen = false
         }
     }
 
     @MainActor
-    fileprivate func layoutFullscreen(_ context: LayoutContext) {
-        let monitorRect = noOuterGapsInFullscreen
-            ? context.workspace.workspaceMonitor.visibleRect
-            : context.workspace.workspaceMonitor.visibleRectPaddedByOuterGaps
-        setAxFrame(monitorRect.topLeftCorner, CGSize(width: monitorRect.width, height: monitorRect.height))
+    fileprivate func layoutFullscreen(_ context: LayoutContext) async throws {
+        let monitorRect = fullscreenWindowRect(self, in: context.workspace)
+        let target = CGRect(origin: monitorRect.topLeftCorner, size: CGSize(width: monitorRect.width, height: monitorRect.height))
+        if let window = self as? MacWindow, window.isHiddenInCorner {
+            _ = try await window.restoreFromCorner(to: target)
+        } else {
+            setAxFrame(target.origin, target.size)
+        }
     }
 }
 
 extension TilingContainer {
     @MainActor
     fileprivate func layoutTiles(_ point: CGPoint, width: CGFloat, height: CGFloat, virtual: Rect, _ context: LayoutContext) async throws {
-        var point = point
-        var virtualPoint = virtual.topLeftCorner
+        let rect = Rect(topLeftX: point.x, topLeftY: point.y, width: width, height: height)
+        let frames = splitChildFrames(in: rect, gaps: context.resolvedGaps, snapshotCache: context.minimumSnapshotCache)
+        if layout == .master, frames.count == 2, width > 0, height > 0, let weight = frames[0].weight {
+            masterRatio = weight / rect.getDimension(orientation)
+        }
+        for frame in frames {
+            let child = frame.node
+            // Laying out a sibling awaits, and the tree can change meanwhile (a window closes).
+            // A child that left this container has nothing to lay out; the next refresh redoes it.
+            guard child.parent === self else { continue }
+            if let weight = frame.weight { child.setWeight(orientation, weight) }
+            let childVirtual = Rect(
+                topLeftX: frame.virtualFrame.topLeftX + virtual.topLeftX - point.x,
+                topLeftY: frame.virtualFrame.topLeftY + virtual.topLeftY - point.y,
+                width: frame.virtualFrame.width, height: frame.virtualFrame.height)
+            try await child.layoutRecursive(frame.frame.topLeftCorner,
+                width: frame.frame.width, height: frame.frame.height, virtual: childVirtual, context)
+        }
+    }
 
-        guard let delta = ((orientation == .h ? width : height) - CGFloat(children.sumOfDouble { $0.getWeight(orientation) }))
-            .div(children.count) else { return }
-
-        let lastIndex = children.indices.last
-        for (i, child) in children.enumerated() {
-            child.setWeight(orientation, child.getWeight(orientation) + delta)
-            let rawGap = context.resolvedGaps.inner.get(orientation).toDouble()
-            // Gaps. Consider 4 cases:
-            // 1. Multiple children. Layout first child
-            // 2. Multiple children. Layout last child
-            // 3. Multiple children. Layout child in the middle
-            // 4. Single child   let rawGap = gaps.inner.get(orientation).toDouble()
-            let gap = rawGap - (i == 0 ? rawGap / 2 : 0) - (i == lastIndex ? rawGap / 2 : 0)
-            try await child.layoutRecursive(
-                i == 0 ? point : point.addingOffset(orientation, rawGap / 2),
-                width: orientation == .h ? child.hWeight - gap : width,
-                height: orientation == .v ? child.vWeight - gap : height,
-                virtual: Rect(
-                    topLeftX: virtualPoint.x,
-                    topLeftY: virtualPoint.y,
-                    width: orientation == .h ? child.hWeight : width,
-                    height: orientation == .v ? child.vWeight : height,
-                ),
-                context,
+    @MainActor
+    fileprivate func layoutDwindle(_ point: CGPoint, width: CGFloat, height: CGFloat, virtual: Rect, _ context: LayoutContext) async throws {
+        let rect = Rect(topLeftX: point.x, topLeftY: point.y, width: width, height: height)
+        let frames = splitChildFrames(in: rect, gaps: context.resolvedGaps, asLayout: .dwindle, snapshotCache: context.minimumSnapshotCache)
+        for frame in frames {
+            let child = frame.node
+            guard child.parent === self else { continue } // left while a sibling was laid out
+            let childVirtual = Rect(
+                topLeftX: virtual.topLeftX + frame.frame.topLeftX - point.x,
+                topLeftY: virtual.topLeftY + frame.frame.topLeftY - point.y,
+                width: frame.frame.width, height: frame.frame.height,
             )
-            virtualPoint = orientation == .h ? virtualPoint.addingXOffset(child.hWeight) : virtualPoint.addingYOffset(child.vWeight)
-            point = orientation == .h ? point.addingXOffset(child.hWeight) : point.addingYOffset(child.vWeight)
+            try await child.layoutRecursive(frame.frame.topLeftCorner, width: frame.frame.width, height: frame.frame.height, virtual: childVirtual, context)
         }
     }
 
     @MainActor
     fileprivate func layoutTabGroup(_ point: CGPoint, width: CGFloat, height: CGFloat, virtual: Rect, _ context: LayoutContext) async throws {
         if usesWindowTabBehavior {
-            let tabBarHeight = showsWindowTabs ? windowTabBarHeight : 0
+            let tabBarHeight = windowTabReservedHeight
             let shellHorizontalInset = showsWindowTabs ? windowTabGroupShellHorizontalInset() : 0
             let shellTopInset = showsWindowTabs ? windowTabGroupShellTopInset() : 0
             let shellBottomInset = showsWindowTabs ? windowTabGroupShellBottomInset() : 0
@@ -221,7 +327,6 @@ extension TilingContainer {
                 height: max(virtual.height - tabBarHeight - shellTopInset - shellBottomInset, 0),
             )
             guard let activeChild = mostRecentChild else { return }
-
             // Switch tabs by placing the newly active child first, then parking the old visible tabs.
             try await activeChild.layoutRecursive(
                 contentPoint,
@@ -230,7 +335,7 @@ extension TilingContainer {
                 virtual: contentVirtual,
                 context,
             )
-            for child in children where child != activeChild {
+            for child in children where child != activeChild && child.parent === self {
                 try await child.hideTabbedWindows(context.workspace)
             }
             return
@@ -238,7 +343,9 @@ extension TilingContainer {
 
         guard let mruIndex: Int = mostRecentChild?.ownIndex else { return }
         for (index, child) in children.enumerated() {
-            let padding = CGFloat(config.tabGroupPadding)
+            guard child.parent === self else { continue } // left while a sibling was laid out
+            let extent = orientation == .h ? width : height
+            let padding = min(tabGroupPadding, max(extent - 1, 0) / 2)
             let (lPadding, rPadding): (CGFloat, CGFloat) = switch index {
                 case 0 where children.count == 1: (0, 0)
                 case 0:                           (0, padding)
@@ -269,18 +376,52 @@ extension TilingContainer {
     }
 }
 
+@MainActor
+func fitLayoutSizes(_ requested: [CGFloat], minimums: [CGFloat], total: CGFloat) -> [CGFloat] {
+    TileLayoutGeometry.fit(requested, minimums: minimums, total: total)
+}
+
+@MainActor
+extension TreeNode {
+    func minimumLayoutExtent(along axis: Orientation, gaps: ResolvedGaps? = nil, rect: Rect? = nil, snapshotCache: MinimumSnapshotCache? = nil) -> CGFloat {
+        let gaps = gaps ?? ResolvedGaps(gaps: config.gaps, monitor: nodeMonitor ?? mainMonitor)
+        switch nodeCases {
+            case .window(let window):
+                let minimum = window.minimumLayoutSize
+                return axis == .h ? minimum.width : minimum.height
+            case .tilingContainer(let container):
+                let rect = rect ?? container.lastAppliedLayoutPhysicalRect ?? container.nodeMonitor?.visibleRectPaddedByOuterGaps
+                if container.layout == .dwindle {
+                    if let rect {
+                        return container.dwindleMinimumExtent(along: axis, rect: rect, gaps: gaps, snapshotCache: snapshotCache)
+                    }
+                    // No area to measure a dwindle split in: fall back to the
+                    // generic tile-like reduction over the children's minimums.
+                    let minimums = container.children.map { $0.minimumLayoutExtent(along: axis, gaps: gaps, rect: rect, snapshotCache: snapshotCache) }
+                    guard !minimums.isEmpty else { return 0 }
+                    return container.orientation == axis
+                        ? minimums.reduce(0, +) + CGFloat(gaps.inner.get(axis).toDouble()) * CGFloat(minimums.count - 1)
+                        : minimums.max() ?? 0
+                }
+                // One shared snapshot reducing over the subtree, the same
+                // core Dwindle placement measures with: nested dwindle
+                // children are measured in their share's area, as placed.
+                let snapshotRect = rect.map { CGRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) } ?? .zero
+                return makeLayoutMinimumSnapshot(self, cache: snapshotCache).extent(horizontal: axis == .h, in: snapshotRect,
+                    gap: CGSize(width: CGFloat(gaps.inner.horizontal.toDouble()), height: CGFloat(gaps.inner.vertical.toDouble())))
+            default: return 0
+        }
+    }
+}
+
 extension TreeNode {
     @MainActor
     fileprivate func hideTabbedWindows(_ workspace: Workspace) async throws {
         switch nodeCases {
             case .window(let window):
-                window.lastAppliedLayoutPhysicalRect = nil
-                window.lastAppliedLayoutVirtualRect = nil
-                if let macWindow = window as? MacWindow {
-                    try await macWindow.hideInCorner(.bottomRightCorner)
-                }
+                try await window.parkHiddenLayoutWindow()
             case .tilingContainer(let container):
-                for child in container.children {
+                for child in container.children where child.parent === container {
                     try await child.hideTabbedWindows(workspace)
                 }
             case .workspace, .macosMinimizedWindowsContainer, .macosFullscreenWindowsContainer,
@@ -289,51 +430,37 @@ extension TreeNode {
         }
     }
 
+    /// `targetNode` may be a window or a container; TreeNode equality is identity.
     @MainActor
-    fileprivate func hideAllWindowsExcept(_ targetWindow: Window) async throws {
+    fileprivate func hideAllWindowsExcept(_ targetNode: TreeNode) async throws {
+        if self === targetNode { return }
         switch nodeCases {
             case .window(let window):
-                guard window != targetWindow else { return }
-                window.lastAppliedLayoutPhysicalRect = nil
-                window.lastAppliedLayoutVirtualRect = nil
-                if let macWindow = window as? MacWindow {
-                    try await macWindow.hideInCorner(.bottomRightCorner)
-                }
+                try await window.parkHiddenLayoutWindow()
             case .tilingContainer(let container):
-                for child in container.children {
-                    try await child.hideAllWindowsExcept(targetWindow)
+                for child in container.children where child.parent === container {
+                    try await child.hideAllWindowsExcept(targetNode)
                 }
             case .workspace(let workspace):
                 for child in workspace.children {
-                    try await child.hideAllWindowsExcept(targetWindow)
+                    try await child.hideAllWindowsExcept(targetNode)
                 }
             case .macosMinimizedWindowsContainer, .macosFullscreenWindowsContainer,
                  .macosPopupWindowsContainer, .macosHiddenAppsWindowsContainer:
                 return
         }
     }
+}
 
+extension Window {
     @MainActor
-    fileprivate func hideAllWindowsExcept(_ targetNode: TreeNode) async throws {
-        if self === targetNode { return }
-        switch nodeCases {
-            case .window(let window):
-                window.lastAppliedLayoutPhysicalRect = nil
-                window.lastAppliedLayoutVirtualRect = nil
-                if let macWindow = window as? MacWindow {
-                    try await macWindow.hideInCorner(.bottomRightCorner)
-                }
-            case .tilingContainer(let container):
-                for child in container.children {
-                    try await child.hideAllWindowsExcept(targetNode)
-                }
-            case .workspace(let workspace):
-                for child in workspace.children {
-                    try await child.hideAllWindowsExcept(targetNode)
-                }
-            case .macosMinimizedWindowsContainer, .macosFullscreenWindowsContainer,
-                 .macosPopupWindowsContainer, .macosHiddenAppsWindowsContainer:
-                return
+    fileprivate func parkHiddenLayoutWindow() async throws {
+        guard WindowPresentation(self).followsWorkspaceLayout, !isDialogOrModal else { return }
+        lastAppliedLayoutPhysicalRect = nil
+        lastAppliedLayoutVirtualRect = nil
+        if let macWindow = self as? MacWindow, let monitor = macWindow.nodeMonitor {
+            let corner = optimalWorkspaceHideCorner(for: monitor.rect, displays: monitors.map(\.rect))
+            try await skippingUnansweredApp { try await macWindow.hideInCorner(corner) }
         }
     }
 }

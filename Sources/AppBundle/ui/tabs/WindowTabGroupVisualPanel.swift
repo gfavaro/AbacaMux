@@ -10,17 +10,8 @@ final class WindowTabGroupVisualPanel: NSPanelHud {
 
     init(id: ObjectIdentifier) {
         super.init()
-        identifier = NSUserInterfaceItemIdentifier(windowTabVisualPanelPrefix + String(id.hashValue))
-        hasShadow = false
-        isFloatingPanel = false
-        isExcludedFromWindowsMenu = true
-        animationBehavior = .none
-        backgroundColor = .clear
+        configureWindowTabChromePanel(identifier: windowTabVisualPanelPrefix + String(id.hashValue), hostingView: hostingView)
         ignoresMouseEvents = true
-        applyWinMuxLayer(.windowChrome)
-        contentView = hostingView
-        hostingView.frame = contentView?.bounds ?? .zero
-        hostingView.autoresizingMask = [.width, .height]
     }
 
     override var canBecomeKey: Bool { false }
@@ -38,7 +29,7 @@ final class WindowTabGroupVisualPanel: NSPanelHud {
             currentContent = nextContent
         }
         currentPanelFrame = panelFrame
-        debugFocusLog("WindowTabGroupVisualPanel.update id=\(String(describing: identifier?.rawValue)) frame=\(panelFrame)")
+        debugLog(.focus, "WindowTabGroupVisualPanel.update id=\(String(describing: identifier?.rawValue)) frame=\(panelFrame)")
         setWindowTabChromePanelFrame(panelFrame, on: self)
         ignoresMouseEvents = true
         applyWindowTabVisualStackingPolicy(for: displayStrip, to: self)
@@ -50,5 +41,23 @@ final class WindowTabGroupVisualPanel: NSPanelHud {
             return false
         }
         return true
+    }
+}
+
+extension NSPanelHud {
+    /// Shared setup for non-activating, transparent tab chrome panels hosting SwiftUI content.
+    func configureWindowTabChromePanel(identifier: String, hostingView: NSView) {
+        self.identifier = NSUserInterfaceItemIdentifier(identifier)
+        hasShadow = false
+        isFloatingPanel = false
+        isExcludedFromWindowsMenu = true
+        // `.transient` lets the system hide tab chrome during Mission Control instead of showing it as a window.
+        collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary]
+        animationBehavior = .none
+        backgroundColor = .clear
+        applyWinMuxLayer(.windowChrome)
+        contentView = hostingView
+        hostingView.frame = contentView?.bounds ?? .zero
+        hostingView.autoresizingMask = [.width, .height]
     }
 }

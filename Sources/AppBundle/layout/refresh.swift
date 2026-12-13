@@ -1,148 +1,323 @@
 import AppKit
+import PrivateApi
 import Common
+import os
 
 @MainActor
-private var activeRefreshTask: Task<(), any Error>? = nil
+private var activeRefreshTask: Task<(), any Error>? { runtime.refresh.activeRefreshTask }
 
 @MainActor
-private var activeScheduledRefreshEvent: RefreshSessionEvent? = nil
+private var activeScheduledRefreshEvent: RefreshSessionEvent? { runtime.refresh.activeScheduledRefreshEvent }
 
 @MainActor
-private var activeScheduledRefreshGeneration: UInt64 = 0
-
-@MainActor
-private var scheduledRefreshOverrideForTests: (@MainActor @Sendable (RefreshSessionEvent, Bool) async throws -> Void)? = nil
-
-@MainActor
-private var refreshOverrideForTests: (@MainActor @Sendable () async throws -> Void)? = nil
-
-@MainActor
-private var normalizeLayoutReasonOverrideForTests: (@MainActor @Sendable () async throws -> Void)? = nil
-
-private func isAxGeometryRefreshEvent(_ event: RefreshSessionEvent) -> Bool {
-    guard case .ax(let notif) = event else { return false }
-    return notif == kAXMovedNotification as String || notif == kAXResizedNotification as String
+private var activeScheduledRefreshGeneration: UInt64 {
+    get { runtime.refresh.activeScheduledRefreshGeneration }
+    set { runtime.refresh.activeScheduledRefreshGeneration = newValue }
 }
 
-private func shouldDropScheduledRefresh(_ newEvent: RefreshSessionEvent, activeEvent: RefreshSessionEvent?) -> Bool {
-    guard isAxGeometryRefreshEvent(newEvent), let activeEvent else { return false }
-    if isAxGeometryRefreshEvent(activeEvent) {
-        return true
-    }
-    if case .resetManipulatedWithMouse = activeEvent {
-        return true
-    }
-    return false
+@MainActor
+private var scheduledRefreshOverrideForTests: (@MainActor @Sendable (RefreshSessionEvent, Bool) async throws -> Void)? {
+    get { runtime.refresh.scheduledRefreshOverrideForTests }
+    set { runtime.refresh.scheduledRefreshOverrideForTests = newValue }
 }
+
+@MainActor
+private var refreshOverrideForTests: (@MainActor @Sendable () async throws -> Void)? {
+    get { runtime.refresh.refreshOverrideForTests }
+    set { runtime.refresh.refreshOverrideForTests = newValue }
+}
+
+@MainActor
+private var normalizeLayoutReasonOverrideForTests: (@MainActor @Sendable () async throws -> Void)? {
+    get { runtime.refresh.normalizeLayoutReasonOverrideForTests }
+    set { runtime.refresh.normalizeLayoutReasonOverrideForTests = newValue }
+}
+
+/// Activation survives event coalescing and cancelled sessions until focus is reconciled.
+struct RefreshActivationContext: Equatable, Sendable {
+    let generation: Generation
+    let workspaceName: String
+    let pid: Int32
+    var selectionGeneration: Generation = .initial
+
+    func shouldRaise(currentWorkspace: String, nativeWindowId: UInt32?, logicalWindowId: UInt32?,
+                     frontmostPid: Int32?, targetPid: Int32?,
+                     currentSelectionGeneration: Generation) -> Bool {
+        // A later explicit workspace selection must win over an older Cmd-Tab raise.
+        selectionGeneration == currentSelectionGeneration &&
+            workspaceName != currentWorkspace && nativeWindowId != nil && nativeWindowId == logicalWindowId &&
+            frontmostPid == pid && targetPid == pid
+    }
+}
+
+@MainActor
+private var activationGeneration: UInt64 {
+    get { runtime.refresh.activationGeneration }
+    set { runtime.refresh.activationGeneration = newValue }
+}
+@MainActor
+private var pendingActivation: RefreshActivationContext? {
+    get { runtime.refresh.pendingActivation }
+    set { runtime.refresh.pendingActivation = newValue }
+}
+
+func shouldRunWorkspaceLayoutAfterRefresh(event: RefreshSessionEvent, layoutStateChanged: Bool) -> Bool {
+    switch event {
+    case .ax(let notification)
+        where notification == kAXMovedNotification as String || notification == kAXResizedNotification as String
+            || notification == kAXUIElementDestroyedNotification as String:
+        // Native frames can drift, and destruction can remove a tile before the snapshot.
+        return true
+    case .ax:
+        return layoutStateChanged
+    default:
+        return true
+    }
+}
+
+@MainActor
+func recordRefreshActivation(workspaceName: String, pid: Int32) {
+    activationGeneration += 1
+    pendingActivation = RefreshActivationContext(generation: Generation(raw: activationGeneration), workspaceName: workspaceName, pid: pid,
+                                                 selectionGeneration: runtime.refresh.currentSelectionGeneration)
+    if runtime.events.isRecording {
+        runtime.events.record(.activationRecorded, source: .refresh, generation: activationGeneration,
+                              workspaceID: Workspace.existing(byName: workspaceName)?.id, reason: "pid:\(pid)")
+    }
+    if runtime.refresh.windowlessActivationPid != pid { runtime.refresh.windowlessActivationPid = nil }
+}
+
+@MainActor
+func pendingRefreshActivationForTests() -> RefreshActivationContext? { pendingActivation }
 
 @MainActor
 func shouldSyncFocusBackToMacOs(
     nativeFocused: Window?,
     frontmostActivationPolicy: NSApplication.ActivationPolicy?,
+    frontmostPid: pid_t? = nil,
+    windowlessActivationPid: pid_t? = runtime.refresh.windowlessActivationPid,
 ) -> Bool {
+    if ignoresCrossWorkspaceActivation(nativeFocused) {
+        switch refreshSessionEvent {
+            case .socketServer, .hotkeyBinding, .menuBarButton: break
+            case .globalObserver(let name) where name == "workspaceSwipe": break
+            default: return false
+        }
+    }
     if nativeFocused?.participatesInWorkspaceFocus == false {
         return false
     }
     if nativeFocused == nil && frontmostActivationPolicy == .accessory {
         return false
     }
-    return true
-}
-
-@MainActor
-private var pendingRefreshRequest: (event: RefreshSessionEvent, optimisticallyPreLayoutWorkspaces: Bool)? = nil
-
-/// When two refresh requests coalesce, keep the event whose session does more work, so the
-/// follow-up session covers the requirements of every event that arrived while one was running.
-private func mergeRefreshEvents(_ old: RefreshSessionEvent, _ new: RefreshSessionEvent) -> RefreshSessionEvent {
-    func score(_ e: RefreshSessionEvent) -> Int {
-        // Reassertion outranks the rest: wake-from-sleep is the only event that re-parks drifted
-        // hidden windows, and it ties with (so used to be replaced by) the activeSpaceDidChange
-        // and leftMouseUp events that routinely arrive right after a wake. Exclude .startup so
-        // later events aren't downgraded into startup placement/callback semantics.
-        (!e.isStartup && e.requiresHiddenWindowsReassertion ? 4 : 0) +
-            (e.requiresWindowRefreshBarrier ? 2 : 0) +
-            (e.canReuseLastAppliedWindowFrames ? 0 : 1)
+    // Another app was activated before it had a window, as when it launches: taking focus back
+    // would open its window behind the old one, and its window's own event focuses it once known.
+    // An app that has just closed its last window had windows when it was activated, so focus
+    // still returns to the window WinMux keeps focused.
+    if nativeFocused == nil, let frontmostPid, frontmostPid == windowlessActivationPid, frontmostPid != focus.windowOrNil?.app.pid {
+        return false
     }
-    return score(new) >= score(old) ? new : old
+    return true
 }
 
 @MainActor
 func scheduleRefreshSession(
     _ event: RefreshSessionEvent,
     optimisticallyPreLayoutWorkspaces: Bool = false,
+    recordsActivation: Bool = true,
 ) {
-    // Only a *pending* geometry/reset session makes a new geometry event redundant: it hasn't
-    // started yet, so it will observe this move. The *active* one may already be past its layout
-    // pass, and dropping against it lost the last kAXMoved/kAXResized of an app that resizes its
-    // own tiled window (session restore, Electron) right after we laid it out, leaving the window
-    // off-layout until some unrelated event. Such events coalesce into the pending follow-up.
-    if shouldDropScheduledRefresh(event, activeEvent: pendingRefreshRequest?.event) {
-        debugFocusLog("scheduleRefreshSession dropped event=\(event) active=\(activeScheduledRefreshEvent?.description ?? "nil") pending=\(pendingRefreshRequest?.event.description ?? "nil")")
-        return
+    runtime.events.record(.refreshRequested, source: .refresh, generation: activeScheduledRefreshGeneration)
+    // Startup owns the first enumeration and tree restoration. AX notifications from
+    // newly subscribed apps must not start a second enumeration alongside it.
+    guard isUnitTest || isWinMuxRuntimeReady else { return }
+    if recordsActivation, case .globalObserver(let notification) = event,
+       notification == NSWorkspace.didActivateApplicationNotification.rawValue,
+       let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier {
+        recordRefreshActivation(workspaceName: focus.workspace.name, pid: pid)
     }
-    // Coalesce instead of cancel-and-restart: cancelling the in-flight session on every event
-    // meant that during event bursts (app launch, window storms) the refresh kept restarting
-    // and never completed until the burst quieted down. Let the active session finish, then
-    // run a single follow-up session on behalf of all events that arrived in the meantime.
-    if activeRefreshTask != nil {
-        pendingRefreshRequest = pendingRefreshRequest.map {
-            (mergeRefreshEvents($0.event, event), $0.optimisticallyPreLayoutWorkspaces || optimisticallyPreLayoutWorkspaces)
-        } ?? (event, optimisticallyPreLayoutWorkspaces)
-        return
+    let request: RefreshRequest
+    let generation: Generation
+    switch runtime.refresh.admit(event, optimisticallyPreLayoutWorkspaces: optimisticallyPreLayoutWorkspaces) {
+        case .dropped:
+            debugLog(.focus, "scheduleRefreshSession dropped event=\(event) active=\(activeScheduledRefreshEvent?.description ?? "nil") pending=\(runtime.refresh.pendingRefreshRequest?.event.description ?? "nil")")
+            return
+        case .coalesced:
+            runtime.events.record(.refreshCoalesced, source: .refresh, generation: activeScheduledRefreshGeneration)
+            return
+        case .start(let event, let optimistic, let started):
+            request = RefreshRequest(event: event, optimisticallyPreLayoutWorkspaces: optimistic)
+            generation = started
     }
-    activeScheduledRefreshGeneration += 1
-    let generation = activeScheduledRefreshGeneration
-    activeScheduledRefreshEvent = event
     let override = scheduledRefreshOverrideForTests
-    activeRefreshTask = Task { @MainActor in
+    let task = runtime.throwingTask {
+        // Capture only during explicit diagnostic collection; no steady-state clock work.
+        let workMetrics = RuntimeWorkMetrics.shared
+        let metricsGeneration = workMetrics.generationIfRecording()
+        let started = metricsGeneration.map { _ in DispatchTime.now().uptimeNanoseconds }
+        func recordDuration(failed: Bool) {
+            guard let metricsGeneration, let started else { return }
+            workMetrics.record(.refreshSession, failed: failed,
+                               duration: Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000,
+                               generation: metricsGeneration)
+        }
         defer {
-            // Generation mismatch means someone took over (light session, test setup); they are
-            // responsible for the next refresh, so don't drain the pending request from here.
-            if activeScheduledRefreshGeneration == generation {
-                activeRefreshTask = nil
-                activeScheduledRefreshEvent = nil
-                if let pending = pendingRefreshRequest {
-                    pendingRefreshRequest = nil
-                    scheduleRefreshSession(pending.event, optimisticallyPreLayoutWorkspaces: pending.optimisticallyPreLayoutWorkspaces)
+            if let pending = runtime.refresh.finishScheduled(generation: generation) {
+                let schedule = {
+                    scheduleRefreshSession(pending.event, optimisticallyPreLayoutWorkspaces: pending.optimisticallyPreLayoutWorkspaces,
+                                           recordsActivation: false)
                 }
+                if let delay = runtime.refresh.followUpDelay {
+                    runtime.task { try? await Task.sleep(for: delay); schedule() }
+                } else { schedule() }
             }
         }
         do {
             try checkCancellation()
             if let override {
-                try await override(event, optimisticallyPreLayoutWorkspaces)
+                try await override(request.event, request.optimisticallyPreLayoutWorkspaces)
             } else {
-                try await runRefreshSessionBlocking(event, optimisticallyPreLayoutWorkspaces: optimisticallyPreLayoutWorkspaces)
+                try await runRefreshSessionBlocking(request.event, optimisticallyPreLayoutWorkspaces: request.optimisticallyPreLayoutWorkspaces)
             }
+            recordDuration(failed: false)
+            runtime.events.record(.refreshCompleted, source: .refresh, generation: generation.raw)
         } catch is CancellationError {
+            runtime.events.record(.cancelled, source: .refresh, generation: generation.raw)
             return
+        } catch {
+            recordDuration(failed: true)
+            // Record a fixed code, never localized error text, in the opt-in trace.
+            runtime.events.record(.refreshFailed, source: .refresh, generation: generation.raw,
+                                  reason: "scheduled-refresh")
+            recordSessionFailure(error, request.event)
+            throw error
         }
     }
+    runtime.refresh.active = ActiveRefresh(task: task, event: request.event)
 }
 
 @MainActor
-func runRefreshSessionBlocking(
+func runRefreshSessionBlocking(_ event: RefreshSessionEvent, layoutWorkspaces: Bool = true,
+                               optimisticallyPreLayoutWorkspaces: Bool = false) async throws {
+    let stateStore = runtime.publicState
+    if stateStore.transactionDepth == 0, hasPublicStateSubscribers { _ = publicStateSnapshot() }
+    stateStore.transactionDepth += 1
+    defer { stateStore.transactionDepth -= 1; requestPublicStateUpdate(structural: true) }
+    let didLayoutWorkspaces = try await AXReadBudget.$current.withValue(AXReadBudget()) {
+        try await performRefreshSession(event, layoutWorkspaces: layoutWorkspaces,
+                                        optimisticallyPreLayoutWorkspaces: optimisticallyPreLayoutWorkspaces)
+    }
+    // Settled topology work can coalesce with another native event. Its pending
+    // state belongs to the display owner, rather than the winning event's name.
+    if didLayoutWorkspaces, event.requiresWindowRefreshBarrier { runSettledDisplayChangeHook() }
+}
+
+@MainActor
+func runCommandSession<T>(_ event: RefreshSessionEvent, _ token: RunSessionGuard,
+                          isQuery: Bool, shouldSchedulePostRefresh: Bool,
+                          body: @MainActor () async throws -> T) async throws -> T {
+    if isQuery {
+        return try await AXReadBudget.$current.withValue(AXReadBudget(), operation: body)
+    }
+    return try await runLightSession(event, token, shouldSchedulePostRefresh: shouldSchedulePostRefresh, body: body)
+}
+
+@MainActor
+func runLightSession<T>(_ event: RefreshSessionEvent, _ token: RunSessionGuard,
+                       shouldSchedulePostRefresh: Bool = true,
+                       body: @MainActor () async throws -> T) async throws -> T {
+    let stateStore = runtime.publicState
+    if stateStore.transactionDepth == 0, hasPublicStateSubscribers { _ = publicStateSnapshot() }
+    stateStore.transactionDepth += 1
+    defer {
+        stateStore.transactionDepth -= 1
+        // Command sequences mark their own changed domains. UI/gesture bodies may
+        // mutate the tree directly and must invalidate structural snapshots here.
+        let structural: Bool = switch event {
+            case .hotkeyBinding, .socketServer, .onModeChanged: false
+            default: true
+        }
+        requestPublicStateUpdate(structural: structural)
+    }
+    return try await AXReadBudget.$current.withValue(AXReadBudget()) {
+        try await performLightSession(event, token, shouldSchedulePostRefresh: shouldSchedulePostRefresh, body: body)
+    }
+}
+
+/// A light session nobody waits for, as a click or a notification starts. Its failure has no
+/// caller to report to and the next refresh repairs what it left, so it is only recorded.
+@MainActor
+func runUnattendedLightSession<T>(_ event: RefreshSessionEvent, _ token: RunSessionGuard,
+                                  shouldSchedulePostRefresh: Bool = true,
+                                  body: @MainActor () async throws -> T) async {
+    do {
+        _ = try await runLightSession(event, token, shouldSchedulePostRefresh: shouldSchedulePostRefresh, body: body)
+    } catch {
+        if !(error is CancellationError) {
+            runtime.events.record(.refreshFailed, source: .refresh,
+                                  generation: activeScheduledRefreshGeneration, reason: "light-session")
+        }
+        recordSessionFailure(error, event)
+    }
+}
+
+private let sessionLog = Logger(subsystem: winMuxAppId, category: "session")
+
+/// Cancellation is how a newer session takes over, not a failure.
+func recordSessionFailure(_ error: any Error, _ event: RefreshSessionEvent) {
+    if error is CancellationError { return }
+    sessionLog.error("\(event.description, privacy: .public) session failed: \(error.localizedDescription, privacy: .public)")
+}
+
+@MainActor
+private func performRefreshSession(
     _ event: RefreshSessionEvent,
     layoutWorkspaces shouldLayoutWorkspaces: Bool = true,
     optimisticallyPreLayoutWorkspaces: Bool = false,
-) async throws {
+) async throws -> Bool {
     let state = signposter.beginInterval(#function, "event: \(event) axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
     defer { signposter.endInterval(#function, state) }
-    if !TrayMenuModel.shared.isEnabled { return }
+    if !TrayMenuModel.shared.isEnabled { return false }
+    if case .onWindowParkingDrift = event {
+        guard !WindowBorderController.shared.isMissionControlActive else { return false }
+        // A native window can move without an AX event. Repair placement promptly
+        // while preserving logical focus and avoiding unrelated AX enumeration.
+        try await $refreshSessionEvent.withValue(event) { try await layoutWorkspaces() }
+        return true
+    }
+    // Captured for every event except moved/resized/destroyed, which always
+    // relayout (shouldRunWorkspaceLayoutAfterRefresh) and never consult it.
+    // A light session's follow-up full session uses the comparison to skip
+    // re-laying-out workspaces its barrier pass found unchanged.
+    let layoutStateBeforeRefresh: WorkspaceLayoutStateSnapshot? = {
+        if case .ax(let notification) = event,
+           notification == kAXMovedNotification as String
+            || notification == kAXResizedNotification as String
+            || notification == kAXUIElementDestroyedNotification as String {
+            return nil
+        }
+        return WorkspaceLayoutStateSnapshot.capture()
+    }()
     let focusSnapshot = captureRefreshSessionFocusSnapshot()
-    debugFocusLog("runRefreshSessionBlocking begin event=\(event) snapshot=\(debugDescribe(focusSnapshot))")
-    try await $refreshSessionEvent.withValue(event) {
+    let activation = pendingActivation
+    debugLog(.focus, "runRefreshSessionBlocking begin event=\(event) snapshot=\(debugDescribe(focusSnapshot))")
+    return try await $refreshSessionEvent.withValue(event) {
         try await $_isStartup.withValue(event.isStartup) {
             try await $_refreshSessionFocusSnapshot.withValue(focusSnapshot) {
-                let frontmostActivationPolicy = NSWorkspace.shared.frontmostApplication?.activationPolicy
-                let nativeFocused = try await getNativeFocusedWindow()
-                try checkCancellation()
-                if let nativeFocused { try await debugWindowsIfRecording(nativeFocused) }
-                updateFocusCache(nativeFocused)
-                try checkCancellation()
+                var didLayoutWorkspaces = false
+                let frontmostApplication = NSWorkspace.shared.frontmostApplication
+                let frontmostActivationPolicy = frontmostApplication?.activationPolicy
+                // Decided before this session registers new windows: a launching app has none yet.
+                if let activation, activation.pid == frontmostApplication?.processIdentifier,
+                   !MacWindow.allWindows.contains(where: { $0.app.pid == activation.pid }) {
+                    runtime.refresh.windowlessActivationPid = activation.pid
+                }
+                let observation = try await observeAndRecordNativeFocusForSession()
+                let nativeFocused = observation.window
 
-                if shouldLayoutWorkspaces && optimisticallyPreLayoutWorkspaces { try await layoutWorkspaces() }
+                if shouldLayoutWorkspaces && optimisticallyPreLayoutWorkspaces {
+                    try await layoutWorkspaces()
+                    didLayoutWorkspaces = true
+                }
                 try checkCancellation()
 
                 refreshModel()
@@ -165,76 +340,93 @@ func runRefreshSessionBlocking(
                     try checkCancellation()
                     refreshModel()
                 }
-                // Must run after normalizeLayoutReason(): that is what moves a window that just
-                // went fullscreen into the workspace's fullscreen container, which is where the
-                // suppression reads it from.
-                updateNativeFullscreenChromeSuppression()
+                let layoutStateChanged = layoutStateBeforeRefresh.map { $0 != WorkspaceLayoutStateSnapshot.capture() } ?? true
+                let shouldSkipRelayout = layoutStateBeforeRefresh != nil && !layoutStateChanged
+                let shouldLayoutAfterAXRefresh = shouldRunWorkspaceLayoutAfterRefresh(
+					event: event, layoutStateChanged: layoutStateChanged) && !shouldSkipRelayout
                 updateTrayText()
-                await updateWorkspaceSidebarModel()
                 SecureInputPanel.shared.refresh()
-                if shouldLayoutWorkspaces {
+                if shouldLayoutWorkspaces && shouldLayoutAfterAXRefresh {
                     try await layoutWorkspaces()
+                    didLayoutWorkspaces = true
                     try checkCancellation()
-                    if shouldSyncFocusBackToMacOs(
-                        nativeFocused: nativeFocused,
-                        frontmostActivationPolicy: frontmostActivationPolicy,
-                    ) {
-                        let logicalFocused = focus.windowOrNil
-                        if logicalFocused?.windowId != nativeFocused?.windowId {
-                            debugFocusLog(
-                                "runRefreshSessionBlocking syncFocus event=\(event) nativeFocused=\(nativeFocused?.windowId.description ?? "nil") logicalFocused=\(logicalFocused?.windowId.description ?? "nil")"
-                            )
-                            logicalFocused?.nativeFocus()
-                        } else {
-                            debugFocusLog(
-                                "runRefreshSessionBlocking skipSyncFocus event=\(event) nativeFocused=\(nativeFocused?.windowId.description ?? "nil") logicalFocused=\(logicalFocused?.windowId.description ?? "nil")"
-                            )
+                }
+                // Focus reconciliation runs even when the relayout is skipped:
+                // an unchanged snapshot does not imply native/logical focus agree.
+                if shouldLayoutWorkspaces, observation.known, shouldSyncFocusBackToMacOs(
+                    nativeFocused: nativeFocused,
+                    frontmostActivationPolicy: frontmostActivationPolicy,
+                    frontmostPid: frontmostApplication?.processIdentifier,
+                ) {
+                    let logicalFocused = focus.windowOrNil
+                    if logicalFocused?.windowId != nativeFocused?.windowId {
+                        debugLog(.focus, "runRefreshSessionBlocking syncFocus event=\(event) nativeFocused=\(nativeFocused?.windowId.description ?? "nil") logicalFocused=\(logicalFocused?.windowId.description ?? "nil")"
+                        )
+                        logicalFocused?.nativeFocus()
+                    } else {
+                        // Cmd+Tab already reports the chosen AX window as focused, but
+                        // switching virtual workspaces can leave another window above it.
+                        if pendingActivation == activation, let window = logicalFocused as? MacWindow, !window.isHiddenInCorner,
+                           activation?.shouldRaise(
+                               currentWorkspace: focus.workspace.name,
+                               nativeWindowId: nativeFocused?.windowId, logicalWindowId: logicalFocused?.windowId,
+                               frontmostPid: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                               targetPid: window.macApp.pid,
+                               currentSelectionGeneration: runtime.refresh.currentSelectionGeneration
+                           ) == true {
+                            window.macApp.nativeFocus(window.windowId, forceRaise: true)
                         }
+                        debugLog(.focus, "runRefreshSessionBlocking skipSyncFocus event=\(event) nativeFocused=\(nativeFocused?.windowId.description ?? "nil") logicalFocused=\(logicalFocused?.windowId.description ?? "nil")"
+                        )
                     }
                 }
+                await updateWorkspaceSidebarModel()
+                // A newer activation arriving during AX awaits belongs to the next session.
+                if shouldLayoutWorkspaces, pendingActivation == activation {
+                    pendingActivation = nil
+                }
                 await updateWindowTabModel()
-                debugFocusLog("runRefreshSessionBlocking end event=\(event) nativeFocused=\(nativeFocused?.windowId.description ?? "nil") focus=\(debugDescribe(focus))")
+                schedulePersistedFrozenWorldSave()
+                debugLog(.focus, "runRefreshSessionBlocking end event=\(event) nativeFocused=\(nativeFocused?.windowId.description ?? "nil") focus=\(debugDescribe(focus))")
+                return didLayoutWorkspaces
             }
         }
     }
 }
 
 @MainActor
-func runLightSession<T>(
+private func performLightSession<T>(
     _ event: RefreshSessionEvent,
     _: RunSessionGuard,
     shouldSchedulePostRefresh: Bool = true,
     body: @MainActor () async throws -> T,
 ) async throws -> T {
+    if case .globalObserver("workspaceSwipe") = event {
+        // The swipe's own commit keeps its preview until the real layout is ready.
+    } else {
+        WorkspaceSwipeController.shared.cancelGesture()
+    }
     let state = signposter.beginInterval(#function, "event: \(event) axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
     defer { signposter.endInterval(#function, state) }
-    // Re-queue a cancelled reassertion event before dropping the task. Every other requirement
-    // is re-derived by the next session, but re-parking hidden windows has no other trigger:
-    // macOS moved them with no AX events delivered, so nothing later will ask for it again.
-    // Without this, a hotkey or CLI command issued right after a wake cancels the wake session
-    // mid-flight and the windows stay drifted until the next sleep cycle.
-    if let cancelledEvent = activeScheduledRefreshEvent, !cancelledEvent.isStartup, cancelledEvent.requiresHiddenWindowsReassertion {
-        pendingRefreshRequest = pendingRefreshRequest.map {
-            (mergeRefreshEvents($0.event, cancelledEvent), $0.optimisticallyPreLayoutWorkspaces)
-        } ?? (cancelledEvent, false)
+    // Keep work that a native event already requested, and take priority over the running
+    // session. A cheap command/swipe may skip its own follow-up, but must not lose an
+    // interrupted creation/wake pass.
+    let generation = runtime.refresh.beginLight()
+    // Errors and cancellation must also drain interrupted native work. A newer
+    // session owns its own completion and must not be disturbed by this one.
+    defer {
+        if let pending = runtime.refresh.owedAfterLight(generation: generation) {
+            scheduleRefreshSession(pending.event,
+                optimisticallyPreLayoutWorkspaces: pending.optimisticallyPreLayoutWorkspaces,
+                recordsActivation: false)
+        }
     }
-    activeRefreshTask?.cancel() // Give priority to runSession
-    activeRefreshTask = nil
-    activeScheduledRefreshEvent = nil
-    // Invalidate the cancelled task's generation so its defer doesn't spawn a coalesced
-    // follow-up session in the middle of this light session. The post-refresh scheduled at
-    // the end of the light session (or any later event) picks the pending request up instead.
-    activeScheduledRefreshGeneration += 1
     let focusSnapshot = captureRefreshSessionFocusSnapshot()
-    debugFocusLog("runLightSession begin event=\(event) snapshot=\(debugDescribe(focusSnapshot))")
+    debugLog(.focus, "runLightSession begin event=\(event) snapshot=\(debugDescribe(focusSnapshot))")
     return try await $refreshSessionEvent.withValue(event) {
         try await $_isStartup.withValue(event.isStartup) {
             try await $_refreshSessionFocusSnapshot.withValue(focusSnapshot) {
-                let nativeFocused = try await getNativeFocusedWindow()
-                try checkCancellation()
-                if let nativeFocused { try await debugWindowsIfRecording(nativeFocused) }
-                updateFocusCache(nativeFocused)
-                try checkCancellation()
+                let nativeFocused = try await observeAndRecordNativeFocusForSession().window
                 let focusBefore = focus.windowOrNil
 
                 refreshModel()
@@ -246,18 +438,19 @@ func runLightSession<T>(
 
                 updateNativeFullscreenChromeSuppression()
                 updateTrayText()
-                await updateWorkspaceSidebarModel()
                 SecureInputPanel.shared.refresh()
                 try await layoutWorkspaces()
                 try checkCancellation()
-                await updateWindowTabModel()
                 if focusBefore != focusAfter {
-                    focusAfter?.nativeFocus() // syncFocusToMacOs
+                    focusAfter?.nativeFocus() // syncFocusToMacOs before sidebar title queries
                 }
-                if shouldSchedulePostRefresh {
+                await updateWorkspaceSidebarModel()
+                await updateWindowTabModel()
+                schedulePersistedFrozenWorldSave()
+                if shouldSchedulePostRefresh || runtime.refresh.pendingRefreshRequest != nil {
                     scheduleRefreshSession(event)
                 }
-                debugFocusLog("runLightSession end event=\(event) nativeFocused=\(nativeFocused?.windowId.description ?? "nil") focusBefore=\(focusBefore?.windowId.description ?? "nil") focusAfter=\(focusAfter?.windowId.description ?? "nil") logicalFocus=\(debugDescribe(focus))")
+                debugLog(.focus, "runLightSession end event=\(event) nativeFocused=\(nativeFocused?.windowId.description ?? "nil") focusBefore=\(focusBefore?.windowId.description ?? "nil") focusAfter=\(focusAfter?.windowId.description ?? "nil") logicalFocus=\(debugDescribe(focus))")
                 return result
             }
         }
@@ -268,10 +461,9 @@ func runLightSession<T>(
 func setScheduledRefreshOverrideForTests(
     _ override: (@MainActor @Sendable (RefreshSessionEvent, Bool) async throws -> Void)?
 ) {
-    activeRefreshTask?.cancel()
-    activeRefreshTask = nil
-    activeScheduledRefreshEvent = nil
-    pendingRefreshRequest = nil
+    runtime.refresh.stopActive()
+    runtime.refresh.pendingRefreshRequest = nil
+    pendingActivation = nil
     scheduledRefreshOverrideForTests = override
 }
 
@@ -280,10 +472,9 @@ func setBlockingRefreshOverridesForTests(
     refresh: (@MainActor @Sendable () async throws -> Void)? = nil,
     normalizeLayoutReason: (@MainActor @Sendable () async throws -> Void)? = nil,
 ) {
-    activeRefreshTask?.cancel()
-    activeRefreshTask = nil
-    activeScheduledRefreshEvent = nil
-    pendingRefreshRequest = nil
+    runtime.refresh.stopActive()
+    runtime.refresh.pendingRefreshRequest = nil
+    pendingActivation = nil
     refreshOverrideForTests = refresh
     normalizeLayoutReasonOverrideForTests = normalizeLayoutReason
 }
@@ -293,7 +484,6 @@ func waitForScheduledRefreshForTests() async throws {
     // A completing session may schedule a coalesced follow-up session; drain until quiet.
     for _ in 0 ..< 100 {
         guard let task = activeRefreshTask else { return }
-        activeRefreshTask = nil
         try await task.value
     }
 }
@@ -303,7 +493,7 @@ struct RunSessionGuard: Sendable {
     static var isServerEnabled: RunSessionGuard? { TrayMenuModel.shared.isEnabled ? forceRun : nil }
     @MainActor
     static func isServerEnabled(orIsEnableCommand command: (any Command)?) -> RunSessionGuard? {
-        command is EnableCommand ? .forceRun : .isServerEnabled
+        (command is EnableCommand || command is StateCommand) ? .forceRun : .isServerEnabled
     }
     @MainActor
     static func checkServerIsEnabledOrDie(
@@ -320,15 +510,35 @@ struct RunSessionGuard: Sendable {
 
 @MainActor
 func refreshModel() {
+    // Focus-only sessions skip AX enumeration, but must still free layout slots
+    // for closed native windows. Hidden/minimized windows remain valid here.
+    if !isUnitTest {
+        let windowIds = Array(Set(MacWindow.allWindowsMap.keys).union(WindowBorderController.shared.missionControlWindowIds))
+        windowIds.withUnsafeBufferPointer {
+            winmux_watch_windows($0.baseAddress, Int32($0.count))
+        }
+    }
+    for window in MacWindow.allWindows where !runtime.windowServer.exists(window.windowId) {
+        window.garbageCollect(skipClosedWindowsCache: false)
+        // WindowServer confirms it is gone, as when the native close notification was missed.
+        invalidateClosedWindowsCacheForNativeClosure(window.windowId)
+    }
     Workspace.reconcileWorkspaceState()
     checkOnFocusChangedCallbacks()
     normalizeContainers()
+    if !isUnitTest { WorkspaceScrollingMinimap.shared.modelDidChange() }
 }
 
 @MainActor
 private func refresh() async throws {
+    try await measuredRuntimeStage(.refreshBarrier) { try await refreshBarrier() }
+}
+
+@MainActor
+private func refreshBarrier() async throws {
     // Garbage collect terminated apps and windows before working with all windows
-    let mapping = try await MacApp.refreshAllAndGetAliveWindowIds(frontmostAppBundleId: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+    let mapping = try await MacApp.refreshAllAndGetAliveWindowIds(
+        frontmostAppBundleId: isLockScreenApp(NSWorkspace.shared.frontmostApplication) ? lockScreenAppBundleId : nil)
     let aliveWindowIds = mapping.values.flatMap { $0 }.toSet()
 
     for window in MacWindow.allWindows {
@@ -341,8 +551,10 @@ private func refresh() async throws {
     try await withThrowingTaskGroup(of: Void.self) { group in
         for (app, windowIds) in mapping {
             group.addTask { @Sendable @MainActor in
-                for windowId in windowIds {
-                    try await MacWindow.getOrRegister(windowId: windowId, macApp: app)
+                try await skippingUnansweredApp {
+                    for windowId in windowIds {
+                        try await MacWindow.getOrRegister(windowId: windowId, macApp: app)
+                    }
                 }
             }
         }
@@ -365,103 +577,109 @@ private func refresh() async throws {
             try await group.waitForAll()
         }
     }
-    finalizePersistedFrozenWorldAfterRefresh(aliveWindowIds: aliveWindowIds)
+    try await skippingUnansweredApp { try await retryPendingRestartWindows() }
+    try await finalizePersistedFrozenWorldAfterRefresh(aliveWindowIds: aliveWindowIds)
 
     // Garbage collect workspaces after apps, because workspaces contain apps.
     Workspace.reconcileWorkspaceState()
 }
 
-func refreshObs(_: AXObserver, _ ax: AXUIElement, notif: CFString, _: UnsafeMutableRawPointer?) {
+/// AX callbacks can outlive the registration that created them, including after PID reuse.
+/// Only a callback from the currently registered app may mutate a managed window.
+func isSameAXNotificationOwner(emittingApp: AnyObject?, managedApp: AnyObject?) -> Bool {
+    guard let emittingApp, let managedApp else { return false }
+    return emittingApp === managedApp
+}
+
+/// An untracked ID may belong to a newly opened window. Only retire that AX entry
+/// without a managed owner if WindowServer confirms the ID is no longer present.
+func shouldRetireAXWindowEntry(emittingApp: AnyObject?, managedApp: AnyObject?,
+                              windowStillExists: Bool) -> Bool {
+    guard let emittingApp else { return false }
+    if let managedApp { return emittingApp === managedApp }
+    return !windowStillExists
+}
+
+func refreshObs(_: AXObserver, _ ax: AXUIElement, notif: CFString, _ context: UnsafeMutableRawPointer?) {
     let notif = notif as String
+    let destroyedWindowId = notif == kAXUIElementDestroyedNotification as String
+        ? context?.assumingMemoryBound(to: UInt32.self).pointee ?? ax.containingWindowId()
+        : nil
+    let emittingAppPid = axTaskLocalAppThreadToken?.pid
     if notif == kAXFocusedWindowChangedNotification as String || notif == kAXUIElementDestroyedNotification as String {
-        debugFocusLog("refreshObs notif=\(notif)")
+        debugLog(.focus, "refreshObs notif=\(notif)")
     }
     // Minimize state changed: drop the event-invalidated native-state cache for this window so
     // the next normalizeLayoutReason pass fetches it live. containingWindowId runs here on the
     // app's AX thread, not on the main thread.
     let isMinimizeStateNotif =
         notif == kAXWindowMiniaturizedNotification as String || notif == kAXWindowDeminiaturizedNotification as String
-    let invalidateNativeStateWindowId: UInt32? = isMinimizeStateNotif ? ax.containingWindowId() : nil
+    let invalidateNativeStateWindowId: UInt32? = isMinimizeStateNotif
+        ? (context?.assumingMemoryBound(to: UInt32.self).pointee ?? ax.containingWindowId()) : nil
+    let sheetOwnerWindowId: UInt32? = notif == kAXSheetCreatedNotification as String
+        ? (context?.assumingMemoryBound(to: UInt32.self).pointee ?? ax.containingWindowId()) : nil
     // A busy app can time out the windowId resolution. Losing this invalidation would poison
     // the cache permanently (a minimized window emits no further geometry events), so fall
     // back to invalidating every window of the emitting app.
     let invalidateNativeStateAppPid: pid_t? =
         isMinimizeStateNotif && invalidateNativeStateWindowId == nil ? axTaskLocalAppThreadToken?.pid : nil
     Task { @MainActor in
-        if let invalidateNativeStateWindowId {
-            Window.get(byId: invalidateNativeStateWindowId)?.invalidateLastKnownNativeState()
-        } else if let invalidateNativeStateAppPid {
+        if destroyedWindowId != nil { windowLifecycleChanges.notify() }
+        if let destroyedWindowId, let emittingAppPid,
+           let app = MacApp.allAppsMap[emittingAppPid] {
+            let managed = Window.get(byId: destroyedWindowId) as? MacWindow
+            // A delayed notification from an old app must not remove a window
+            // whose WindowServer ID has been reused by another app or process.
+            if shouldRetireAXWindowEntry(emittingApp: app, managedApp: managed?.macApp as? MacApp,
+                                         windowStillExists: runtime.windowServer.exists(destroyedWindowId)) {
+                if managed != nil { WindowBorderController.shared.remove(windowId: destroyedWindowId) }
+                managed?.garbageCollect(skipClosedWindowsCache: false)
+                try? await app.unregisterDestroyedWindow(destroyedWindowId)
+            }
+        }
+        if let invalidateNativeStateWindowId,
+           let managed = Window.get(byId: invalidateNativeStateWindowId) as? MacWindow,
+           let emittingAppPid, let app = MacApp.allAppsMap[emittingAppPid],
+           isSameAXNotificationOwner(emittingApp: app, managedApp: managed.macApp as? MacApp) {
+            managed.invalidateLastKnownNativeState()
+        } else if invalidateNativeStateWindowId == nil, let invalidateNativeStateAppPid {
             for window in MacWindow.allWindows where window.macApp.pid == invalidateNativeStateAppPid {
                 window.invalidateLastKnownNativeState()
             }
+        }
+        if let sheetOwnerWindowId, let owner = Window.get(byId: sheetOwnerWindowId) {
+            revealWorkspaceForBlockingDialog(owner)
         }
         if !TrayMenuModel.shared.isEnabled { return }
         scheduleRefreshSession(.ax(notif))
     }
 }
 
-enum OptimalHideCorner {
-    case bottomLeftCorner, bottomRightCorner
+@MainActor
+private func layoutWorkspaces() async throws {
+    try await measuredRuntimeStage(.layoutWorkspaces) { try await performLayoutWorkspaces() }
 }
 
 @MainActor
-private func layoutWorkspaces() async throws {
-    if !TrayMenuModel.shared.isEnabled {
-        for workspace in Workspace.all {
-            workspace.allLeafWindowsRecursive.forEach { window in
-                guard let macWindow = window as? MacWindow else { return }
-                if shouldKeepWindowHiddenForVisibleWorkspaceLayout(window) {
-                    return
-                }
-                macWindow.unhideFromCorner()
-            }
-            try await workspace.layoutWorkspace() // Unhide tiling windows from corner
-        }
-        return
-    }
+private func performLayoutWorkspaces() async throws {
+    if WindowRecoveryController.shared.suppressAutomaticFrameWrites { return }
+    try await skippingUnansweredApp { try await runtime.scratchpad.reconcile() }
     let monitors = monitors
     var monitorToOptimalHideCorner: [CGPoint: OptimalHideCorner] = [:]
     for monitor in monitors {
-        let xOff = monitor.width * 0.1
-        let yOff = monitor.height * 0.1
-        // brc = bottomRightCorner
-        let brc1 = monitor.rect.bottomRightCorner + CGPoint(x: 2, y: -yOff)
-        let brc2 = monitor.rect.bottomRightCorner + CGPoint(x: -xOff, y: 2)
-        let brc3 = monitor.rect.bottomRightCorner + CGPoint(x: 2, y: 2)
-
-        // blc = bottomLeftCorner
-        let blc1 = monitor.rect.bottomLeftCorner + CGPoint(x: -2, y: -yOff)
-        let blc2 = monitor.rect.bottomLeftCorner + CGPoint(x: xOff, y: 2)
-        let blc3 = monitor.rect.bottomLeftCorner + CGPoint(x: -2, y: 2)
-
-        func contains(_ monitor: Monitor, _ point: CGPoint) -> Int { monitor.rect.contains(point) ? 1 : 0 }
-        let important = 10
-
-        let corner: OptimalHideCorner =
-            monitors.sumOfInt { contains($0, blc1) + contains($0, blc2) + important * contains($0, blc3) } <
-            monitors.sumOfInt { contains($0, brc1) + contains($0, brc2) + important * contains($0, brc3) }
-            ? .bottomLeftCorner
-            : .bottomRightCorner
-        monitorToOptimalHideCorner[monitor.rect.topLeftCorner] = corner
+        monitorToOptimalHideCorner[monitor.rect.topLeftCorner] = optimalWorkspaceHideCorner(
+            for: monitor.rect, displays: monitors.map(\.rect))
     }
 
-    // to reduce flicker, first unhide visible workspaces, then hide invisible ones
-    for monitor in monitors {
-        let workspace = monitor.activeWorkspace
-        workspace.allLeafWindowsRecursive.forEach { window in
-            guard let macWindow = window as? MacWindow else { return }
-            if shouldKeepWindowHiddenForVisibleWorkspaceLayout(window) {
-                return
-            }
-            macWindow.unhideFromCorner()
-        }
-        try await workspace.layoutWorkspace()
-    }
+    // Stage timings count only refreshes that park or reveal something, as workspace switches do.
+    let parkingStarted = CACurrentMediaTime()
+    var parked = 0
     for workspace in Workspace.all where !workspace.isVisible {
         let corner = monitorToOptimalHideCorner[workspace.workspaceMonitor.rect.topLeftCorner] ?? .bottomRightCorner
         let shouldReassertHiddenWindows = refreshSessionEvent?.requiresHiddenWindowsReassertion == true
         for window in workspace.allLeafWindowsRecursive {
-            guard let macWindow = window as? MacWindow else { continue }
+            try checkCancellation()
+            guard let macWindow = window as? MacWindow, WindowPresentation(window).parksWithWorkspace else { continue }
             macWindow.lastAppliedLayoutPhysicalRect = nil
             macWindow.lastAppliedLayoutVirtualRect = nil
             // A nil cached rect means a geometry event arrived since the window was last
@@ -474,15 +692,34 @@ private func layoutWorkspaces() async throws {
             if geometryUnconfirmed {
                 _ = try? await macWindow.getAxRect()
             }
-            try await macWindow.hideInCorner(corner, force: shouldReassertHiddenWindows || geometryUnconfirmed)
+            // Geometry invalidation also follows our own parking notifications. Let
+            // hideInCorner confirm native placement, including safe OS clamping,
+            // instead of forcing the same rejected position on every refresh.
+            if !macWindow.isHiddenInCorner { parked += 1 }
+            try await skippingUnansweredApp { try await macWindow.hideInCorner(corner, force: shouldReassertHiddenWindows) }
         }
     }
-}
-
-@MainActor
-private func shouldKeepWindowHiddenForVisibleWorkspaceLayout(_ window: Window) -> Bool {
-    guard let tabGroup = window.nearestWindowTabGroup, tabGroup.usesWindowTabBehavior else { return false }
-    return tabGroup.tabActiveWindow != window
+    if parked > 0 { WorkspaceMotionDiagnostics.record("Park outgoing windows", milliseconds: (CACurrentMediaTime() - parkingStarted) * 1000) }
+    // Reveal incoming windows only after outgoing workspaces are parked.
+    let revealStarted = CACurrentMediaTime()
+    var revealed = 0
+    defer {
+        if revealed > 0 { WorkspaceMotionDiagnostics.record("Reveal and lay out visible workspaces", milliseconds: (CACurrentMediaTime() - revealStarted) * 1000) }
+    }
+    for monitor in monitors {
+        let workspace = monitor.activeWorkspace
+        let fullscreenTarget = workspace.fullscreenLayoutTarget
+        for window in workspace.allLeafWindowsRecursive {
+            try checkCancellation()
+            guard let macWindow = window as? MacWindow else { continue }
+            guard WindowPresentation(window).revealsWithWorkspace(fullscreenTarget: fullscreenTarget) else { continue }
+            if macWindow.isHiddenInCorner { revealed += 1 }
+            try await skippingUnansweredApp { try await macWindow.unhideFromCorner() }
+        }
+        try await workspace.layoutWorkspace()
+        try checkCancellation()
+        if monitor.activeWorkspace === workspace { WorkspaceMotionDiagnostics.layoutReady(workspace) }
+    }
 }
 
 @MainActor
@@ -491,4 +728,20 @@ private func normalizeContainers() {
     for workspace in Workspace.all {
         workspace.normalizeContainers()
     }
+}
+
+/// Reads native focus and, when it is known, records it in the focus cache and
+/// fullscreen chrome state. Shared preamble of full and light refresh sessions.
+@MainActor
+private func observeAndRecordNativeFocusForSession() async throws -> (window: Window?, known: Bool) {
+    let observation = try await observeNativeFocusForSession()
+    let nativeFocused = observation.window
+    try checkCancellation()
+    if let nativeFocused { try await debugWindowsIfRecording(nativeFocused) }
+    if observation.known {
+        updateNativeFullscreenChromeSuppression()
+        updateFocusCache(nativeFocused)
+    }
+    try checkCancellation()
+    return observation
 }

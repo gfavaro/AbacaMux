@@ -21,12 +21,12 @@ extension WindowTabItemView {
 
     func fallbackIcon(size: CGFloat) -> some View {
         Text(tabIconText)
-            .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(Color.white.opacity(tab.isActive ? 0.86 : 0.62))
+            .font(.system(size: TypographyToken.footnote, weight: .bold))
+            .foregroundStyle(colors.text(opacity: tab.isActive ? GlassToken.textPrimary : GlassToken.textSecondary))
             .frame(width: size, height: size, alignment: .center)
             .background {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(Color.white.opacity(tab.isActive ? 0.22 : 0.14))
+                    .fill(colors.foreground.opacity(tab.isActive ? 0.22 : 0.14))
             }
             .accessibilityHidden(true)
     }

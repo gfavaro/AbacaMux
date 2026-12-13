@@ -7,6 +7,8 @@ func buildWindowTabChromeItemsFromSource10Tree() async -> [WindowTabChromeItem] 
 
     var items: [WindowTabChromeItem] = []
     for workspace in Workspace.all where workspace.isVisible && !shouldSuppressChromeForFullscreenContent(on: workspace.workspaceMonitor) {
+        // A Tabbed workspace lists every window in its own tab bar instead.
+        guard workspace.arrangement != .tabbed else { continue }
         for container in workspace.rootTilingContainer.allTabbedContainersRecursive {
             if let item = await makeWindowTabChromeItem(container: container, workspace: workspace) {
                 items.append(item)
@@ -26,6 +28,7 @@ private func makeWindowTabChromeItem(
     else { return nil }
     let tabs = await makeWindowTabChromeTabs(container: container, activeWindowId: activeWindow.windowId)
     guard !tabs.isEmpty else { return nil }
+    let shown: Set<UInt32> = [activeWindow.windowId]
     return WindowTabChromeItem(
         id: ObjectIdentifier(container),
         workspaceName: workspace.name,
@@ -34,5 +37,6 @@ private func makeWindowTabChromeItem(
         contentFrame: contentFrame.toAppKitScreenRect.alignedToBackingPixels(),
         visibleFrame: container.windowTabGroupFrameRect?.toAppKitScreenRect.alignedToBackingPixels(),
         tabs: tabs,
+        shownWindowIds: shown,
     )
 }

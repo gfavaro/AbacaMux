@@ -10,25 +10,28 @@ final class WindowTabStripPanelController {
     }
 
     var visualPanels: [ObjectIdentifier: WindowTabGroupVisualPanel] = [:]
-    var stripPanels: [ObjectIdentifier: WindowTabStripPanel] = [:]
     var transientResizeTabGroupId: ObjectIdentifier? = nil
     var transientResizeTabGroupStrip: WindowTabStripViewModel? = nil
     var mouseInteractionChromeMode: MouseInteractionChromeMode? = nil
     var hiddenPassiveTabGroupChromeIds: Set<ObjectIdentifier> = []
+    /// One always-visible tab bar per group, above its windows.
+    var stripPanels: [ObjectIdentifier: WindowTabStripPanel] = [:]
 
     private init() {}
+}
+
+extension WindowTabStripPanelController {
+    func stripPanel(for id: ObjectIdentifier) -> WindowTabStripPanel {
+        let panel = stripPanels[id] ?? WindowTabStripPanel(id: id)
+        stripPanels[id] = panel
+        return panel
+    }
 }
 
 extension WindowTabStripPanelController {
     func visualPanel(for id: ObjectIdentifier) -> WindowTabGroupVisualPanel {
         let panel = visualPanels[id] ?? WindowTabGroupVisualPanel(id: id)
         visualPanels[id] = panel
-        return panel
-    }
-
-    func stripPanel(for id: ObjectIdentifier) -> WindowTabStripPanel {
-        let panel = stripPanels[id] ?? WindowTabStripPanel(id: id)
-        stripPanels[id] = panel
         return panel
     }
 
@@ -39,20 +42,16 @@ extension WindowTabStripPanelController {
 
     func removeStalePanels(activeIds: Set<ObjectIdentifier>) {
         removeStaleVisualPanels(activeIds: activeIds)
-        removeStaleStripPanels(activeIds: activeIds)
+        for staleId in stripPanels.keys where !activeIds.contains(staleId) {
+            orderOutIfVisible(stripPanels[staleId])
+            stripPanels.removeValue(forKey: staleId)
+        }
     }
 
     func removeStaleVisualPanels(activeIds: Set<ObjectIdentifier>) {
         for staleId in visualPanels.keys where !activeIds.contains(staleId) {
             orderOutIfVisible(visualPanels[staleId])
             visualPanels.removeValue(forKey: staleId)
-        }
-    }
-
-    func removeStaleStripPanels(activeIds: Set<ObjectIdentifier>) {
-        for staleId in stripPanels.keys where !activeIds.contains(staleId) {
-            orderOutIfVisible(stripPanels[staleId])
-            stripPanels.removeValue(forKey: staleId)
         }
     }
 
@@ -63,7 +62,9 @@ extension WindowTabStripPanelController {
 }
 
 extension WindowTabStripPanelController {
-    func refresh() {
+    func refresh(updateBorders: Bool = true) {
+        defer { if updateBorders { WindowBorderController.shared.refresh() } }
+        WorkspaceTabBarController.shared.refreshMousePolicy()
         guard TrayMenuModel.shared.isEnabled, config.windowTabs.enabled else {
             hideAll()
             return
@@ -85,6 +86,7 @@ extension WindowTabStripPanelController {
         }
     }
 
+    /// A group shows its outline and its tab bar.
     func refreshInteractiveChrome(strips: [WindowTabStripViewModel], activeIds: Set<ObjectIdentifier>) {
         for strip in strips {
             guard !hiddenPassiveTabGroupChromeIds.contains(strip.id) else {
@@ -124,39 +126,6 @@ extension WindowTabStripPanelController {
 }
 
 extension WindowTabStripPanelController {
-    @discardableResult
-    func updateResizingTabGroupChrome(window: Window, activeWindowRect: Rect) -> Bool {
-        guard let transientStrip = resizingTabGroupStrip(window: window, activeWindowRect: activeWindowRect) else {
-            transientResizeTabGroupId = nil
-            transientResizeTabGroupStrip = nil
-            return false
-        }
-
-        transientResizeTabGroupId = transientStrip.id
-        transientResizeTabGroupStrip = transientStrip
-        if hiddenPassiveTabGroupChromeIds.contains(transientStrip.id) {
-            orderOutPanels(id: transientStrip.id)
-            return true
-        }
-        visualPanel(for: transientStrip.id).update(with: transientStrip)
-        updateInteractivePanelForResizingStrip(transientStrip)
-        return true
-    }
-
-    func clearTransientResizeChrome() {
-        guard transientResizeTabGroupId != nil || transientResizeTabGroupStrip != nil else { return }
-        transientResizeTabGroupId = nil
-        transientResizeTabGroupStrip = nil
-    }
-
-    func updateInteractivePanelForResizingStrip(_ strip: WindowTabStripViewModel) {
-        if mouseInteractionChromeMode != nil {
-            orderOutIfVisible(stripPanels[strip.id])
-        } else {
-            stripPanel(for: strip.id).update(with: strip)
-        }
-    }
-
     func resizingTabGroupStrip(window: Window, activeWindowRect: Rect) -> WindowTabStripViewModel? {
         guard TrayMenuModel.shared.isEnabled,
               config.windowTabs.enabled,
@@ -181,6 +150,8 @@ extension WindowTabStripPanelController {
             activeWindowCornerRadius: baseStrip.activeWindowCornerRadius,
             tabs: baseStrip.tabs,
             occludingFloatingWindowFrames: baseStrip.occludingFloatingWindowFrames,
+            shownWindowIds: baseStrip.shownWindowIds,
+            headerHeight: baseStrip.headerHeight,
         )
     }
 }

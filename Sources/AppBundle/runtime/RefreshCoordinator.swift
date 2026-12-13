@@ -148,7 +148,7 @@ final class RefreshCoordinator {
             // Re-parking hidden windows after a wake has no other trigger, and it used to tie
             // with (and lose to) the Space and mouse events that arrive right after a wake.
             // From WinMux PR #30 by Ilya Kudravets.
-            (e.requiresHiddenWindowsReassertion ? 4 : 0) +
+            (!e.isStartup && e.requiresHiddenWindowsReassertion ? 4 : 0) +
                 (e.requiresWindowRefreshBarrier ? 2 : 0) + (e.canReuseLastAppliedWindowFrames ? 0 : 1)
         }
         let oldScore = score(old)

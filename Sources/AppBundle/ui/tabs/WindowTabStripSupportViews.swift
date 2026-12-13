@@ -20,15 +20,8 @@ struct WindowTabStripScrollFadeMask: View {
     }
 }
 
-struct WindowTabStripScrollContentFramePreferenceKey: PreferenceKey {
-    static let defaultValue: CGRect = .zero
-
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        value = nextValue()
-    }
-}
-
 struct WindowTabGroupHandleView: View {
+    @SidebarColors var colors
     let windowId: UInt32?
     let workspaceName: String
 
@@ -36,36 +29,26 @@ struct WindowTabGroupHandleView: View {
         VStack(spacing: 2.5) {
             ForEach(0..<2, id: \.self) { _ in
                 Capsule(style: .continuous)
-                    .fill(Color.white.opacity(0.22))
+                    .fill(colors.text(opacity: GlassToken.textSecondary))
                     .frame(width: 9, height: 1.5)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Focus Tab Group")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction {
+            guard let windowId else { return }
+            focusWindowFromTabStripClick(windowId, fallbackWorkspace: workspaceName)
+        }
         .frame(width: windowTabStripReservedGroupHandleWidth())
         .contentShape(Rectangle())
         .onTapGesture {
             guard let windowId, !isWindowTabStripDragInProgress() else { return }
             focusWindowFromTabStripClick(windowId, fallbackWorkspace: workspaceName)
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: windowTabStripGroupDragMinimumDistance, coordinateSpace: .global)
-                .onChanged { _ in
-                    noteCurrentMousePointerSample()
-                    guard let windowId,
-                          shouldAllowTabStripChromeGroupDrag(windowId: windowId)
-                    else { return }
-                    updateMoveFromTabStrip(windowId)
-                }
-                .onEnded { _ in
-                    noteCurrentMousePointerSample()
-                    guard let windowId,
-                          shouldContinueCurrentGroupDrag(windowId: windowId)
-                    else { return }
-                    finishMoveFromTabStrip()
-                },
-        )
+        .simultaneousGesture(windowTabGroupDragGesture(for: windowId))
     }
 }
 

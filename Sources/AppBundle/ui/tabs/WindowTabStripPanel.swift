@@ -12,16 +12,7 @@ final class WindowTabStripPanel: NSPanelHud {
 
     init(id: ObjectIdentifier) {
         super.init()
-        identifier = NSUserInterfaceItemIdentifier(windowTabStripPanelPrefix + String(id.hashValue))
-        hasShadow = false
-        isFloatingPanel = false
-        isExcludedFromWindowsMenu = true
-        animationBehavior = .none
-        backgroundColor = .clear
-        applyWinMuxLayer(.windowChrome)
-        contentView = hostingView
-        hostingView.frame = contentView?.bounds ?? .zero
-        hostingView.autoresizingMask = [.width, .height]
+        configureWindowTabChromePanel(identifier: windowTabStripPanelPrefix + String(id.hashValue), hostingView: hostingView)
     }
 
     override var canBecomeKey: Bool { false }
@@ -36,7 +27,7 @@ final class WindowTabStripPanel: NSPanelHud {
             currentContent = nextContent
         }
         currentPanelFrame = displayStrip.frame
-        debugFocusLog("WindowTabStripPanel.update id=\(String(describing: identifier?.rawValue)) frame=\(displayStrip.frame)")
+        debugLog(.focus, "WindowTabStripPanel.update id=\(String(describing: identifier?.rawValue)) frame=\(displayStrip.frame)")
         setWindowTabChromePanelFrame(displayStrip.frame, on: self)
         tabStripIsOccludedByFloatingWindow = displayStrip.tabStripIsOccludedByFloatingWindow
         updateMousePolicy()

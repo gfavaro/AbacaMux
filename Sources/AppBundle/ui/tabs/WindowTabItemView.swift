@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct WindowTabItemView: View {
+    @SidebarColors var colors
+
     let tab: WindowTabItemViewModel
     let width: CGFloat
     let height: CGFloat
@@ -8,37 +10,50 @@ struct WindowTabItemView: View {
     let isHovered: Bool
 
     var body: some View {
-        HStack(spacing: 6) {
+        // A tab squeezed to its icon drops the title, which its tooltip still gives.
+        let iconOnly = width < 72
+        HStack(spacing: SpacingToken.s) {
             appIcon(size: 14)
 
-            Text(tab.title)
-                .font(.system(size: 12, weight: tab.isActive ? .semibold : .medium))
-                .lineLimit(1)
-                .truncationMode(.tail)
+            if !iconOnly {
+                Text(tab.title)
+                    .font(.system(size: TypographyToken.body, weight: tab.isActive ? .semibold : .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
         }
         .foregroundStyle(tabForegroundStyle)
-        .padding(.horizontal, 10)
-        .frame(width: width, height: height, alignment: .leading)
+        .padding(.horizontal, iconOnly ? 0 : 10)
+        .frame(width: width, height: height, alignment: iconOnly ? .center : .leading)
+        .help(tab.title.isEmpty ? tab.appName : tab.title)
         .background {
             RoundedRectangle(cornerRadius: windowTabStripInnerCornerRadius, style: .continuous)
-                .fill(Color.white.opacity(tab.isActive ? GlassToken.fillActive : GlassToken.fillFaint))
+                .fill(tabFill)
         }
         .overlay {
             RoundedRectangle(cornerRadius: windowTabStripInnerCornerRadius, style: .continuous)
-                .stroke(tabStrokeStyle, lineWidth: StrokeToken.control)
+                .stroke(tabStrokeStyle, lineWidth: colors.increasedContrast ? StrokeToken.emphasis : StrokeToken.control)
         }
         .opacity(isDragSource ? 0.55 : 1.0)
         .contentShape(Rectangle())
     }
 
+    // Only the active tab is a raised pill; resting tabs sit on the bar, as in Safari. With a pill
+    // on every tab, the active one differed by a slightly lighter grey and was hard to pick out.
+    private var tabFill: Color {
+        if tab.isActive { return colors.foreground.opacity(GlassToken.fillActive) }
+        return isHovered ? colors.foreground.opacity(GlassToken.fillFaint) : .clear
+    }
+
     private var tabForegroundStyle: Color {
-        if tab.isActive { return Color.white.opacity(GlassToken.textPrimary) }
-        if isDragSource { return Color.white.opacity(GlassToken.textSecondary) }
-        return Color.white.opacity(isHovered ? GlassToken.textSecondary : GlassToken.textTertiary)
+        if tab.isActive { return colors.text(opacity: GlassToken.textPrimary) }
+        if isDragSource { return colors.text(opacity: GlassToken.textSecondary) }
+        return colors.text(opacity: isHovered ? GlassToken.textPrimary : windowTabRestingTextOpacity)
     }
 
     private var tabStrokeStyle: Color {
-        if tab.isActive { return Color.white.opacity(GlassToken.strokeActive) }
-        return Color.white.opacity(isHovered ? GlassToken.strokeHover : GlassToken.strokeResting)
+        if tab.isActive { return colors.foreground.opacity(colors.increasedContrast ? 1 : GlassToken.strokeActive) }
+        if colors.increasedContrast { return colors.foreground.opacity(0.6) }
+        return isHovered ? colors.foreground.opacity(GlassToken.strokeResting) : .clear
     }
 }

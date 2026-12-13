@@ -1,11 +1,13 @@
 import SwiftUI
 
 struct WindowTabGroupFrameView: View {
+    @SidebarColors var colors
     let strip: WindowTabStripViewModel
     let groupSize: CGSize
 
     var body: some View {
-        let tabHeight = min(strip.frame.height, groupSize.height)
+        // With pills there is no header: they sit in the gap above, in their own panel.
+        let tabHeight = min(strip.headerHeight, groupSize.height)
         let outerShape = WindowTabGroupOuterShape(activeWindowCornerRadius: strip.activeWindowCornerRadius)
         let shellShape = WindowTabGroupShellShape(
             tabBarHeight: tabHeight,
@@ -14,31 +16,31 @@ struct WindowTabGroupFrameView: View {
         ZStack(alignment: .topLeading) {
             // The shell includes the tab bar and the visible border around the active window.
             // Its even-odd mask keeps the window body transparent while retaining that chrome.
-            GlassSurface(
-                shape: outerShape,
-                style: config.workspaceSidebar.chromeStyle,
-                solidColor: config.workspaceSidebar.resolvedSolidChromeColor,
-            )
-            .mask {
-                shellShape.fill(style: FillStyle(eoFill: true))
-            }
+            groupSurface(in: outerShape)
+                .mask {
+                    shellShape.fill(style: FillStyle(eoFill: true))
+                }
 
             outerShape
-                .stroke(Color.white.opacity(GlassToken.borderOpacity), lineWidth: windowTabGroupFrameStrokeWidth)
+                .stroke(colors.foreground.opacity(GlassToken.borderOpacity), lineWidth: windowTabGroupFrameStrokeWidth)
                 .glassShadow(.raised)
 
-            Rectangle()
-                .fill(Color.white.opacity(GlassToken.separatorOpacity))
-                .frame(height: StrokeToken.hairline)
-                .offset(y: tabHeight - StrokeToken.hairline)
-
-            WindowTabGroupInnerBoundaryShape(
-                tabBarHeight: tabHeight,
-                activeWindowCornerRadius: strip.activeWindowCornerRadius,
-            )
-            .stroke(mattePanelInsetShadow, lineWidth: windowTabGroupFrameInnerStrokeWidth)
+            if tabHeight > 0 {
+                Rectangle()
+                    .fill(colors.separator)
+                    .frame(height: StrokeToken.hairline)
+                    .offset(y: tabHeight - StrokeToken.hairline)
+            }
+            // No line along the inner boundary: the window draws its own edge there, and a second
+            // stroke doubled it into two concentric lines at the corners.
         }
         .frame(width: groupSize.width, height: groupSize.height)
         .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private func groupSurface<S: Shape>(in shape: S) -> some View {
+        OverlaySurface()
+            .clipShape(shape)
     }
 }

@@ -1,3 +1,8 @@
+/// VoiceOver position for a tab, in tab groups and Tabbed workspaces alike.
+func tabAccessibilityValue(index: Int, count: Int, isActive: Bool) -> String {
+    "Tab \(index + 1) of \(max(count, 1))" + (isActive ? ", selected" : "")
+}
+
 import AppKit
 import SwiftUI
 import Foundation
@@ -7,7 +12,7 @@ struct WindowTabStripView: View {
 
     // Observes only the reentry preview, not the whole TrayMenuModel: the shared model
     // republishes on every refresh session, which would re-render every tab strip.
-    @ObservedObject var reentryPreviewModel = WindowTabReentryPreviewModel.shared
+    var reentryPreviewModel = WindowTabReentryPreviewModel.shared
     @State var draggingTabId: UInt32?
     @State var hoveredTabId: UInt32?
     @State var dragTranslationX: CGFloat = 0
@@ -24,28 +29,31 @@ struct WindowTabStripView: View {
                 stripHeight: max(proxy.size.height, 0),
             )
         }
+        .modifier(ChromeResolvedAppearance())
     }
 }
 
-extension WindowTabStripView {
-    func groupDragGesture(for windowId: UInt32?) -> some Gesture {
-        DragGesture(minimumDistance: windowTabStripGroupDragMinimumDistance, coordinateSpace: .global)
-            .onChanged { _ in
-                noteCurrentMousePointerSample()
-                guard let windowId,
-                      shouldAllowTabStripChromeGroupDrag(windowId: windowId)
-                else { return }
-                updateMoveFromTabStrip(windowId)
-            }
-            .onEnded { _ in
-                noteCurrentMousePointerSample()
-                guard let windowId,
-                      shouldContinueCurrentGroupDrag(windowId: windowId)
-                else { return }
-                finishMoveFromTabStrip()
-            }
-    }
+/// Dragging a tab group by its strip or its handle moves the whole group.
+@MainActor
+func windowTabGroupDragGesture(for windowId: UInt32?) -> some Gesture {
+    DragGesture(minimumDistance: windowTabStripGroupDragMinimumDistance, coordinateSpace: .global)
+        .onChanged { _ in
+            noteCurrentMousePointerSample()
+            guard let windowId,
+                  shouldAllowTabStripChromeGroupDrag(windowId: windowId)
+            else { return }
+            updateMoveFromTabStrip(windowId)
+        }
+        .onEnded { _ in
+            noteCurrentMousePointerSample()
+            guard let windowId,
+                  shouldContinueCurrentGroupDrag(windowId: windowId)
+            else { return }
+            finishMoveFromTabStrip()
+        }
+}
 
+extension WindowTabStripView {
     func tabScrollBackgroundGroupDragGesture(
         for windowId: UInt32?,
         context: WindowTabStripLayoutContext,
@@ -79,40 +87,14 @@ extension WindowTabStripView {
             }
     }
 
-    func tabChromeGroupDragGesture(
-        for windowId: UInt32?,
-        context: WindowTabStripLayoutContext,
-    ) -> some Gesture {
-        DragGesture(minimumDistance: windowTabStripGroupDragMinimumDistance, coordinateSpace: .local)
-            .onChanged { value in
-                guard isWindowTabStripChromeGroupDragStart(
-                    localX: value.startLocation.x,
-                    contentMinX: tabScrollContentMinX,
-                    contentMaxX: tabScrollContentMaxX,
-                    tabWidth: context.tabWidth,
-                    tabCount: strip.tabs.count,
-                ) else { return }
-                noteCurrentMousePointerSample()
-                guard let windowId,
-                      shouldAllowTabStripChromeGroupDrag(windowId: windowId)
-                else { return }
-                updateMoveFromTabStrip(windowId)
-            }
-            .onEnded { value in
-                guard isWindowTabStripChromeGroupDragStart(
-                    localX: value.startLocation.x,
-                    contentMinX: tabScrollContentMinX,
-                    contentMaxX: tabScrollContentMaxX,
-                    tabWidth: context.tabWidth,
-                    tabCount: strip.tabs.count,
-                ) else { return }
-                noteCurrentMousePointerSample()
-                guard let windowId,
-                      shouldContinueCurrentGroupDrag(windowId: windowId)
-                else { return }
-                finishMoveFromTabStrip()
-            }
-    }
+}
+
+/// Horizontal extent of the tabs themselves, excluding padding and trailing chrome.
+private func windowTabStripTabsSpan(contentMinX: CGFloat, tabWidth: CGFloat, tabCount: Int) -> (start: CGFloat, end: CGFloat) {
+    let tabsStart = contentMinX + windowTabStripContentHorizontalPadding
+    let tabsWidth = CGFloat(tabCount) * tabWidth
+        + CGFloat(max(tabCount - 1, 0)) * windowTabStripTabSpacing
+    return (tabsStart, tabsStart + tabsWidth)
 }
 
 func isWindowTabStripScrollBackgroundDragStart(
@@ -122,30 +104,8 @@ func isWindowTabStripScrollBackgroundDragStart(
     tabCount: Int,
 ) -> Bool {
     guard tabCount > 0 else { return true }
-    let tabsStart = contentMinX + windowTabStripContentHorizontalPadding
-    let tabsWidth = CGFloat(tabCount) * tabWidth
-        + CGFloat(max(tabCount - 1, 0)) * windowTabStripTabSpacing
-    let tabsEnd = tabsStart + tabsWidth
+    let (tabsStart, tabsEnd) = windowTabStripTabsSpan(contentMinX: contentMinX, tabWidth: tabWidth, tabCount: tabCount)
     return localX < tabsStart || localX > tabsEnd
-}
-
-func isWindowTabStripChromeGroupDragStart(
-    localX: CGFloat,
-    contentMinX: CGFloat,
-    contentMaxX: CGFloat,
-    tabWidth: CGFloat,
-    tabCount: Int,
-) -> Bool {
-    guard tabCount > 0 else { return true }
-    let tabsStart = contentMinX + windowTabStripContentHorizontalPadding
-    let tabsWidth = CGFloat(tabCount) * tabWidth
-        + CGFloat(max(tabCount - 1, 0)) * windowTabStripTabSpacing
-    let tabsEnd = tabsStart + tabsWidth
-    let contentIsKnown = contentMaxX > contentMinX
-    if contentIsKnown, localX >= contentMinX, localX <= contentMaxX {
-        return localX < tabsStart || localX > tabsEnd
-    }
-    return true
 }
 
 extension WindowTabStripView {
@@ -155,7 +115,7 @@ extension WindowTabStripView {
         let activeWindowId = strip.tabs.first(where: \.isActive)?.windowId
         let groupDragWindowId = activeWindowId ?? strip.tabs.first?.windowId
 
-        return HStack(spacing: 6) {
+        return HStack(spacing: SpacingToken.s) {
             tabScrollView(
                 context: context,
                 itemHeight: itemHeight,
@@ -163,25 +123,33 @@ extension WindowTabStripView {
             )
                 .frame(maxWidth: .infinity)
 
-            Color.clear
-                .frame(width: windowTabStripTrailingGroupDragGutterWidth)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    guard let groupDragWindowId, !isWindowTabStripDragInProgress() else { return }
-                    focusWindowFromTabStripClick(groupDragWindowId, fallbackWorkspace: strip.workspaceName)
-                }
-                .gesture(groupDragGesture(for: groupDragWindowId))
+            if strip.isWorkspaceTabs {
+                // The focused Tabbed group's buttons; other groups' bars leave the same room empty.
+                WorkspaceTabGroupControlsView(controls: strip.groupControls, windowId: groupDragWindowId)
+                    .frame(width: workspaceTabBarControlsWidth)
+            } else {
+                Color.clear
+                    .frame(width: windowTabStripTrailingGroupDragGutterWidth)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        guard let groupDragWindowId, !isWindowTabStripDragInProgress() else { return }
+                        focusWindowFromTabStripClick(groupDragWindowId, fallbackWorkspace: strip.workspaceName)
+                    }
+                    .gesture(windowTabGroupDragGesture(for: groupDragWindowId))
+            }
 
             WindowTabGroupHandleView(
                 windowId: groupDragWindowId,
                 workspaceName: strip.workspaceName
             )
         }
-        .padding(.leading, 2)
-        .padding(.trailing, 8)
-        .padding(.vertical, 2)
+        .padding(.leading, windowTabStripLeadingInset)
+        .padding(.trailing, SpacingToken.s)
+        .padding(.vertical, SpacingToken.xxs)
         .frame(width: stripWidth, height: stripHeight)
+        // The strip opens over the top of the active window, so it carries its own surface.
+        .background { OverlaySurface() }
         .clipShape(UnevenRoundedRectangle(
             topLeadingRadius: windowTabStripCornerRadius,
             bottomLeadingRadius: 0,
@@ -189,9 +157,9 @@ extension WindowTabStripView {
             topTrailingRadius: windowTabStripCornerRadius,
             style: .continuous,
         ))
-        .animation(reduceMotion ? windowTabReducedMotionAnimation : windowTabPillAnimation, value: hoveredTabId)
-        .animation(reduceMotion ? windowTabReducedMotionAnimation : windowTabPillAnimation, value: activeWindowId)
-        .onChange(of: context.tabOrder) { newOrder in
+        .animation(reduceMotion ? nil : windowTabPillAnimation, value: hoveredTabId)
+        .animation(reduceMotion ? nil : windowTabPillAnimation, value: activeWindowId)
+        .onChange(of: context.tabOrder) { _, newOrder in
             clearPendingReorderDropIfModelApplied(currentOrder: newOrder)
         }
     }
@@ -201,31 +169,31 @@ extension WindowTabStripView {
         itemHeight: CGFloat,
         groupDragWindowId: UInt32?,
     ) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: windowTabStripTabSpacing) {
-                ForEach(strip.tabs) { tab in
-                    tabItem(tab, context: context, itemHeight: itemHeight)
+        ScrollViewReader { scroller in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: windowTabStripTabSpacing) {
+                    ForEach(strip.tabs) { tab in
+                        tabItem(tab, context: context, itemHeight: itemHeight)
+                            .id(tab.windowId)
+                    }
+                }
+                .padding(.horizontal, windowTabStripContentHorizontalPadding)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(context.scrollCoordinateSpaceName)) } action: { nextFrame in
+                    if abs(tabScrollContentMinX - nextFrame.minX) > 0.5 {
+                        tabScrollContentMinX = nextFrame.minX
+                    }
+                    // Drops onto a Tabbed workspace's bar land by where its tabs are now.
+                    if strip.isWorkspaceTabs { recordWorkspaceTabBarScroll(strip.id, contentMinX: nextFrame.minX) }
+                    if abs(tabScrollContentMaxX - nextFrame.maxX) > 0.5 {
+                        tabScrollContentMaxX = nextFrame.maxX
+                    }
                 }
             }
-            .padding(.horizontal, windowTabStripContentHorizontalPadding)
-            .background {
-                GeometryReader { proxy in
-                    Color.clear.preference(
-                        key: WindowTabStripScrollContentFramePreferenceKey.self,
-                        value: proxy.frame(in: .named(context.scrollCoordinateSpaceName)),
-                    )
-                }
-            }
+            // A tab chosen from the keyboard while scrolled out of view comes into view.
+            .onAppear { scrollToActiveTab(scroller) }
+            .onChange(of: strip.activeWindowId) { scrollToActiveTab(scroller) }
         }
         .coordinateSpace(name: context.scrollCoordinateSpaceName)
-        .onPreferenceChange(WindowTabStripScrollContentFramePreferenceKey.self) { nextFrame in
-            if abs(tabScrollContentMinX - nextFrame.minX) > 0.5 {
-                tabScrollContentMinX = nextFrame.minX
-            }
-            if abs(tabScrollContentMaxX - nextFrame.maxX) > 0.5 {
-                tabScrollContentMaxX = nextFrame.maxX
-            }
-        }
         .mask {
             WindowTabStripScrollFadeMask(
                 leadingFadeWidth: context.leadingFadeWidth(contentMinX: tabScrollContentMinX),
@@ -271,7 +239,13 @@ extension WindowTabStripView {
             updateDetachedTabFromTabStrip(tab.windowId)
             return
         }
-        if abs(translation.height) > tabReorderVerticalEscapeThreshold, strip.tabs.count > 1 {
+        // A Tabbed workspace's tab also comes loose once the pointer leaves its bar sideways, so it
+        // can be carried straight into the next group's bar; even a group's only tab can go.
+        let leftWorkspaceBar = strip.isWorkspaceTabs
+            && !strip.frame.insetBy(dx: -tabReorderVerticalEscapeThreshold / 2, dy: -tabReorderVerticalEscapeThreshold)
+                .contains(NSEvent.mouseLocation)
+        if leftWorkspaceBar || abs(translation.height) > tabReorderVerticalEscapeThreshold
+            && (strip.tabs.count > 1 || strip.isWorkspaceTabs) {
             hasCommittedToDetach = true
             draggingTabId = nil
             hoveredTabId = nil
@@ -290,7 +264,7 @@ extension WindowTabStripView {
         } else if hasCommittedToDetach {
             hasCommittedToDetach = false
             Task { @MainActor in
-                try? await resetManipulatedWithMouseIfPossible()
+                await resetManipulatedWithMouseIfPossible()
             }
         } else if let srcIdx = draggingIndex(context: context),
                   let tgtIdx = reorderTargetIndex(context: context),
@@ -301,7 +275,7 @@ extension WindowTabStripView {
                 targetIndex: tgtIdx,
                 orderBeforeDrop: context.tabOrder,
             )
-            reorderTabInStrip(tab.windowId, toIndex: tgtIdx)
+            reorderTabInStrip(tab.windowId, stripId: strip.id, toIndex: tgtIdx)
             return
         }
         clearTabDragState()
@@ -320,6 +294,10 @@ extension WindowTabStripView {
         for tab: WindowTabItemViewModel,
         context: WindowTabStripLayoutContext,
     ) -> CGFloat {
+        // A tab from elsewhere over this bar: the tabs from where it would land move aside for it.
+        if let incoming = reentryPreviewModel.incoming, incoming.stripId == strip.id, incoming.orderBeforeDrop == context.tabOrder {
+            return (context.tabIndicesById[tab.windowId] ?? 0) >= incoming.targetIndex ? context.effectiveTabWidth : 0
+        }
         if let reentryPreview = reentryPreviewModel.value,
            reentryPreview.stripId == strip.id,
            reentryPreview.orderBeforeDrop == context.tabOrder {
@@ -470,6 +448,14 @@ extension WindowTabStripView {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(tab.title.isEmpty ? tab.appName : tab.title)
+        .accessibilityValue(tabAccessibilityValue(
+            index: strip.tabs.firstIndex { $0.windowId == tab.windowId } ?? 0,
+            count: strip.tabs.count, isActive: tab.isActive))
+        .accessibilityHint("Activate to show this window. Move Tab Left and Right reorder it.")
+        .accessibilityAddTraits(tab.isActive ? .isSelected : [])
+        .accessibilityAction(named: "Move Tab Left") { moveTab(tab, by: -1) }
+        .accessibilityAction(named: "Move Tab Right") { moveTab(tab, by: 1) }
         .offset(x: tabVisualOffset(for: tab, context: context))
         .zIndex(draggingTabId == tab.windowId ? 1 : 0)
         .shadow(
@@ -477,8 +463,9 @@ extension WindowTabStripView {
             radius: draggingTabId == tab.windowId ? 7 : 0,
             y: draggingTabId == tab.windowId ? 2 : 0,
         )
-        .animation(.interactiveSpring(response: 0.2, dampingFraction: 0.8), value: reorderTargetIndex(context: context))
-        .animation(.interactiveSpring(response: 0.2, dampingFraction: 0.8), value: reentryPreviewModel.value?.targetIndex)
+        .animation(reduceMotion ? nil : MotionToken.reorder, value: reorderTargetIndex(context: context))
+        .animation(reduceMotion ? nil : MotionToken.reorder, value: reentryPreviewModel.value?.targetIndex)
+        .animation(reduceMotion ? nil : MotionToken.reorder, value: reentryPreviewModel.incoming?.targetIndex)
         .animation(nil, value: reentryPreviewModel.value?.sourceVisualOffset)
         .highPriorityGesture(tabDragGesture(for: tab, context: context))
         .workspaceSidebarDrag(enabled: true) {
@@ -487,10 +474,100 @@ extension WindowTabStripView {
         .onHover { hovering in
             updateHoveredTab(tab.windowId, hovering: hovering)
         }
-        .contextMenu {
-            Button("Remove Tab From Stack") {
-                removeWindowFromTabStrip(tab.windowId, fallbackWorkspace: tab.workspaceName)
+        // In a bar showing folded groups, a thin line marks where each group's tabs begin.
+        .overlay(alignment: .leading) {
+            if strip.groupStartWindowIds.contains(tab.windowId) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.25))
+                    .frame(width: 1, height: itemHeight * 0.6)
+                    .offset(x: -(windowTabStripTabSpacing / 2) - 0.5)
+                    .allowsHitTesting(false)
             }
         }
+        .contextMenu {
+            Button("Move Tab Left") { moveTab(tab, by: -1) }
+                .disabled(windowTabStripMoveTargetIndex(tab.windowId, by: -1, in: strip.tabs) == nil)
+            Button("Move Tab Right") { moveTab(tab, by: 1) }
+                .disabled(windowTabStripMoveTargetIndex(tab.windowId, by: 1, in: strip.tabs) == nil)
+            Divider()
+            if !strip.isWorkspaceTabs {
+                Button("Remove Tab From Stack") {
+                    removeWindowFromTabStrip(tab.windowId, fallbackWorkspace: tab.workspaceName)
+                }
+            } else {
+                // A tab group of a Tabbed workspace: open the tab in a new group beside this one, or
+                // gather every group back into one. Dragging a tab or a group's handle does the rest.
+                Button("Move to New Column") { moveTabToNewGroupFromTabStrip(tab.windowId, side: .right) }
+                    .disabled(strip.tabs.count < 2)
+                Button("Move to New Row") { moveTabToNewGroupFromTabStrip(tab.windowId, side: .down) }
+                    .disabled(strip.tabs.count < 2)
+                Divider()
+                Button("Merge All Groups") { mergeAllTabGroupsFromTabStrip(tab.windowId) }
+                    .disabled(!strip.hasOtherTabGroups)
+            }
+        }
+    }
+}
+
+extension WindowTabStripView {
+    func scrollToActiveTab(_ scroller: ScrollViewProxy) {
+        guard draggingTabId == nil, let active = strip.activeWindowId, strip.tabs.contains(where: { $0.windowId == active }) else { return }
+        scroller.scrollTo(active)
+    }
+
+    /// Keyboard and VoiceOver alternative to drag reordering.
+    func moveTab(_ tab: WindowTabItemViewModel, by offset: Int) {
+        guard let target = windowTabStripMoveTargetIndex(tab.windowId, by: offset, in: strip.tabs) else { return }
+        reorderTabInStrip(tab.windowId, stripId: strip.id, toIndex: target)
+    }
+}
+
+/// The buttons at the end of the focused Tabbed group's bar, each with its title and keys as its
+/// tooltip, as the hover bar shows them.
+struct WorkspaceTabGroupControlsView: View {
+    let controls: [WorkspaceTabGroupControl]
+    let windowId: UInt32?
+
+    var body: some View {
+        HStack(spacing: SpacingToken.xxs) {
+            ForEach(controls) { control in
+                WorkspaceTabGroupControlButton(control: control, windowId: windowId)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+    }
+}
+
+/// One of those buttons, lit on hover as a resting tab is.
+private struct WorkspaceTabGroupControlButton: View {
+    @SidebarColors var colors
+    let control: WorkspaceTabGroupControl
+    let windowId: UInt32?
+    @State private var isHovered = false
+
+    var body: some View {
+        Button {
+            guard let windowId else { return }
+            runWorkspaceTabGroupControl(control, windowId: windowId)
+        } label: {
+            Image(systemName: control.symbol)
+                .font(.system(size: TypographyToken.body, weight: .medium))
+                .foregroundStyle(colors.text(opacity: !control.isEnabled ? GlassToken.textTertiary
+                    : isHovered ? GlassToken.textPrimary : GlassToken.textSecondary))
+                .frame(width: workspaceTabBarControlWidth - 2, height: 22)
+                .background {
+                    RoundedRectangle(cornerRadius: windowTabStripInnerCornerRadius, style: .continuous)
+                        .fill(isHovered && control.isEnabled ? colors.foreground.opacity(GlassToken.fillFaint) : .clear)
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!control.isEnabled)
+        .onHover { isHovered = $0 }
+        .help(control.unavailableReason.map { "\(control.title): \($0)" }
+            ?? control.shortcutHint.map { "\(control.title)  \($0)" } ?? control.title)
+        .accessibilityLabel(control.title)
+        .accessibilityHint(control.unavailableReason
+            ?? control.shortcutHint.map { "Shortcut \($0)" } ?? "")
     }
 }
