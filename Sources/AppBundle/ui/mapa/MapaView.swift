@@ -118,7 +118,7 @@ struct MapaView: View {
                 }
                 .frame(maxWidth: 520)
                 Spacer()
-                Text("←→↑↓ select · ↩ open · tab window · F2 rename · esc close")
+                Text("←→↑↓ select · ↩ open · tab window · ⌘R rename · esc close")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             if filtered.isEmpty {
@@ -180,6 +180,8 @@ struct MapaView: View {
                     Text(card.displayName)
                         .font(.system(size: TypographyToken.title, weight: .semibold))
                         .lineLimit(1)
+                        .help("Double-click to rename")
+                        .onTapGesture(count: 2) { beginRename(card) }
                     Button {
                         beginRename(card)
                     } label: {
@@ -187,7 +189,7 @@ struct MapaView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
-                    .help("Rename workspace (F2)")
+                    .help("Rename workspace (⌘R or F2)")
                     .accessibilityLabel("Rename \(card.displayName)")
                 }
                 Spacer()

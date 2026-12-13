@@ -99,15 +99,17 @@ The palette shortcut opens it (`palette` and `open-sidebar` commands and
 bindings both land on the Mapa). Typing filters by workspace, app or
 window title; arrow keys select a card; Tab cycles windows inside the
 card; Enter enters the space, or focuses the searched/Tab-selected
-window; F2 (or the pencil) renames the workspace inline, persisted as
+window; Cmd+R, F2, the pencil or double-clicking the name renames the
+workspace inline, persisted as
 its label; Esc closes and restores focus. Color follows the shared
 chrome theme: root `accent-color` (or the system accent) plus
 `chrome-style` surface settings.
 
 ```toml
 [mapa]
-hover-trigger = false  # edge-hover opening; not wired yet, off by default
-gesture = 'off'        # off, vertical or horizontal swipe axis; not wired yet
+hover-trigger = false     # edge-hover opening; not wired yet, off by default
+gesture = 'vertical'      # off, vertical (bottom-to-top opens) or horizontal
+rename-shortcut = 'cmd-r' # modifiers cmd/ctrl/alt/shift plus one key, or an F-key
 ```
 
 Gesture/hover wiring is deliberately off by default so it cannot collide

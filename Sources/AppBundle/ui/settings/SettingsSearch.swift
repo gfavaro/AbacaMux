@@ -104,6 +104,8 @@ enum SettingsControl: String, CaseIterable, Identifiable {
     case modifierShift = "modifiers.shift"
     case scratchpadEnabled = "scratchpad-enabled"
     case labsScrollingMinimap = "labs.scrolling-minimap"
+    case mapaRenameShortcut = "mapa.rename-shortcut"
+    case mapaGesture = "mapa.gesture"
 
     var id: String { rawValue }
 
@@ -182,6 +184,8 @@ enum SettingsControl: String, CaseIterable, Identifiable {
         .modifierShift: ("Shift modifier side", .shortcuts),
         .scratchpadEnabled: ("Enable Scratchpad", .windows),
         .labsScrollingMinimap: ("Scrolling + minimap (Labs, experimental)", .windows),
+        .mapaRenameShortcut: ("Mapa rename shortcut", .workspaces),
+        .mapaGesture: ("Mapa gesture", .workspaces),
     ]
 
     var title: String { Self.catalog[self]?.title ?? id }

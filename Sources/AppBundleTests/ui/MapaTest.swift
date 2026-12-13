@@ -128,6 +128,26 @@ final class MapaTest: XCTestCase {
         XCTAssertTrue(mapaWarnings(config).contains { $0.contains("hover-trigger") })
     }
 
+    func testRenameShortcutParsing() {
+        XCTAssertEqual(MapaShortcut.parse("cmd-r"), MapaShortcut(modifiers: [.cmd], key: "r"))
+        XCTAssertEqual(MapaShortcut.parse("CMD-Shift-R")?.notation, "cmd-shift-r")
+        XCTAssertEqual(MapaShortcut.parse("f2"), MapaShortcut(modifiers: [], key: "f2"))
+        XCTAssertNil(MapaShortcut.parse("r"), "a bare letter would fight typing-to-filter")
+        XCTAssertNil(MapaShortcut.parse("cmd-cmd-r"))
+        XCTAssertNil(MapaShortcut.parse("cmd-"))
+        XCTAssertNil(MapaShortcut.parse("hyper-r"))
+        XCTAssertNil(MapaShortcut.parse("cmd-rr"))
+
+        let parsed = parseConfig("config-version = 2\n[mapa]\nrename-shortcut = 'ctrl-alt-r'\n")
+        XCTAssertTrue(parsed.errors.isEmpty, "\(parsed.errors)")
+        XCTAssertEqual(parsed.config.mapa.renameShortcut, "ctrl-alt-r")
+        XCTAssertEqual(parsed.config.mapa.parsedRenameShortcut.modifiers, [.ctrl, .alt])
+
+        let invalid = parseConfig("config-version = 2\n[mapa]\nrename-shortcut = 'r'\n")
+        XCTAssertFalse(invalid.errors.isEmpty)
+        XCTAssertEqual(parseConfig("config-version = 2\n").config.mapa.renameShortcut, "cmd-r")
+    }
+
     func testSidebarPanelsNeverShow() {
         WorkspaceSidebarPanel.refreshAll()
         XCTAssertTrue(WorkspaceSidebarPanel.visiblePanels.isEmpty)

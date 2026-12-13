@@ -151,20 +151,21 @@ final class MapaPanel: NSPanelHud {
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, isMapaActive, model.renamingCardId == nil,
            !overlayHasMarkedText(firstResponder) {
-            // F2 renames the selected card; typing keeps filtering.
-            if event.keyCode == 120, let card = model.selectedCard {
-                model.renameText = card.displayName
-                model.renamingCardId = card.id
-                return
-            }
-            if event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .shift],
-               event.charactersIgnoringModifiers?.lowercased() == "r", let card = model.selectedCard {
-                model.renameText = card.displayName
-                model.renamingCardId = card.id
+            // Rename: the configured shortcut (Cmd+R by default) and F2
+            // always; typing keeps filtering.
+            if let card = model.selectedCard,
+               event.keyCode == 120 || mapaShortcutMatches(config.mapa.parsedRenameShortcut, event: event) {
+                beginRename(card)
                 return
             }
         }
         super.sendEvent(event)
+    }
+
+    func beginRename(_ card: MapaWorkspaceCard) {
+        model.select(cardId: card.id)
+        model.renameText = card.displayName
+        model.renamingCardId = card.id
     }
 
     override func keyDown(with event: NSEvent) {
@@ -192,4 +193,24 @@ private extension NSView {
         }
         return nil
     }
+}
+
+/// Whether a key event is the configured Mapa shortcut. F-keys match by
+/// key code (they type no character); other keys by the character ignoring
+/// modifiers, so Shift+R still reads as `r` with the shift modifier set.
+func mapaShortcutMatches(_ shortcut: MapaShortcut, event: NSEvent) -> Bool {
+    var modifiers = Set<MapaShortcut.Modifier>()
+    let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+    if flags.contains(.command) { modifiers.insert(.cmd) }
+    if flags.contains(.control) { modifiers.insert(.ctrl) }
+    if flags.contains(.option) { modifiers.insert(.alt) }
+    if flags.contains(.shift) { modifiers.insert(.shift) }
+    guard modifiers == shortcut.modifiers else { return false }
+    if shortcut.key.hasPrefix("f"), let number = Int(shortcut.key.dropFirst()) {
+        // F1...F12 key codes are not contiguous; map the common ones.
+        let keyCodes: [Int: UInt16] = [1: 122, 2: 120, 3: 99, 4: 118, 5: 96, 6: 97,
+                                       7: 98, 8: 100, 9: 101, 10: 109, 11: 103, 12: 111]
+        return keyCodes[number] == event.keyCode
+    }
+    return event.charactersIgnoringModifiers?.lowercased() == shortcut.key
 }

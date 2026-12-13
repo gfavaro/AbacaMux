@@ -399,6 +399,9 @@ struct ShortcutCategoryView: View {
                 Section("Workspace gesture") {
                     WorkspaceGestureSettings(model: model)
                 }
+                Section("Mapa") {
+                    MapaSettings(model: model)
+                }
                 Section("Workspace availability") {
                     DisclosureGroup("Persistent workspaces", isExpanded: $showsPersistentWorkspaces) {
                     SettingsTextField("Persistent workspaces", id: "persistent-workspaces", text: $persistentWorkspaces,

@@ -26,6 +26,15 @@ final class SettingsNewKeysTest: XCTestCase {
         XCTAssertEqual(config.followAppActivation.excludeApps, ["com.apple.finder"])
     }
 
+    func testMapaSettingsWritesParseBack() {
+        let config = write("", [
+            ("mapa", "rename-shortcut", "'cmd-shift-r'"),
+            ("mapa", "gesture", "'vertical'"),
+        ])
+        XCTAssertEqual(config.mapa.renameShortcut, "cmd-shift-r")
+        XCTAssertEqual(config.mapa.gesture, .vertical)
+    }
+
     func testFollowAppActivationWrittenAsABooleanBecomesATable() {
         let config = write("follow-app-activation = false\n", [("follow-app-activation", "exclude-apps", "['com.apple.finder']")])
         XCTAssertEqual(config.followAppActivation.excludeApps, ["com.apple.finder"])

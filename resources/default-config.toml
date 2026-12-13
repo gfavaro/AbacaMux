@@ -91,12 +91,15 @@ on-mode-changed = []
 
 # Mapa: fullscreen schematic overview of all workspaces (mapa-first).
 # The palette shortcut opens it; typing filters, arrows select, Enter
-# enters the space, F2 renames, Esc closes. Color follows accent-color
-# and the shared chrome theme below. Hover/gesture triggers are off by
-# default so they cannot collide with workspace swipe / Labs scrolling.
+# enters the space, Cmd+R (or F2, or double-click the name) renames,
+# Esc closes. Color follows accent-color
+# and the shared chrome theme below. The vertical gesture opens it
+# while workspace swipes run horizontally, so they do not collide;
+# in a Scrolling workspace left/right still pans the strip.
 [mapa]
     hover-trigger = false
-    gesture = 'off'
+    gesture = 'vertical' # bottom-to-top three-finger swipe opens the Mapa
+    rename-shortcut = 'cmd-r' # F2 and double-clicking the name also rename
 
 # Legacy: the sidebar surface was retired for the Mapa. This table still
 # parses; workspace labels and chrome theme keys below still apply.

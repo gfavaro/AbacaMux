@@ -211,3 +211,28 @@ struct WorkspaceGestureSettings: View {
         persistSettingsConfigEdits(edits, model: model)
     }
 }
+
+/// Mapa (mapa-first overview) settings: rename shortcut and opening gesture.
+struct MapaSettings: View {
+    var model: ShortcutSettingsModel
+    @SettingsDraft("mapa.rename-shortcut", load: { config.mapa.renameShortcut }) private var renameShortcut: String
+    @SettingsDraft("mapa.gesture", load: { config.mapa.gesture.rawValue }) private var gesture: String
+
+    var body: some View {
+        SettingsTextField("Mapa rename shortcut", id: "mapa.rename-shortcut", text: $renameShortcut,
+            help: "Renames the selected workspace inside the Mapa, for example cmd-r or cmd-shift-r. F2 and double-clicking the name always work.",
+            validate: { MapaShortcut.parse($0) == nil ? "Use modifiers cmd/ctrl/alt/shift plus one key, for example cmd-r." : nil }) {
+            persistSettingsConfig(section: "mapa", key: "rename-shortcut",
+                renderedValue: settingsQuotedString(renameShortcut.lowercased()), model: model)
+        }
+        SettingsPicker(.mapaGesture, selection: $gesture,
+                       help: "Three-finger swipe that opens the Mapa. Vertical is bottom-to-top, like Mission Control; keep workspace swipes on the other axis.") {
+            Text("Off").tag("off")
+            Text("Vertical (bottom-to-top)").tag("vertical")
+            Text("Horizontal").tag("horizontal")
+        } onChange: {
+            persistSettingsConfig(section: "mapa", key: "gesture",
+                renderedValue: settingsQuotedString(gesture), model: model)
+        }
+    }
+}
