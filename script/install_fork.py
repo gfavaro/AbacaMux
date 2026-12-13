@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install a signed local WinMuxX build with an auditable, resumable report."""
+"""Install a signed local AbacaMux build with an auditable, resumable report."""
 import argparse
 from dataclasses import dataclass
 from typing import Optional
@@ -16,7 +16,7 @@ import time
 import uuid
 import zipfile
 
-APP = Path('/Applications/WinMuxX.app')
+APP = Path('/Applications/AbacaMux.app')
 VERIFICATION_ATTEMPTS = 150
 VERIFICATION_READY_SAMPLES = 3
 VERIFICATION_POLL_SECONDS = .2
@@ -136,11 +136,11 @@ class NativeOperations:
             raise RuntimeError('Rollback archive already exists')
         self.run('ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', APP, target)
         with zipfile.ZipFile(target) as archive:
-            if archive.testzip() is not None or 'WinMuxX.app/Contents/Info.plist' not in archive.namelist():
+            if archive.testzip() is not None or 'AbacaMux.app/Contents/Info.plist' not in archive.namelist():
                 raise RuntimeError('Invalid rollback archive')
 
     def stop(self):
-        result = subprocess.run(['pgrep', '-x', 'WinMuxX'], capture_output=True, text=True)
+        result = subprocess.run(['pgrep', '-x', 'AbacaMux'], capture_output=True, text=True)
         pids = [int(pid) for pid in result.stdout.split()]
         for pid in pids:
             os.kill(pid, signal.SIGTERM)
@@ -175,7 +175,7 @@ class NativeOperations:
     def rollback(self, archive, expected):
         with tempfile.TemporaryDirectory() as directory:
             self.run('ditto', '-x', '-k', archive, directory)
-            source = Path(directory) / 'WinMuxX.app'
+            source = Path(directory) / 'AbacaMux.app'
             if self.metadata(source) != expected:
                 raise RuntimeError('Rollback archive identity/build mismatch')
             self.stop()
@@ -234,7 +234,7 @@ class Installer:
                            before=self.ops.snapshot(), topology=self.ops.topology(), source=str(source))
         if dry_run:
             return self.status('dry_run_passed')
-        archive = self.path.resolve().parent / ('WinMuxX-rollback-' + uuid.uuid4().hex + '.zip')
+        archive = self.path.resolve().parent / ('AbacaMux-rollback-' + uuid.uuid4().hex + '.zip')
         self.ops.archive(archive)
         self.status('backed_up', archive=str(archive))
         if self.ops.locked():

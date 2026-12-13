@@ -25,6 +25,7 @@ targets:
           - CFBundleTypeRole: Viewer
             CFBundleURLName: com.gfavaro.winmuxx
             CFBundleURLSchemes:
+              - abacamux
               - winmuxx
         LSUIElement: true
     sources:
@@ -46,10 +47,10 @@ targets:
         OTHER_LDFLAGS: $(inherited) $(WINMUX_BUILD_INFO_LDFLAGS)
       configs:
         Debug:
-          PRODUCT_NAME: WinMuxX-Debug
+          PRODUCT_NAME: AbacaMux-Debug
           PRODUCT_BUNDLE_IDENTIFIER: com.gfavaro.winmuxx.debug
         Release:
-          PRODUCT_NAME: WinMuxX
+          PRODUCT_NAME: AbacaMux
           PRODUCT_BUNDLE_IDENTIFIER: com.gfavaro.winmuxx
           ENABLE_HARDENED_RUNTIME: YES
           SWIFT_TREAT_WARNINGS_AS_ERRORS: YES

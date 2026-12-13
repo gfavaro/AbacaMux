@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="resources/winmux-logo.svg" width="96" alt="WinMuxX logo">
+  <img src="resources/winmux-logo.svg" width="96" alt="AbacaMux logo">
 </p>
 
-<h1 align="center">WinMuxX</h1>
+<h1 align="center">AbacaMux</h1>
 
 <p align="center">A sidebar window manager for macOS, with Dwindle tiling and room to work on ultrawide displays.</p>
 
@@ -15,16 +15,22 @@
 </p>
 
 <p align="center">
-  <img src="site/assets/overview.jpg" width="49%" alt="WinMuxX expanded sidebar with workspaces beside tiled, tabbed windows">
+  <img src="site/assets/overview.jpg" width="49%" alt="AbacaMux expanded sidebar with workspaces beside tiled, tabbed windows">
   <img src="site/assets/compact.jpg" width="49%" alt="The same windows beside the collapsed sidebar rail">
 </p>
 
-WinMuxX is a native macOS tiling window manager built around a persistent sidebar. It groups windows into workspaces, tiles them with Dwindle by default, and restores layouts after restart or crash. It is a personal fork by gfavaro, based on
-[ZimengXiong/WinMux](https://github.com/ZimengXiong/WinMux).
+AbacaMux is a native macOS tiling window manager built around a persistent sidebar. It groups windows into workspaces, tiles them with Dwindle by default, and restores layouts after restart or crash. It is a personal fork by gfavaro (formerly WinMuxX), based on
+[ZimengXiong/WinMux](https://github.com/ZimengXiong/WinMux), itself a fork of
+[nikitabobko/AeroSpace](https://github.com/nikitabobko/AeroSpace). The sidebar-first
+design, tab groups and intent zones come from WinMux; Dwindle, HoverBar, Tray actions,
+ScratchPad, explicit external-monitor workspace choice and the macOS-close UI are
+AbacaMux's own layer. For continuity, the bundle ID (`com.gfavaro.winmuxx`), config
+path (`~/.config/winmuxx/winmux.toml`) and CLI name (`winmuxx`, also `abacamux`)
+keep their legacy names, so Accessibility permission and existing config carry over.
 
 Status: daily-use personal fork, opened to power users. Expect rough edges.
 
-> It is not a compositor. macOS draws every window; WinMuxX moves ordinary windows through the Accessibility API. Private APIs are used only for optional borders and workspace swipes, with fallbacks where available.
+> It is not a compositor. macOS draws every window; AbacaMux moves ordinary windows through the Accessibility API. Private APIs are used only for optional borders and workspace swipes, with fallbacks where available.
 
 ## Highlights
 
@@ -44,51 +50,51 @@ Status: daily-use personal fork, opened to power users. Expect rough edges.
 
 ## Install
 
-**Requires macOS 26 or later.** WinMuxX is a personal fork opened to power
+**Requires macOS 26 or later.** AbacaMux is a personal fork opened to power
 users: expect rough edges, and please file issues with `winmuxx doctor` output
 attached (see [known issues](docs/KNOWN_ISSUES.md) first).
 
 1. Download the ZIP from [releases](https://github.com/gfavaro/WinMuxX/releases)
-   and move `WinMuxX.app` to `/Applications`.
+   and move `AbacaMux.app` to `/Applications`.
 2. Builds are not notarized yet, so Gatekeeper blocks the first launch. Either
    right-click (or Control-click) the app and choose **Open**, then confirm, or
    clear the quarantine flag once:
 
    ```sh
-   xattr -dr com.apple.quarantine /Applications/WinMuxX.app
+   xattr -dr com.apple.quarantine /Applications/AbacaMux.app
    ```
 
 3. Grant **Accessibility** access when macOS asks (or in Settings → General →
-   Setup Check). WinMuxX never asks for Screen Recording. If the prompt never
-   appears, enable WinMuxX under Privacy & Security › Accessibility manually.
+   Setup Check). AbacaMux never asks for Screen Recording. If the prompt never
+   appears, enable AbacaMux under Privacy & Security › Accessibility manually.
 4. Quit any other window manager (AeroSpace, yabai, Rectangle, Magnet, …)
-   before using WinMuxX — two managers moving the same windows fight. The
+   before using AbacaMux — two managers moving the same windows fight. The
    Setup Check warns about ones it detects.
 5. Optionally link the CLI. The link follows future updates; pick another
    directory in your `PATH` if you don't use Homebrew.
 
    ```sh
-   ln -s /Applications/WinMuxX.app/Contents/MacOS/winmuxx-cli /opt/homebrew/bin/winmuxx
+   ln -s /Applications/AbacaMux.app/Contents/MacOS/winmuxx-cli /opt/homebrew/bin/winmuxx
    ```
 
-Updates are manual: WinMuxX has no automatic updater and makes no network
+Updates are manual: AbacaMux has no automatic updater and makes no network
 requests. Download the ZIP and its `.sha256` sidecar from the releases page
 into the same folder, verify with
-`shasum -a 256 -c WinMuxX-<version>-<build>.zip.sha256`, quit WinMuxX,
+`shasum -a 256 -c AbacaMux-<version>-<build>.zip.sha256`, quit AbacaMux,
 replace the app, and relaunch. Your config and state carry over. To uninstall, follow [Uninstall](docs/QUICK_START.md#6-uninstall).
 
 To build from source, run `make fork-build BUILD_NUMBER=<new-number>` and install
-`.release/WinMuxX.app` as described in [HACKING.md](HACKING.md). Fork builds use
+`.release/AbacaMux.app` as described in [HACKING.md](HACKING.md). Fork builds use
 the configured local signing identity, are not notarized, and make no
-network requests. The upstream Homebrew cask installs WinMux, not WinMuxX.
+network requests. The upstream Homebrew cask installs WinMux, not AbacaMux.
 
 ## First run
 
-WinMuxX writes `~/.config/winmuxx/winmux.toml` on first launch. Without Accessibility permission it stays running, does not tile, and explains the fix in Setup Check and the menu.
+AbacaMux writes `~/.config/winmuxx/winmux.toml` on first launch. Without Accessibility permission it stays running, does not tile, and explains the fix in Setup Check and the menu.
 
-1. Open two ordinary windows. WinMuxX tiles them in the current workspace.
+1. Open two ordinary windows. AbacaMux tiles them in the current workspace.
 2. Hover the screen edge to reveal the sidebar; drag workspace headers to reorder them and double-click a header to rename it.
-3. Open **Settings** from the WinMuxX menu for detailed configuration. Everyday pages are always visible; Automation and Config & Reference sit under Advanced. **Find settings** searches by name, TOML key, or description.
+3. Open **Settings** from the AbacaMux menu for detailed configuration. Everyday pages are always visible; Automation and Config & Reference sit under Advanced. **Find settings** searches by name, TOML key, or description.
 4. If something misbehaves, open Settings → General → **Setup Check**, or run `winmuxx doctor`.
 
 Run `winmuxx --help` for every CLI command, or `winmuxx <command> --help` for one.
@@ -111,7 +117,7 @@ retried. See [configuration](docs/CONFIGURATION.md).
 
 ## What is different in this fork
 
-WinMuxX has its own identity, CLI, configuration and recovery state. Releases use
+AbacaMux has its own identity, CLI, configuration and recovery state. Releases use
 `gf-v` tags in this repository.
 
 - Selecting a workspace already visible on another display focuses it there.
@@ -133,16 +139,16 @@ explicit file. See [configuration ownership](docs/FORK.md#app-isolation).
 ## Known limits
 
 - **Accessibility access is required.** macOS asks on first launch. Without it,
-  WinMuxX cannot read or move windows.
+  AbacaMux cannot read or move windows.
 - **Not notarized.** Fork builds are signed locally. macOS may show a warning on
   first launch; right-click → Open to bypass it.
-- **Not a compositor.** WinMuxX moves ordinary windows through the Accessibility
+- **Not a compositor.** AbacaMux moves ordinary windows through the Accessibility
   API. It cannot draw inside them or composite their contents.
 - **Private APIs for borders and swipes.** Window borders use a private
   WindowServer renderer when available, with an AppKit fallback. Three-finger
   workspace swipes use a private dock-swipe gesture receiver. Both can break on
   future macOS versions.
-- **No multi-space support.** WinMuxX manages windows on the current macOS
+- **No multi-space support.** AbacaMux manages windows on the current macOS
   desktop (Space). It does not create or switch Spaces.
 
 ## Guides
@@ -159,6 +165,6 @@ The [documentation index](docs/README.md) lists everything else.
 
 ## Credits
 
-WinMuxX is based on [ZimengXiong/WinMux](https://github.com/ZimengXiong/WinMux).
+AbacaMux is based on [ZimengXiong/WinMux](https://github.com/ZimengXiong/WinMux).
 Configuration and command support also build on
 [AeroSpace](https://github.com/nikitabobko/AeroSpace).

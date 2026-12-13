@@ -6,7 +6,7 @@ final class ForkIdentityTest: XCTestCase {
     func testForkIdentityDoesNotUseUpstreamSocketOrState() {
         XCTAssertEqual(stableWinMuxAppId, "com.gfavaro.winmuxx")
         XCTAssertTrue(winMuxAppId.hasPrefix(stableWinMuxAppId))
-        XCTAssertTrue(winMuxAppName.hasPrefix("WinMuxX"))
+        XCTAssertTrue(winMuxAppName.hasPrefix("AbacaMux"))
         XCTAssertTrue(socketPath.contains(winMuxAppId))
         XCTAssertFalse(socketPath.contains("com.zimengxiong"))
         XCTAssertEqual(forkRepositoryURL, "https://github.com/gfavaro/WinMuxX")

@@ -39,7 +39,7 @@ xcodebuild -project WinMux.xcodeproj -scheme WinMux -configuration Release \
   WINMUX_BUILD_INFO_LDFLAGS="-sectcreate __TEXT __winmux_build $fork_build_info" build > "$fork_stage/xcodebuild.log" 2>&1 || {
     tail -80 "$fork_stage/xcodebuild.log" >&2; exit 1;
   }
-fork_app="$PWD/.release/fork-derived/Build/Products/Release/WinMuxX.app"
+fork_app="$PWD/.release/fork-derived/Build/Products/Release/AbacaMux.app"
 test -d "$fork_app"
 fork_build_info_flags=(-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __winmux_build -Xlinker "$fork_build_info")
 swift build -c release --force-resolved-versions --product winmuxx "${fork_build_info_flags[@]}"
@@ -52,13 +52,14 @@ ditto "$fork_bin/winmuxx" "$fork_cli"
 # (https://github.com/swiftlang/swift-package-manager/issues/10760).
 /usr/bin/xcrun objdump --macho --rpaths --no-leading-headers "$fork_cli" | { grep -E '^/(Users|Applications)/' || true; } | sort -u |
   while IFS= read -r fork_rpath; do install_name_tool -delete_rpath "$fork_rpath" "$fork_cli"; done
-for fork_binary in "$fork_app/Contents/MacOS/WinMuxX" "$fork_cli"; do
+for fork_binary in "$fork_app/Contents/MacOS/AbacaMux" "$fork_cli"; do
   if /usr/bin/xcrun objdump --macho --rpaths --no-leading-headers "$fork_binary" | grep -E '^/(Users|Applications)/'; then
     echo "$fork_binary keeps a path that exists only on this Mac" >&2; exit 1
   fi
   grep -q --fixed-strings "$fork_git_hash" "$fork_binary" || { echo "$fork_binary lacks build info for $fork_git_hash" >&2; exit 1; }
 done
 mkdir -p "$fork_app/Contents/Helpers"
+ln -sfn ../MacOS/winmuxx-cli "$fork_app/Contents/Helpers/abacamux"
 ln -sfn ../MacOS/winmuxx-cli "$fork_app/Contents/Helpers/winmuxx"
 # Legacy Sparkle build keys are tolerated but ignored: no feed or key is
 # injected and the app has no updater.
@@ -67,7 +68,7 @@ if [[ -n "${SPARKLE_PUBLIC_ED_KEY:-}" || -n "${SU_FEED_URL:-}" ]]; then
 fi
 codesign --force --deep --sign "$fork_signing_identity" "$fork_app"
 codesign --verify --deep --strict "$fork_app"
-"$fork_app/Contents/MacOS/WinMuxX" --help | grep -q -- '--config-path'
+"$fork_app/Contents/MacOS/AbacaMux" --help | grep -q -- '--config-path'
 fork_plist="$fork_app/Contents/Info.plist"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$fork_plist")" = com.gfavaro.winmuxx
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$fork_plist")" = "$fork_build_number"
@@ -77,8 +78,8 @@ test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$fork_pli
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleURLTypes:0:CFBundleURLSchemes:0' "$fork_plist")" = winmuxx
 # ditto merges into an existing bundle: a resource removed since the last build would
 # stay behind, unsealed, and the copy would fail signature verification.
-rm -rf .release/WinMuxX.app
-ditto "$fork_app" .release/WinMuxX.app
-codesign --verify --deep --strict .release/WinMuxX.app
-ditto -c -k --sequesterRsrc --keepParent "$fork_app" ".release/WinMuxX-$fork_version-$fork_build_number.zip"
-echo "Built .release/WinMuxX.app (identity: $fork_signing_identity; not notarized)."
+rm -rf .release/AbacaMux.app
+ditto "$fork_app" .release/AbacaMux.app
+codesign --verify --deep --strict .release/AbacaMux.app
+ditto -c -k --sequesterRsrc --keepParent "$fork_app" ".release/AbacaMux-$fork_version-$fork_build_number.zip"
+echo "Built .release/AbacaMux.app (identity: $fork_signing_identity; not notarized)."

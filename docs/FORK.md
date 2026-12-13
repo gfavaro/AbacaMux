@@ -1,4 +1,16 @@
-# Personal fork: WinMuxX
+# AbacaMux (formerly WinMuxX): fork lineage and identity
+
+AbacaMux is gfavaro's personal fork of ZimengXiong/WinMux, itself a fork of
+nikitabobko/AeroSpace. It was developed as WinMuxX and replayed onto current
+upstream/main in logical batches (identity/build, vendor, config/commands, core,
+layouts, sidebar/UI, Settings, doctor, tests, docs) on branch `replay/abacamux`.
+Identity decision: the app displays and installs as AbacaMux (`AbacaMux.app`), but
+the bundle ID stays `com.gfavaro.winmuxx` and the config stays at
+`~/.config/winmuxx/winmux.toml`, so macOS Accessibility permission, login item,
+recovery state and Gabriel's existing config carry over without re-granting.
+Changing the bundle ID would re-ask Accessibility permission. The CLI keeps the
+`winmuxx` name and gains an `abacamux` helper symlink; `winmuxx://` URLs keep
+working alongside `abacamux://`.
 
 This fork integrates the six upstream contributions and retains personal defaults
 (automatic dwindle and enabled built-in borders). Workspace persistence, display topology handling, learned minimum-size constraints
