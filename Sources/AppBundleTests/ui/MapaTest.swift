@@ -211,6 +211,48 @@ final class MapaTest: XCTestCase {
         XCTAssertEqual(mapaGlideProgress(elapsed: 0, baseline: 0), 1)
     }
 
+    func testDropTargetZonesInMiniature() {
+        let cards = [(id: "1", frame: CGRect(x: 0, y: 0, width: 300, height: 220)),
+                     (id: "2", frame: CGRect(x: 320, y: 0, width: 300, height: 220))]
+        let tiles = [(id: UInt32(10), cardId: "2", frame: CGRect(x: 340, y: 60, width: 260, height: 140))]
+        // Card background: plain move.
+        XCTAssertEqual(mapaDropTarget(at: CGPoint(x: 330, y: 20), cardFrames: cards, tileFrames: tiles),
+                       MapaDropTarget(cardId: "2", tileId: nil, zone: nil))
+        // Tile edges/center/top map to intent zones.
+        XCTAssertEqual(mapaDropTarget(at: CGPoint(x: 350, y: 130), cardFrames: cards, tileFrames: tiles)?.zone, .left)
+        XCTAssertEqual(mapaDropTarget(at: CGPoint(x: 590, y: 130), cardFrames: cards, tileFrames: tiles)?.zone, .right)
+        XCTAssertEqual(mapaDropTarget(at: CGPoint(x: 470, y: 130), cardFrames: cards, tileFrames: tiles)?.zone, .middle)
+        XCTAssertEqual(mapaDropTarget(at: CGPoint(x: 470, y: 65), cardFrames: cards, tileFrames: tiles)?.zone, .tab)
+        XCTAssertEqual(mapaDropTarget(at: CGPoint(x: 470, y: 95), cardFrames: cards, tileFrames: tiles)?.zone, .top)
+        XCTAssertEqual(mapaDropTarget(at: CGPoint(x: 470, y: 190), cardFrames: cards, tileFrames: tiles)?.zone, .bottom)
+        XCTAssertNil(mapaDropTarget(at: CGPoint(x: 900, y: 900), cardFrames: cards, tileFrames: tiles))
+        // Zone preview frame stays inside the tile.
+        let zoneFrame = mapaIntentZoneFrame(.left, in: tiles[0].frame)
+        XCTAssertNotNil(zoneFrame)
+        XCTAssertTrue(tiles[0].frame.contains(zoneFrame!))
+    }
+
+    func testReorderTargetAndUndoStack() {
+        let cards = [(id: "1", frame: CGRect(x: 0, y: 0, width: 300, height: 220)),
+                     (id: "2", frame: CGRect(x: 320, y: 0, width: 300, height: 220)),
+                     (id: "3", frame: CGRect(x: 640, y: 0, width: 300, height: 220))]
+        XCTAssertEqual(mapaReorderTarget(at: CGPoint(x: 400, y: 100), cardFrames: cards, draggingId: "1")?.targetId, "2")
+        XCTAssertEqual(mapaReorderTarget(at: CGPoint(x: 400, y: 100), cardFrames: cards, draggingId: "1")?.placeAfter, false)
+        XCTAssertEqual(mapaReorderTarget(at: CGPoint(x: 600, y: 100), cardFrames: cards, draggingId: "1")?.placeAfter, true)
+        XCTAssertEqual(mapaReorderTarget(at: CGPoint(x: 500, y: 400), cardFrames: cards, draggingId: "1")?.targetId, "3")
+        XCTAssertEqual(mapaReorderTarget(at: CGPoint(x: 500, y: 400), cardFrames: cards, draggingId: "1")?.placeAfter, true)
+        XCTAssertNil(mapaReorderTarget(at: CGPoint(x: 100, y: 100), cardFrames: cards, draggingId: "1"))
+
+        var stack = MapaUndoStack<Int>(capacity: 3)
+        XCTAssertTrue(stack.isEmpty)
+        [1, 2, 3, 4].forEach { stack.push($0) }
+        XCTAssertEqual(stack.entries, [2, 3, 4], "oldest entries fall off at capacity")
+        XCTAssertEqual(stack.pop(), 4)
+        XCTAssertEqual(stack.last, 3)
+        stack.clear()
+        XCTAssertNil(stack.pop())
+    }
+
     func testSidebarPanelsNeverShow() {
         WorkspaceSidebarPanel.refreshAll()
         XCTAssertTrue(WorkspaceSidebarPanel.visiblePanels.isEmpty)

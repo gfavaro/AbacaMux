@@ -17,6 +17,9 @@ final class MapaPanel: NSPanelHud {
     private(set) var isMapaActive = false
     private var previousFocusedWindowId: UInt32?
     private let loadCards: @MainActor () async -> [MapaWorkspaceCard]
+    var undoStack = MapaUndoStack<MapaUndoEntry>()
+
+    func loadCardsForReload() async -> [MapaWorkspaceCard] { await loadCards() }
     private let nativePresentation: Bool
 
     init(loadCards: (@MainActor () async -> [MapaWorkspaceCard])? = nil,
@@ -53,6 +56,10 @@ final class MapaPanel: NSPanelHud {
         model.query = ""
         model.selectedTileId = nil
         model.renamingCardId = nil
+        model.confirmCloseCardId = nil
+        model.statusMessage = nil
+        model.undoDescription = nil
+        undoStack.clear()
         model.selection = cards.firstIndex(where: \.isFocused) ?? 0
         guard nativePresentation else { return }
         // Fullscreen on the focused monitor, schematic only.
@@ -67,9 +74,20 @@ final class MapaPanel: NSPanelHud {
             model: model,
             onActivate: { [weak self] in self?.activateSelection() },
             onDismiss: { [weak self] in self?.dismiss(restoreFocus: true) },
-            onRename: { workspaceName, displayName in
-                renameWorkspaceFromSidebar(workspaceName, displayName: displayName)
+            onRename: { [weak self] workspaceName, displayName in
+                self?.renameMapaWorkspace(cardId: workspaceName, displayName: displayName)
             },
+            actions: MapaActions(
+                moveWindow: { [weak self] windowId, tabCount, target in
+                    self?.moveMapaWindow(windowId: windowId, tabCount: tabCount, to: target)
+                },
+                reorder: { [weak self] cardId, before in
+                    self?.reorderMapaWorkspace(cardId: cardId, before: before)
+                },
+                create: { [weak self] in self?.createMapaWorkspace() },
+                close: { [weak self] cardId in self?.closeMapaWorkspace(cardId: cardId) },
+                undo: { [weak self] in self?.undoLastMapaAction() },
+            ),
         ))
         // Glide in on WindowMotion's spring (see mapaGlideBaseline):
         // rises and settles like the windows it reorganizes. Dismissal
@@ -104,6 +122,9 @@ final class MapaPanel: NSPanelHud {
         hostingView.rootView = AnyView(EmptyView())
         model.query = ""
         model.renamingCardId = nil
+        model.confirmCloseCardId = nil
+        undoStack.clear()
+        model.undoDescription = nil
         if restoreFocus, let windowId = previousFocusedWindowId,
            let window = Window.get(byId: windowId) {
             window.nativeFocus()
@@ -174,8 +195,53 @@ final class MapaPanel: NSPanelHud {
                 beginRename(card)
                 return
             }
+            if handleReorganizeKey(event) { return }
         }
         super.sendEvent(event)
+    }
+
+    /// Reorganize keyboard equivalents: Cmd+Z undo, Cmd+N new space,
+    /// Cmd+Backspace close, Shift+arrows reorder the selected space,
+    /// Option+arrows move the Tab-selected window to the adjacent card.
+    private func handleReorganizeKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let key = event.charactersIgnoringModifiers?.lowercased()
+        if flags == [.command], key == "z" {
+            undoLastMapaAction()
+            return true
+        }
+        if flags == [.command], key == "n" {
+            createMapaWorkspace()
+            return true
+        }
+        if flags == [.command], event.keyCode == 51 || event.keyCode == 117 {
+            if let card = model.selectedCard { closeMapaWorkspace(cardId: card.id) }
+            return true
+        }
+        let arrows: [UInt16: (dx: Int, dy: Int)] = [123: (-1, 0), 124: (1, 0), 126: (0, -1), 125: (0, 1)]
+        guard let arrow = arrows[event.keyCode], let card = model.selectedCard else { return false }
+        if flags == [.shift] {
+            reorderMapaWorkspace(cardId: card.id, by: arrow.dx + arrow.dy)
+            return true
+        }
+        if flags == [.option] {
+            guard let tile = model.enterTile ?? card.tiles.first(where: { $0.id == model.selectedTileId }) else {
+                model.statusMessage = "Tab selects a window first; Option+arrows then move it to the adjacent workspace."
+                return true
+            }
+            guard model.selectedTileId != nil else {
+                model.statusMessage = "Tab selects a window first; Option+arrows then move it to the adjacent workspace."
+                return true
+            }
+            let filtered = model.filteredCards
+            let targetIndex = mapaGridSelection(current: model.selection, dx: arrow.dx, dy: arrow.dy,
+                                                count: filtered.count, columns: model.columns)
+            guard targetIndex != model.selection, filtered.indices.contains(targetIndex) else { return true }
+            moveMapaWindow(windowId: tile.id, tabCount: tile.tabCount,
+                           to: MapaDropTarget(cardId: filtered[targetIndex].id, tileId: nil, zone: nil))
+            return true
+        }
+        return false
     }
 
     func beginRename(_ card: MapaWorkspaceCard) {
@@ -191,9 +257,22 @@ final class MapaPanel: NSPanelHud {
         }
         switch event.keyCode {
         case 53:
-            if model.renamingCardId != nil { model.renamingCardId = nil } else { dismiss(restoreFocus: true) }
+            if model.renamingCardId != nil {
+                model.renamingCardId = nil
+            } else if model.confirmCloseCardId != nil {
+                model.confirmCloseCardId = nil
+                model.statusMessage = nil
+            } else {
+                dismiss(restoreFocus: true)
+            }
         case 36, 76:
-            if model.renamingCardId == nil { activateSelection() } else { super.keyDown(with: event) }
+            if model.renamingCardId != nil {
+                super.keyDown(with: event)
+            } else if let confirmId = model.confirmCloseCardId {
+                closeMapaWorkspace(cardId: confirmId)
+            } else {
+                activateSelection()
+            }
         default: super.keyDown(with: event)
         }
     }

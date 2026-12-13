@@ -100,8 +100,20 @@ bindings both land on the Mapa). Typing filters by workspace, app or
 window title; arrow keys select a card; Tab cycles windows inside the
 card; Enter enters the space, or focuses the searched/Tab-selected
 window; Cmd+R, F2, the pencil or double-clicking the name renames the
-workspace inline, persisted as
-its label; Esc closes and restores focus. Color follows the shared
+workspace inline, persisted as its label; Esc closes and restores focus.
+
+The Mapa is also the reorganizer: drag a window rectangle onto another
+card — the miniature shows the same intent zones as a real drag (split
+left/right/above/below, swap in the middle, join as tab on top; dropping
+on the card itself appends) — drag a card header to reorder spaces, use
+the dashed ghost card or Cmd+N to create a space, and the × or Cmd+Backspace
+to close one (empty spaces close at once; with windows it asks first and
+the windows move to the neighboring workspace). Keyboard equivalents:
+Tab selects a window, Option+arrows move it to the adjacent card,
+Shift+arrows reorder the selected space. Cmd+Z undoes the last
+reorganize action of the Mapa session (move, reorder, create, close,
+rename). Opening glides in on the WindowMotion spring, following
+`[animations]` and Reduce Motion; closing is instant. Color follows the shared
 chrome theme: root `accent-color` (or the system accent) plus
 `chrome-style` surface settings.
 

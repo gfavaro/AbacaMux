@@ -1,0 +1,347 @@
+import AppKit
+import Foundation
+
+// MARK: - Pure drop/reorder geometry (schematic miniature, no pixels)
+
+/// Where a dragged window would land: a card, optionally a window tile
+/// inside it and the intent zone within that tile (the same zones real
+/// window drags use, scaled to the miniature).
+struct MapaDropTarget: Equatable {
+    let cardId: String
+    let tileId: UInt32?
+    let zone: WindowDropZone?
+
+    var label: String {
+        switch zone {
+            case .left: "Split left"
+            case .right: "Split right"
+            case .top: "Split above"
+            case .bottom: "Split below"
+            case .middle: "Swap"
+            case .tab: "Join as tab"
+            case nil: "Move here"
+        }
+    }
+}
+
+func mapaIntentZone(at point: CGPoint, in tileFrame: CGRect) -> WindowDropZone? {
+    let rect = Rect(topLeftX: tileFrame.minX, topLeftY: tileFrame.minY,
+                    width: tileFrame.width, height: tileFrame.height)
+    return WindowIntentZoneBuilder.zone(at: point, in: rect)
+}
+
+/// The intent-zone rectangle inside a tile frame, for the drop preview.
+func mapaIntentZoneFrame(_ zone: WindowDropZone, in tileFrame: CGRect) -> CGRect? {
+    let rect = Rect(topLeftX: tileFrame.minX, topLeftY: tileFrame.minY,
+                    width: tileFrame.width, height: tileFrame.height)
+    guard let found = WindowIntentZoneBuilder.zones(in: rect).first(where: { $0.zone == zone }) else { return nil }
+    return CGRect(x: found.frame.minX, y: found.frame.minY,
+                  width: found.frame.width, height: found.frame.height)
+}
+
+func mapaDropTarget(at point: CGPoint,
+                    cardFrames: [(id: String, frame: CGRect)],
+                    tileFrames: [(id: UInt32, cardId: String, frame: CGRect)]) -> MapaDropTarget? {
+    guard let card = cardFrames.first(where: { $0.frame.contains(point) }) else { return nil }
+    if let tile = tileFrames.first(where: { $0.cardId == card.id && $0.frame.contains(point) }) {
+        return MapaDropTarget(cardId: card.id, tileId: tile.id,
+                              zone: mapaIntentZone(at: point, in: tile.frame))
+    }
+    return MapaDropTarget(cardId: card.id, tileId: nil, zone: nil)
+}
+
+/// Reorder landing for a dragged card: the card under the pointer and
+/// whether the dragged card lands after it (past its horizontal middle).
+func mapaReorderTarget(at point: CGPoint,
+                       cardFrames: [(id: String, frame: CGRect)],
+                       draggingId: String) -> (targetId: String, placeAfter: Bool)? {
+    let candidates = cardFrames.filter { $0.id != draggingId }
+    guard let hit = candidates.first(where: { $0.frame.contains(point) }) else {
+        // Past the last card (below/right of everything): land at the end.
+        guard let last = candidates.last,
+              point.y > last.frame.maxY || (point.y >= last.frame.minY && point.x > last.frame.maxX)
+        else { return nil }
+        return (last.id, true)
+    }
+    return (hit.id, point.x > hit.frame.midX)
+}
+
+/// Session undo: last-in-first-out, capped, cleared when the Mapa closes.
+struct MapaUndoStack<Element> {
+    private(set) var entries: [Element] = []
+    let capacity: Int
+
+    init(capacity: Int = 50) { self.capacity = capacity }
+
+    var isEmpty: Bool { entries.isEmpty }
+    var last: Element? { entries.last }
+
+    mutating func push(_ entry: Element) {
+        entries.append(entry)
+        if entries.count > capacity { entries.removeFirst(entries.count - capacity) }
+    }
+
+    mutating func pop() -> Element? { entries.popLast() }
+    mutating func clear() { entries.removeAll() }
+}
+
+// MARK: - Panel reorganize actions
+
+struct MapaUndoEntry {
+    let description: String
+    /// Runs inside a light session; true when the undo landed.
+    let undo: @MainActor () -> Bool
+}
+
+extension MapaPanel {
+    /// Runs a reorganize mutation in a light session, records its inverse
+    /// for Cmd+Z, then reloads the cards keeping the selection in place.
+    func performMapaMutation(description: String,
+                             selectCardId: String? = nil,
+                             onReloaded: @escaping @MainActor () -> Void = {},
+                             mutation: @escaping @MainActor () -> MapaUndoEntry?) {
+        guard let token: RunSessionGuard = .isServerEnabled else {
+            model.statusMessage = "AbacaMux is paused; reorganize is unavailable."
+            return
+        }
+        let selectedBefore = selectCardId ?? model.selectedCard?.id
+        Task { @MainActor in
+            var undoEntry: MapaUndoEntry?
+            var failure: String?
+            do {
+                try await runLightSession(.menuBarButton, token) {
+                    undoEntry = mutation()
+                }
+            } catch {
+                failure = error.localizedDescription
+            }
+            if let undoEntry {
+                undoStack.push(undoEntry)
+                model.undoDescription = undoEntry.description
+                model.statusMessage = description
+            } else if let failure {
+                model.statusMessage = failure
+            }
+            await reloadCards(selecting: selectedBefore)
+            onReloaded()
+        }
+    }
+
+    func reloadCards(selecting cardId: String?) async {
+        guard isMapaActive else { return }
+        let cards = await loadCardsForReload()
+        guard isMapaActive else { return }
+        let tileBefore = model.selectedTileId
+        model.cards = cards
+        if let cardId, let index = model.filteredCards.firstIndex(where: { $0.id == cardId }) {
+            model.selection = index
+        } else {
+            model.selection = min(model.selection, max(0, model.filteredCards.count - 1))
+        }
+        if let tileBefore, model.selectedCard?.tiles.contains(where: { $0.id == tileBefore }) == true {
+            model.selectedTileId = tileBefore
+        } else if model.selectedCard?.tiles.contains(where: { $0.id == tileBefore }) != true {
+            model.selectedTileId = nil
+        }
+    }
+
+    func undoLastMapaAction() {
+        guard let entry = undoStack.pop() else {
+            model.statusMessage = "Nothing to undo in this Mapa session."
+            return
+        }
+        model.undoDescription = undoStack.last?.description
+        guard let token: RunSessionGuard = .isServerEnabled else { return }
+        let selectedBefore = model.selectedCard?.id
+        Task { @MainActor in
+            var landed = false
+            try? await runLightSession(.menuBarButton, token) {
+                landed = entry.undo()
+            }
+            model.statusMessage = landed ? "Undid: \(entry.description)" : "Could not undo: \(entry.description)"
+            await reloadCards(selecting: selectedBefore)
+        }
+    }
+
+    /// Drag/keyboard window move. A zone on a target tile splits, swaps or
+    /// tab-joins there; no zone appends to the workspace. Tab-group tiles
+    /// carry their whole group; floating windows stay floating.
+    func moveMapaWindow(windowId: UInt32, tabCount: Int, to target: MapaDropTarget) {
+        performMapaMutation(description: "Moved window to \(target.cardId)", selectCardId: target.cardId) {
+            guard let sourceWindow = Window.get(byId: windowId),
+                  let targetWorkspace = Workspace.existing(byName: target.cardId)
+            else { return nil }
+            let subject: WindowDragSubject = tabCount > 1 ? .group : .window
+            let sourceNode = dragSubjectNode(for: sourceWindow, subject: subject)
+            let sourceWorkspaceName = sourceNode.nodeWorkspace?.name
+            let originalParent = sourceNode.parent
+            let originalIndex = sourceNode.ownIndex ?? INDEX_BIND_LAST
+            guard sourceWorkspaceName != nil else { return nil }
+            syncClosedWindowsCacheToCurrentWorld()
+            suppressPostDragAxObserverEvents(for: sourceNode.allLeafWindowsRecursive.map(\.windowId))
+            let applied: Bool
+            if sourceWindow.isFloating || target.tileId == nil || target.zone == nil {
+                applySidebarWorkspaceMove(sourceNode: sourceNode, sourceWindow: sourceWindow,
+                                          targetWorkspace: targetWorkspace)
+                applied = true
+            } else if let tileId = target.tileId, let targetWindow = Window.get(byId: tileId),
+                      targetWindow !== sourceWindow {
+                applied = switch target.zone {
+                    case .left, .right, .top, .bottom:
+                        target.zone?.stackSplitPosition.map {
+                            applyWindowStackSplitDragIntent(sourceWindow: sourceWindow, sourceSubject: subject,
+                                                            targetWindow: targetWindow, position: $0)
+                        } ?? false
+                    case .middle:
+                        applyWindowSwapDragIntent(sourceWindow: sourceWindow, sourceSubject: subject,
+                                                  targetWindow: targetWindow)
+                    case .tab:
+                        subject == .window
+                            ? { createOrAppendWindowTabStack(sourceWindow: sourceWindow, onto: targetWindow); return true }()
+                            : false
+                    case nil:
+                        false
+                }
+            } else {
+                applied = false
+            }
+            guard applied else { return nil }
+            return MapaUndoEntry(description: "move window back to \(sourceWorkspaceName ?? "its workspace")") {
+                guard let window = Window.get(byId: windowId) else { return false }
+                let node = dragSubjectNode(for: window, subject: subject)
+                syncClosedWindowsCacheToCurrentWorld()
+                suppressPostDragAxObserverEvents(for: node.allLeafWindowsRecursive.map(\.windowId))
+                if let originalParent, originalParent.nodeWorkspace != nil {
+                    node.bind(to: originalParent, adaptiveWeight: WEIGHT_AUTO, index: originalIndex)
+                } else if let sourceWorkspaceName, let workspace = Workspace.existing(byName: sourceWorkspaceName) {
+                    applySidebarWorkspaceMove(sourceNode: node, sourceWindow: window, targetWorkspace: workspace)
+                } else {
+                    return false
+                }
+                return true
+            }
+        }
+    }
+
+    func reorderMapaWorkspace(cardId: String, before targetCardId: String?) {
+        performMapaMutation(description: "Reordered \(cardId)", selectCardId: cardId) {
+            guard let workspace = Workspace.existing(byName: cardId) else { return nil }
+            let orderBefore = orderedWorkspacesForPresentation().map(\.name)
+            guard let indexBefore = orderBefore.firstIndex(of: cardId) else { return nil }
+            let neighborBefore: String? = orderBefore.indices.contains(indexBefore + 1) ? orderBefore[indexBefore + 1] : nil
+            let target = targetCardId.flatMap { Workspace.existing(byName: $0) }
+            guard moveWorkspaceInOrder(workspace, before: target) else { return nil }
+            return MapaUndoEntry(description: "reorder \(cardId) back") {
+                guard let workspace = Workspace.existing(byName: cardId) else { return false }
+                let neighbor = neighborBefore.flatMap { Workspace.existing(byName: $0) }
+                return moveWorkspaceInOrder(workspace, before: neighbor)
+            }
+        }
+    }
+
+    func reorderMapaWorkspace(cardId: String, by offset: Int) {
+        performMapaMutation(description: "Reordered \(cardId)", selectCardId: cardId) {
+            guard let workspace = Workspace.existing(byName: cardId),
+                  moveWorkspaceInOrder(workspace, by: offset)
+            else { return nil }
+            return MapaUndoEntry(description: "reorder \(cardId) back") {
+                guard let workspace = Workspace.existing(byName: cardId) else { return false }
+                return moveWorkspaceInOrder(workspace, by: -offset)
+            }
+        }
+    }
+
+    func createMapaWorkspace() {
+        let existingIds = Set(model.cards.map(\.id))
+        var createdName: String?
+        performMapaMutation(description: "Created workspace", onReloaded: { [weak self] in
+            // Select and rename the new space right away.
+            guard let self, let createdName else { return }
+            Task { @MainActor in
+                await self.reloadCards(selecting: createdName)
+                if let card = self.model.selectedCard, card.id == createdName {
+                    self.beginRename(card)
+                }
+            }
+        }) {
+            let workspace = getOrCreateAdjacentBlankWorkspace(
+                projectId: workspaceProjectDefaultId,
+                monitor: focus.workspace.workspaceMonitor)
+            let name = workspace.name
+            createdName = name
+            let wasExisting = existingIds.contains(name)
+            guard !wasExisting else { return nil }
+            return MapaUndoEntry(description: "remove created workspace \(name)") {
+                guard let workspace = Workspace.existing(byName: name),
+                      workspace.allLeafWindowsRecursive.isEmpty
+                else { return false }
+                try? deleteWorkspace(workspace)
+                return Workspace.existing(byName: name) == nil
+            }
+        }
+    }
+
+    /// Empty spaces close at once; with windows, the first call arms the
+    /// confirmation (windows move to the neighboring workspace, as in the
+    /// old sidebar delete) and the second call closes.
+    func closeMapaWorkspace(cardId: String) {
+        guard let card = model.cards.first(where: { $0.id == cardId }) else { return }
+        if !card.tiles.isEmpty, model.confirmCloseCardId != cardId {
+            model.confirmCloseCardId = cardId
+            model.statusMessage = "Close \(card.displayName)? Its \(card.tiles.count) window(s) move to the neighboring workspace. Press ⌘⌫ or Enter to confirm, Esc to cancel."
+            return
+        }
+        model.confirmCloseCardId = nil
+        let windowIds = card.tiles.map(\.id)
+        let label = config.workspaceSidebar.workspaceLabels[cardId]
+        let order = model.cards.map(\.id)
+        let neighbor: String? = order.firstIndex(of: cardId).flatMap { index in
+            order.indices.contains(index + 1) ? order[index + 1] : nil
+        }
+        performMapaMutation(description: "Closed \(card.displayName)") {
+            guard Workspace.existing(byName: cardId) != nil else { return nil }
+            do {
+                try deleteWorkspaceForSidebar(workspaceName: cardId)
+            } catch {
+                return nil
+            }
+            return MapaUndoEntry(description: "reopen \(card.displayName)") {
+                let workspace = Workspace.get(byName: cardId)
+                workspace.assignProject(workspaceProjectDefaultId)
+                workspace.seedMonitorIfNeeded(focus.workspace.workspaceMonitor)
+                for windowId in windowIds {
+                    guard let window = Window.get(byId: windowId) else { continue }
+                    let node = dragSubjectNode(for: window, subject: .window)
+                    applySidebarWorkspaceMove(sourceNode: node, sourceWindow: window, targetWorkspace: workspace)
+                }
+                if let label {
+                    try? renameWorkspaceForSidebar(workspaceName: cardId, displayName: label)
+                }
+                if let neighbor, let target = Workspace.existing(byName: neighbor) {
+                    _ = moveWorkspaceInOrder(workspace, before: target)
+                }
+                return true
+            }
+        }
+    }
+
+    func renameMapaWorkspace(cardId: String, displayName: String) {
+        let previousLabel = config.workspaceSidebar.workspaceLabels[cardId]
+        let previousDisplay = model.cards.first(where: { $0.id == cardId })?.displayName ?? cardId
+        performMapaMutation(description: "Renamed to \(displayName)", selectCardId: cardId) {
+            do {
+                try renameWorkspaceForSidebar(workspaceName: cardId, displayName: displayName)
+            } catch {
+                return nil
+            }
+            return MapaUndoEntry(description: "rename back to \(previousDisplay)") {
+                if let previousLabel {
+                    try? renameWorkspaceForSidebar(workspaceName: cardId, displayName: previousLabel)
+                } else {
+                    try? resetWorkspaceSidebarName(workspaceName: cardId)
+                }
+                return true
+            }
+        }
+    }
+}

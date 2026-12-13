@@ -122,6 +122,11 @@ final class MapaModel {
     var renameText = ""
     /// 0 at presentation, animated to 1 with the WindowMotion glide.
     var openingProgress: Double = 1
+    /// Card armed for close confirmation (it has windows).
+    var confirmCloseCardId: String?
+    var statusMessage: String?
+    /// Description of the last reorganize action Cmd+Z would undo.
+    var undoDescription: String?
 
     var filteredCards: [MapaWorkspaceCard] { mapaFilterCards(cards, query: query) }
 
