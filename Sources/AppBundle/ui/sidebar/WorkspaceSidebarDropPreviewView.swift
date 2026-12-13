@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 struct WorkspaceSidebarDropPreviewView: View {
+    @SidebarColors var sidebarColors: WorkspaceSidebarPalette
     let preview: WorkspaceSidebarDropPreviewViewModel
     let rowHeight: CGFloat
 
@@ -23,18 +24,18 @@ struct WorkspaceSidebarDropPreviewView: View {
     }
 
     private var newWorkspacePreview: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: SpacingToken.xxs) {
             HStack(spacing: workspaceSidebarHeaderSpacing) {
                 Text("New Workspace")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.85))
+                    .font(.system(size: TypographyToken.title, weight: .semibold))
+                    .foregroundStyle(sidebarColors.text(opacity: 0.85))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 0)
                 Text("\(preview.windowCount)")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: TypographyToken.body, weight: .medium))
                     .monospacedDigit()
-                    .foregroundStyle(Color.white.opacity(0.35))
+                    .foregroundStyle(sidebarColors.text(opacity: 0.35))
             }
             .padding(.leading, workspaceSidebarHeaderRowLeadingPadding)
             .padding(.trailing, workspaceSidebarRowHorizontalPadding)
@@ -44,12 +45,12 @@ struct WorkspaceSidebarDropPreviewView: View {
             previewRows
                 .padding(.leading, workspaceSidebarWindowRowsLeadingIndent)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, SpacingToken.xs)
         .padding(.horizontal, workspaceSidebarSectionInnerHorizontalInset)
-        .background(sectionShape.fill(Color.white.opacity(0.015)))
+        .background(sectionShape.fill(sidebarColors.foreground.opacity(GlassToken.fillFaint)))
         .overlay {
             sectionShape.strokeBorder(
-                Color.white.opacity(0.42),
+                sidebarColors.foreground.opacity(0.42),
                 style: StrokeStyle(lineWidth: 1, dash: [5, 3])
             )
         }
@@ -60,7 +61,7 @@ struct WorkspaceSidebarDropPreviewView: View {
     @ViewBuilder
     private var previewRows: some View {
         if preview.isTabGroup {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: SpacingToken.xxs) {
                 tabGroupHeaderRow
                 ForEach(Array(preview.tabItems.enumerated()), id: \.offset) { _, tab in
                     singleWindowRow(
@@ -68,7 +69,7 @@ struct WorkspaceSidebarDropPreviewView: View {
                         appBundleIdentifier: tab.appBundleIdentifier,
                         appBundlePath: tab.appBundlePath
                     )
-                    .padding(.leading, 14)
+                    .padding(.leading, SpacingToken.m)
                 }
             }
         } else {
@@ -82,7 +83,7 @@ struct WorkspaceSidebarDropPreviewView: View {
 
     private var tabGroupHeaderRow: some View {
         let icons = preview.tabItems.map { ($0.appBundleIdentifier, $0.appBundlePath) }
-        return HStack(spacing: 6) {
+        return HStack(spacing: SpacingToken.s) {
             if !icons.isEmpty {
                 HStack(spacing: -3) {
                     ForEach(Array(icons.prefix(4).enumerated()), id: \.offset) { _, icon in
@@ -97,20 +98,20 @@ struct WorkspaceSidebarDropPreviewView: View {
                 }
             }
             Text(preview.label)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.82))
+                .font(.system(size: TypographyToken.headline, weight: .semibold))
+                .foregroundStyle(sidebarColors.text(opacity: 0.82))
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
             Text("\(preview.windowCount)")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.50))
+                .font(.system(size: TypographyToken.footnote, weight: .medium))
+                .foregroundStyle(sidebarColors.text(opacity: 0.50))
         }
         .padding(.horizontal, workspaceSidebarRowHorizontalPadding)
-        .padding(.vertical, 1)
+        .padding(.vertical, SpacingToken.xxs)
         .frame(height: rowHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(rowShape.fill(Color.white.opacity(0.085)))
+        .background(rowShape.fill(sidebarColors.foreground.opacity(0.11)))
     }
 
     private func singleWindowRow(
@@ -118,7 +119,7 @@ struct WorkspaceSidebarDropPreviewView: View {
         appBundleIdentifier: String?,
         appBundlePath: String?
     ) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: SpacingToken.s) {
             if let icon = appIconImage(bundleIdentifier: appBundleIdentifier, bundlePath: appBundlePath) {
                 Image(nsImage: icon)
                     .resizable()
@@ -127,16 +128,16 @@ struct WorkspaceSidebarDropPreviewView: View {
                     .cornerRadius(3)
             }
             Text(title)
-                .font(.system(size: 12.5, weight: .regular))
-                .foregroundStyle(Color.white.opacity(0.78))
+                .font(.system(size: TypographyToken.body, weight: .regular))
+                .foregroundStyle(sidebarColors.text(opacity: 0.78))
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, workspaceSidebarRowHorizontalPadding)
-        .padding(.vertical, 1)
+        .padding(.vertical, SpacingToken.xxs)
         .frame(height: rowHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(rowShape.fill(Color.white.opacity(0.06)))
+        .background(rowShape.fill(sidebarColors.foreground.opacity(0.06)))
     }
 }

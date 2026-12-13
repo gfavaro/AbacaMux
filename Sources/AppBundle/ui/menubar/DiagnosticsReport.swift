@@ -1,0 +1,220 @@
+import AppKit
+import Common
+
+/// The doctor report text plus whether it contains an error. Errors are
+/// the failure class that makes `winmuxx doctor` exit non-zero: an invalid
+/// or unreadable config file, a recorded config reload failure, and
+/// missing Accessibility permission (without which window management
+/// cannot work). Warnings — a missing config file, config warnings,
+/// conflicting window managers, unavailable shortcuts — are reported in
+/// the text but do not set `hasError`.
+struct DiagnosticsReport {
+    let text: String
+    let hasError: Bool
+}
+
+@MainActor
+func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted()) async -> DiagnosticsReport {
+    var hasError = false
+    let io = CmdIo(stdin: .emptyStdin)
+    io.out("WinMuxX doctor — git \(gitShortHash)")
+    io.out("")
+
+    io.out("Configuration:")
+    io.out("  loaded: \(configUrl.path)")
+    io.out("  active mode: \(activeMode ?? "none")")
+    io.out("  keyboard shortcuts: \(TrayMenuModel.shared.shortcutHealth == .available ? "available" : "WARNING — side-filtered shortcuts or mode exit may be unavailable")")
+    io.out("  default root layout: \(config.defaultRootContainerLayout)")
+    io.out("  enabled: \(TrayMenuModel.shared.isEnabled)")
+    io.out("  crash recovery: \(WindowRecoveryController.shared.diagnosticSummary)")
+    io.out("  workspace restoration: \(pendingRestartWindowCount) saved windows awaiting a unique match")
+    pendingRestartSummaryLines().forEach { io.out($0) }
+    let learned = MacWindow.allWindows.filter { !$0.learnedMinimum.isEmpty }
+    io.out("  learned minimum sizes: \(learned.count) windows (persisted observations used by layout fitting)")
+    for window in learned.sorted(by: { $0.windowId < $1.windowId }) {
+        let minimum = window.learnedMinimum.size
+        io.out("    window \(window.windowId): width=\(minimum.width) height=\(minimum.height)pt (0 = unknown)")
+    }
+    let work = runtime.workMetrics.snapshot()
+    io.out("Runtime work measurements: \(runtime.workMetrics.isRecording ? "recording" : "off (winmuxx debug-windows --events-start records AX queue waits)")")
+    io.out("  Instrumented AX calls: \(work.operations.values.reduce(0, +)) (reads/writes only; direct AX paths are not all counted)")
+    io.out("  AX failures: \(work.failures); bounded samples dropped: \(work.droppedSamples)")
+    for (kind, samples) in work.durationsMilliseconds.sorted(by: { $0.key < $1.key }) where !samples.isEmpty {
+        let sorted = samples.sorted()
+        let p50 = sorted[(sorted.count - 1) / 2]
+        let p95 = sorted[min(sorted.count - 1, Int(ceil(Double(sorted.count) * 0.95)) - 1)]
+        let max = sorted.last ?? 0
+        io.out(String(format: "  %@: n=%d p50=%.2fms p95=%.2fms max=%.2fms", kind, sorted.count, p50, p95, max))
+    }
+    if !FileManager.default.fileExists(atPath: configUrl.path) {
+        io.out("  file validation: WARNING — file is missing; running config retained")
+    } else {
+        do {
+            let text = try String(contentsOf: configUrl, encoding: .utf8)
+            let (_, errors) = parseConfig(text)
+            if !errors.isEmpty { hasError = true }
+            io.out(errors.isEmpty ? "  file validation: valid" : "  file validation: ERROR (running config retained)\n" + errors.map(\.description).joined(separator: "\n"))
+        } catch {
+            hasError = true
+            io.out("  file validation: ERROR — unable to read file (running config retained): \(error.localizedDescription)")
+        }
+    }
+    for warning in configWarnings(config) {
+        io.out("  WARNING: \(warning)")
+    }
+    if let error = lastConfigReloadError {
+        // Same failure class as an invalid file: the config on disk was
+        // rejected and the running config retained, even if the file has
+        // since been fixed (the next successful reload clears this).
+        hasError = true
+        io.out("  last reload error: \(error)")
+    }
+    io.out("")
+
+    let conflicts = runningOtherWindowManagers()
+    io.out("Other window managers:")
+    io.out(conflicts.isEmpty ? "  none detected" : conflicts.map { "  WARNING: \($0) is running; window management may conflict" }.joined(separator: "\n"))
+    io.out("  macOS automatically rearranges Spaces: \(dockDiagnosticSetting("mru-spaces"))")
+    io.out("  macOS switches to an app's Space on activation: \(dockDiagnosticSetting("workspaces-auto-swoosh"))")
+    io.out("  macOS displays have separate Spaces: \(separateSpacesDiagnosticSetting())")
+    io.out("  These settings are informational; WinMuxX does not change them.")
+    io.out("")
+    io.out("Private API paths:")
+    io.out("  WindowServer frame read: \(MacWindow.allWindows.first.map { String(describing: privateWindowFrameDiagnostic($0.windowId)) } ?? "inconclusive (no tracked window)")")
+    io.out("  Borders: \(WindowBorderController.shared.backendDiagnosticSummary)")
+    io.out("")
+
+    let dock = DockWorkspaceSwipeSource.shared
+    io.out("Workspace swipes: enabled=\(config.workspaceSwipe.enabled) vertical=\(dock.readsVertical ? "macos-swipe" : "off") scrolling=\(dock.readsHorizontal ? "macos-swipe" : "off") macOS=\(dock.status) tapTimeouts=\(dock.tapTimeouts)")
+    for (axis, swipe) in [("up/down", dock.verticalSummary), ("left/right", dock.horizontalSummary)] {
+        io.out(String(format: "Last macOS %@ swipe: %@ samples=%d maxProgress=%.3f finalProgress=%.3f velocity=%.2f endVelocity=%.2f",
+                      axis, swipe.outcome, swipe.samples, swipe.maximumProgress, swipe.finalProgress, swipe.velocity, swipe.endVelocity))
+    }
+    let scrolling = focus.workspace
+    if scrolling.arrangement == .scrolling {
+        let shares = scrolling.scrollingColumns.map { $0.scrollingColumnWidth.map { String(format: "%.3f", $0) } ?? "default" }
+        io.out("Scrolling: offset=\(Int(scrolling.scrollingState.offset)) columns=[\(shares.joined(separator: ", "))] pinned=\(scrolling.pinnedScrollingColumn != nil)")
+        // Each column's windows, top to bottom, so a stack shows as one entry.
+        let windows = scrolling.scrollingColumns.map { $0.allLeafWindowsRecursive.map { String($0.windowId) }.joined(separator: "/") }
+        io.out("Scrolling columns: \(windows.joined(separator: " | "))")
+    }
+    io.out("Last Scrolling edge drag: \(lastScrollingMouseResize)")
+    for (stage, samples) in WorkspaceMotionDiagnostics.samples.sorted(by: { $0.key < $1.key }) where !samples.isEmpty {
+        io.out("\(stage): \(percentileSummary(samples)) (submission/layout, not screen presentation)")
+    }
+    if !accessibilityTrusted { hasError = true }
+    diagnosticsPermissionLines(accessibilityTrusted: accessibilityTrusted).forEach { io.out($0) }
+    io.out("")
+
+    io.out("Monitors (system window corner radius: \(systemWindowCornerRadius())pt):")
+    for monitor in sortedMonitors {
+        let active = monitor.activeWorkspace.name
+        io.out("  [\(monitor.monitorAppKitNsScreenScreensId)] \(monitor.name) \(Int(monitor.rect.width))x\(Int(monitor.rect.height))\(monitor.isMain ? " (main)" : "") activeWorkspace=\(active)")
+    }
+    io.out("")
+
+    let workspaces = Workspace.all
+    io.out("State: \(workspaces.count) workspaces, \(MacWindow.allWindows.count) windows, focus=\(focus.windowOrNil?.windowId.description ?? "none") (workspace \(focus.workspace.name))")
+    io.out("")
+
+    // Per-app AX latency: time a trivial round-trip to each app's AX thread. Apps near the
+    // 1s messaging timeout are the ones that make the whole system feel slow.
+    io.out("Per-app AX latency (slowest first):")
+    var rows: [(name: String, ms: Double, windows: Int)] = []
+    for (_, app) in MacApp.allAppsMap {
+        let name = app.nsApp.localizedName ?? app.rawAppBundleId ?? String(app.pid)
+        let start = ContinuousClock.now
+        let windowCount = (try? await app.getAxWindowsCount()) ?? -1
+        let elapsed = start.duration(to: ContinuousClock.now)
+        let ms = Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
+        rows.append((name, ms, windowCount))
+    }
+    for row in rows.sorted(by: { $0.ms > $1.ms }) {
+        let flag = row.ms > 100 ? "  <-- SLOW" : ""
+        let windows = row.windows >= 0 ? "\(row.windows)" : "error"
+        io.out("  \(String(format: "%7.1f", row.ms))ms  \(row.name) (\(windows) ax windows)\(flag)")
+    }
+    io.out("")
+
+    io.out("Window reachability:")
+    let tracked = MacWindow.allWindows.sorted { $0.windowId < $1.windowId }
+    var findings: [WindowReachabilityFinding] = []
+    var probedPids: [pid_t] = []
+    var unresponsivePids: Set<pid_t> = []
+    for window in tracked {
+        let pid = window.app.pid
+        // One unanswered app costs its timeout once, not once per window.
+        let reachability = unresponsivePids.contains(pid)
+            ? .unknown("the app did not answer earlier in this report")
+            : await window.macApp.axWindowReachability(window.windowId)
+        if case .unknown = reachability { unresponsivePids.insert(pid) }
+        guard reachability != .reachable else { continue }
+        findings.append(WindowReachabilityFinding(windowId: window.windowId,
+            appName: window.macApp.name ?? window.app.rawAppBundleId ?? String(pid),
+            workspace: window.nodeWorkspace?.name, windowServerFrame: windowServerFrame(window.windowId),
+            reachability: reachability, liveAppRegistered: MacApp.allAppsMap[pid].map { !$0.isRetired } ?? false))
+        if !probedPids.contains(pid) { probedPids.append(pid) }
+    }
+    let serverWindows = probedPids.isEmpty ? [] : windowServerWindows()
+    var details: [AppReachabilityDetail] = []
+    for pid in probedPids {
+        // Probe the live registration: a retired object has no AX thread to ask.
+        let app = MacApp.allAppsMap[pid] ?? MacWindow.allWindows.first { $0.app.pid == pid }?.macApp
+        details.append(AppReachabilityDetail(appName: app?.name ?? String(pid),
+            axWindows: unresponsivePids.contains(pid) ? nil : ((try? await app?.probeAxWindows(limit: 12)) ?? []),
+            windowServerWindows: serverWindows.filter { $0.pid == pid }.map(\.summary)))
+    }
+    for line in windowReachabilityReport(trackedCount: tracked.count, findings: findings, details: details) { io.out(line) }
+    return DiagnosticsReport(text: io.stdout.joined(separator: "\n"), hasError: hasError)
+}
+
+/// Normal-layer windows WindowServer holds, on screen or not, read once per report.
+/// Nearest-rank percentiles; p99 shows the rare stalls p95 hides.
+func percentileSummary(_ samples: [Double]) -> String {
+    let sorted = samples.sorted()
+    func rank(_ p: Double) -> Double { sorted[max(0, Int(ceil(Double(sorted.count) * p)) - 1)] }
+    return String(format: "count=%d p50=%.1fms p95=%.1fms p99=%.1fms", sorted.count, sorted[(sorted.count - 1) / 2], rank(0.95), rank(0.99))
+}
+
+private func windowServerWindows() -> [(pid: pid_t, summary: WindowServerWindowSummary)] {
+    let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    return info.compactMap { entry in
+        guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t, (entry[kCGWindowLayer as String] as? Int) == 0,
+              let id = entry[kCGWindowNumber as String] as? UInt32,
+              let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
+              let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+        return (pid, WindowServerWindowSummary(id: id, frame: frame, onScreen: (entry[kCGWindowIsOnscreen as String] as? Bool) ?? false))
+    }
+}
+
+func otherTilingManagers(_ bundleIds: [String]) -> [String] {
+    let names = [
+        "com.knollsoft.Rectangle": "Rectangle", "com.knollsoft.RectanglePro": "Rectangle Pro",
+        "com.amethyst.Amethyst": "Amethyst", "bobko.aerospace": "AeroSpace", "com.nikitabobko.AeroSpace": "AeroSpace",
+        "com.brnbw.dinky": "Dinky",
+        "com.hegenberg.BetterTouchTool": "BetterTouchTool",
+        "com.hegenberg.BetterSnapTool": "BetterSnapTool", "com.crowdcafe.windowmagnet": "Magnet",
+    ]
+    return Set(bundleIds.compactMap { names[$0] }).sorted()
+}
+
+private func dockDiagnosticSetting(_ key: String) -> String {
+    guard let value = CFPreferencesCopyAppValue(key as CFString, "com.apple.dock" as CFString) as? Bool else {
+        return "not explicitly set (macOS default)"
+    }
+    return value ? "on" : "off"
+}
+
+private func separateSpacesDiagnosticSetting() -> String {
+    guard let spans = CFPreferencesCopyAppValue("spans-displays" as CFString, "com.apple.spaces" as CFString) as? Bool else {
+        return "not explicitly set (macOS default)"
+    }
+    return spans ? "off" : "on"
+}
+
+/// The doctor report prints these; the fork installer checks them.
+@MainActor
+func diagnosticsPermissionLines(accessibilityTrusted: Bool = AXIsProcessTrusted()) -> [String] {
+    ["Permissions:",
+     "  accessibility: \(accessibilityTrusted ? "granted" : "MISSING (required)")"]
+}

@@ -26,16 +26,6 @@ final class WindowDragCursorProxyPanel: NSPanelHud {
         hostingView.autoresizingMask = [.width, .height]
     }
 
-    func show(label: String, isGroup: Bool, mouseScreenPoint: CGPoint) {
-        updateContent(label: label, isGroup: isGroup)
-        proxySize = windowDragCursorProxySize(label: label)
-        updateFrame(mouseScreenPoint: mouseScreenPoint)
-        startFollowingMouseIfNeeded()
-        if !isVisible {
-            orderFrontRegardless()
-        }
-    }
-
     func show(preview: WorkspaceSidebarDropPreviewViewModel, mouseScreenPoint: CGPoint) {
         updateContent(preview: preview)
         proxySize = windowDragCursorProxySize(label: preview.label)
@@ -50,9 +40,12 @@ final class WindowDragCursorProxyPanel: NSPanelHud {
         guard currentContent != nil || isVisible else { return }
         stopFollowingMouse()
         currentContent = nil
+        hostingView.rootView = AnyView(EmptyView())
+        proxySize = .zero
         if isVisible {
             orderOut(nil)
         }
+        setContentSize(CGSize(width: 1, height: 1))
     }
 }
 struct WindowDragCursorProxyContent: Equatable {
@@ -68,13 +61,6 @@ struct WindowDragCursorProxyContent: Equatable {
 }
 
 extension WindowDragCursorProxyPanel {
-    func updateContent(label: String, isGroup: Bool) {
-        let nextContent = WindowDragCursorProxyContent(label: label, isGroup: isGroup)
-        guard currentContent != nextContent else { return }
-        hostingView.rootView = AnyView(WindowDragCursorProxyView(label: label, isGroup: isGroup))
-        currentContent = nextContent
-    }
-
     func updateContent(preview: WorkspaceSidebarDropPreviewViewModel) {
         let nextContent = WindowDragCursorProxyContent(
             label: preview.label,
@@ -87,8 +73,12 @@ extension WindowDragCursorProxyPanel {
     }
 }
 
+/// Room around the chip for its shadow.
+let windowDragCursorProxyShadowMargin: CGFloat = 12
+
 func windowDragCursorProxySize(label: String) -> CGSize {
-    CGSize(width: min(max(CGFloat(label.count) * 7 + 42, 96), 224), height: 28)
+    CGSize(width: min(max(CGFloat(label.count) * 7 + 42, 96), 224) + 2 * windowDragCursorProxyShadowMargin,
+           height: 28 + 2 * windowDragCursorProxyShadowMargin)
 }
 extension WindowDragCursorProxyPanel {
     func startFollowingMouseIfNeeded() {
@@ -107,7 +97,15 @@ extension WindowDragCursorProxyPanel {
             mouseScreenPoint: mouseScreenPoint,
             proxySize: proxySize,
         )
-        if frame.size == targetFrame.size {
+        if frame.size == targetFrame.size && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let origin = windowDragCursorProxySmoothedOrigin(
+                currentOrigin: frame.origin,
+                targetOrigin: targetFrame.origin,
+                // DisplayRefreshDriver already supplies a display-cadence tick.
+                deltaTime: 1.0 / 60.0,
+            )
+            setFrameOrigin(origin)
+        } else if frame.size == targetFrame.size {
             setFrameOrigin(targetFrame.origin)
         } else {
             setFrame(targetFrame, display: false, animate: false)

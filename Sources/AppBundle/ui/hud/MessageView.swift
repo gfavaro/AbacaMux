@@ -1,109 +1,115 @@
+import AppKit
 import Common
-import SwiftUI
 
+/// Presentation queue for modal alerts: one alert on screen at a time, the
+/// rest wait their turn instead of being dropped. Consecutive duplicates
+/// (the same config error reported by every reload) collapse into one.
+struct MessageQueue {
+    private(set) var presenting: Message?
+    private var waiting: [Message] = []
+
+    var waitingCount: Int { waiting.count }
+
+    /// Returns true when the caller should present `message` now.
+    mutating func enqueue(_ message: Message) -> Bool {
+        if presenting == message || waiting.contains(message) { return false }
+        if presenting == nil {
+            presenting = message
+            return true
+        }
+        waiting.append(message)
+        return false
+    }
+
+    /// The presenting alert was dismissed; returns the next one to present.
+    mutating func finishPresenting() -> Message? {
+        presenting = waiting.isEmpty ? nil : waiting.removeFirst()
+        return presenting
+    }
+
+    /// Drops everything still waiting (the presenting alert stays up until
+    /// the user dismisses it).
+    mutating func clearWaiting() {
+        waiting = []
+    }
+}
+
+/// Error/warning presentation. Errors are system alerts: native icon,
+/// title, informative text, and standard buttons — the box macOS itself
+/// would show. (The previous custom SwiftUI window with an editable text
+/// editor as its body was neither native-looking nor safe.)
 @MainActor
-public func getMessageWindow(messageModel: MessageModel) -> some Scene {
-    // Using SwiftUI.Window because another class in WinMux is already called Window
-    SwiftUI.Window(messageModel.message?.title ?? winMuxAppName, id: messageWindowId) {
-        MessageView(model: messageModel)
-            .onAppear {
-                // Set activation policy; otherwise, WinMux windows won't be able to receive focus and accept keyboard input
-                NSApp.setActivationPolicy(.accessory)
-                NSApplication.shared.windows.forEach {
-                    if $0.identifier?.rawValue == messageWindowId {
-                        $0.level = WinMuxPanelLayer.overlay.level
-                        $0.styleMask.remove(.miniaturizable) // Disable minimize button, because we don't unminimize the window on config error
-                    }
-                }
+public final class MessageModel {
+    public static let shared = MessageModel()
+    public var message: Message? = nil {
+        didSet {
+            guard !suppressEnqueue, !isUnitTest else { return }
+            if let message {
+                if queue.enqueue(message) { present(message) }
+            } else {
+                // Clearing the message (a successful reload) drops alerts
+                // still waiting behind the one on screen.
+                queue.clearWaiting()
             }
-        // .windowMinimizeBehavior(WindowInteractionBehavior.disabled) // SwiftUI way of hiding minimize button. Available only since macOS 15
-    }
-    .windowResizability(.contentMinSize)
-    //.windowLevel(.floating) //This might be the SwiftUI way of doing window level instead of the onAppear block above, but it's only available from macOS 15.0
-}
-
-public let messageWindowId = "\(winMuxAppName).messageView"
-
-struct MessageView: View {
-    @StateObject private var model: MessageModel
-    @Environment(\.dismiss) private var dismiss: DismissAction
-    @FocusState var focus: Bool
-
-    init(model: MessageModel) {
-        self._model = .init(wrappedValue: model)
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading) {
-            HStack(alignment: .center) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundColor(.yellow)
-                    .font(.system(size: 48))
-                Text("\(model.message?.description ?? "")")
-                    .padding(.horizontal)
-                    .focusable()
-            }
-            .padding()
-            ScrollView {
-                VStack(alignment: .leading) {
-                    HStack {
-                        let cancelOnEnterBinding: Binding<String> = Binding(
-                            get: { model.message?.body ?? "" },
-                            set: { newText in
-                                if let prev = model.message?.body.count(where: \.isNewline), newText.count(where: \.isNewline) > prev {
-                                    model.message = nil
-                                }
-                            },
-                        )
-                        TextEditor(text: cancelOnEnterBinding)
-                            .font(.system(size: 12).monospaced())
-                            .focused($focus)
-                        //  .onKeyPress(.return) { return .handled } // enter handling alternative. Only available since macOS 14
-                        Spacer()
-                    }
-                    Spacer()
-                }
-                .padding()
-            }
-            .background(Color(.controlBackgroundColor))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .padding(.horizontal)
-            HStack {
-                Spacer()
-                if let type = model.message?.type {
-                    switch type {
-                        case .config:
-                            reloadConfigButton(showShortcutGroup: true)
-                            openConfigButton(showShortcutGroup: true)
-                    }
-                }
-                let closeButton = Button("Close") { model.message = nil }.keyboardShortcut(.defaultAction)
-                shortcutGroup(label: Image(systemName: "return.left"), content: closeButton)
-            }
-            .padding()
-        }
-        .textSelection(.enabled)
-        .frame(minWidth: 480, maxWidth: 960, minHeight: 200)
-        .onChange(of: model.message) { message in
-            if message == nil {
-                self.dismiss()
-            }
-        }
-        .onDisappear {
-            // If user closes the screen with the macOS native close (x) button and then the error is still the same, this window will not appear again
-            model.message = nil
-        }
-        .onAppear {
-            focus = true
         }
     }
-}
-
-public final class MessageModel: ObservableObject {
-    @MainActor public static let shared = MessageModel()
-    @Published public var message: Message? = nil
+    private var queue = MessageQueue()
+    /// Set while mirroring the queue's presenting message back into
+    /// `message`, so that assignment does not enqueue it a second time.
+    private var suppressEnqueue = false
 
     private init() {}
+
+    @MainActor
+    private func present(_ message: Message) {
+        guard !isUnitTest else { return }
+        // Detached from the caller's session: present() is called from
+        // inside light sessions (config reload), and a synchronous
+        // runModal there wedges the whole session queue — every later
+        // CLI/installer command hangs until the user clicks. The session
+        // must complete; the alert lives on its own task.
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                if let next = self.queue.finishPresenting() {
+                    self.suppressEnqueue = true
+                    self.message = next
+                    self.suppressEnqueue = false
+                    self.present(next)
+                } else if self.message == message {
+                    self.suppressEnqueue = true
+                    self.message = nil
+                    self.suppressEnqueue = false
+                }
+            }
+
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = message.description
+            alert.informativeText = message.body
+
+            var reloadToken: RunSessionGuard?
+            if message.type == .config, let token = RunSessionGuard.isServerEnabled {
+                reloadToken = token
+                alert.addButton(withTitle: "Reload Config")
+            }
+            if message.type == .config {
+                alert.addButton(withTitle: "Open Config")
+            }
+            let closeButton = alert.addButton(withTitle: "Close")
+            closeButton.keyEquivalent = "\r"
+
+            alert.window.orderFrontRegardless()
+            let response = alert.runModal()
+            // Buttons answer in add order starting at alertFirstButtonReturn.
+            let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            if let reloadToken, index == 0 {
+                await runUnattendedLightSession(.menuBarButton, reloadToken) { _ = try await reloadConfig() }
+            } else if message.type == .config, index == (reloadToken == nil ? 0 : 1) {
+                openConfigFile()
+            }
+        }
+    }
 }
 
 public enum MessageType {

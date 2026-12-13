@@ -3,19 +3,31 @@ import Common
 import SwiftUI
 
 struct WorkspaceSidebarWorkspaceSection: View {
+    @SidebarColors var sidebarColors: WorkspaceSidebarPalette
     let workspace: WorkspaceSidebarWorkspaceViewModel
     let dragPreview: WorkspaceSidebarDropPreviewViewModel?
+    var reorderPreview: WorkspaceSidebarReorderPreview? = nil
+    var reorderDrag: WorkspaceSidebarReorderDragState? = nil
+    /// Any reorder drag is active (stable bool for bystander dimming).
+    var reorderActive: Bool = false
+    /// Slide-aside displacement while another workspace is carried past this card.
+    var reorderNeighborOffset: CGFloat = 0
+    /// Ripple delay for this card's slide-aside, by distance from the landing.
+    var reorderNeighborDelay: Double = 0
+    /// For the carried card: landing-adjusted offset still to glide after drop.
+    var reorderLandingResidual: CGSize = .zero
+    /// Landing-gap height for the insertion indicator (target card only).
+    var reorderLandingGapHeight: CGFloat = 0
     let expansionProgress: CGFloat
     let layout: WorkspaceSidebarConfiguration
     let emitsDropTarget: Bool
     let isFromOtherDisplay: Bool
     let isInUseOnOtherDisplay: Bool
+    /// The workspace another display is showing now; the row names that display.
+    var isShownOnOtherDisplay = false
     let isOnFocusedMonitor: Bool
     let allowsWorkspaceActivation: Bool
-    let isPinnedActiveWorkspace: Bool
     let isActiveOnTargetMonitor: Bool
-    let projectContextLabel: String?
-    let projectContextColor: Color?
     @Binding var renamingWorkspaceName: String?
     @Binding var renamingWorkspaceText: String
     let onBeginRenameWorkspace: @MainActor () -> Void
@@ -23,39 +35,44 @@ struct WorkspaceSidebarWorkspaceSection: View {
     let onCancelRenameWorkspace: @MainActor () -> Void
     let selectedSearchTarget: WorkspaceSidebarSearchSelection?
     let isSearchFiltering: Bool
-    @Binding var activeInUseOverrideWorkspaceName: String?
+    var searchTerms: [String] = []
     let actions: WorkspaceSidebarActions
+    /// Last header click, for double-click-to-rename (timestamp in the button action).
+    @State var lastHeaderClickAt: Date? = nil
 
-    @State var isHovered = false
+    var hoveredWorkspaceName: String? = nil
+    var isHovered: Bool { hoveredWorkspaceName == workspace.name }
     @State var hoveredWindowId: UInt32? = nil
     @State var hoveredTabGroupId: UInt32? = nil
     @State var isDropTargeted = false
     @State var isDropSettling = false
+    @State var reorderReleaseOffset: CGSize = .zero
+    @State var reorderReleaseTask: Task<Void, Never>?
+    @State var lastReorderDragTranslation: CGSize = .zero
+    @State var lastReorderReleaseResidual: CGSize = .zero
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
-    let headerHeight: CGFloat = workspaceSidebarWorkspaceSectionHeaderHeight
+    var compactMetrics: WorkspaceSidebarCompactMetrics { WorkspaceSidebarCompactMetrics(width: layout.collapsedWidth) }
+    var headerHeight: CGFloat { isRenamingWorkspace && !isCompact ? 56 : isCompact ? compactMetrics.headerHeight : workspaceSidebarWorkspaceSectionHeaderHeight } // 56 fits the two-row rename editor
     let rowHeight: CGFloat = workspaceSidebarWorkspaceRowHeight
 
     var contentWidth: CGFloat { workspaceSidebarContentWidth(expansionProgress, layout: layout) }
     var sectionWidth: CGFloat { workspaceSidebarSectionWidth(expansionProgress, layout: layout) }
     var isCompact: Bool { expansionProgress < workspaceSidebarRowsRevealProgress }
     var showsWindowRows: Bool { expansionProgress >= workspaceSidebarRowsRevealProgress }
-    var sectionMinHeight: CGFloat? {
-        if !isCompact, allowsWorkspaceActivation, isInUseOnOtherDisplay, workspace.items.isEmpty {
-            return workspaceSidebarInUseOverrideEmptySectionMinHeight
-        }
-        return nil
-    }
     var isDropTarget: Bool { dragPreview?.targetWorkspaceName == workspace.name }
     var activeSidebarDragSourceWindowId: UInt32? { dragPreview?.sourceWindowId }
-    var isShowingInUseOverlay: Bool { activeInUseOverrideWorkspaceName == workspace.name }
     var isSearchSelectedWorkspace: Bool { selectedSearchTarget == .workspace(workspace.name) }
     var isRenamingWorkspace: Bool { renamingWorkspaceName == workspace.name }
-    var inUseOverrideText: String {
+
+    var headerTitleText: String { let label = workspace.sidebarLabel.trimmingCharacters(in: .whitespacesAndNewlines); return label.isEmpty || parsePositiveWorkspaceDisplayIndex(label) != nil ? workspaceTitle(workspace.displayName) : label }
+    var hasRemovableLabel: Bool { let label = workspace.sidebarLabel.trimmingCharacters(in: .whitespacesAndNewlines); return !label.isEmpty && parsePositiveWorkspaceDisplayIndex(label) == nil }
+
+    var inUseOnOtherDisplayText: String {
         if let monitorName = workspace.monitorName, !monitorName.isEmpty {
-            return "In use on \(monitorName)"
+            return "On \(monitorName). Bring here?"
         }
-        return "In use on another display"
+        return "On another display. Bring here?"
     }
     var sectionShape: RoundedRectangle {
         RoundedRectangle(cornerRadius: workspaceSidebarSectionCornerRadius, style: .continuous)
@@ -63,31 +80,45 @@ struct WorkspaceSidebarWorkspaceSection: View {
 
     var body: some View {
         interactiveSectionContent
-            .padding(.vertical, isCompact ? 3 : 4)
-            .padding(.horizontal, workspaceSidebarSectionInnerHorizontalInset)
+            .id(WorkspaceSidebarSearchSelection.workspace(workspace.name))
+            .padding(.vertical, SpacingToken.xs)
+            .padding(.horizontal, isCompact ? compactMetrics.innerInset : workspaceSidebarSectionInnerHorizontalInset)
             .frame(width: sectionWidth, alignment: .leading)
-            .frame(minHeight: sectionMinHeight, alignment: .top)
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
-            .opacity(compactFocusOpacity)
+            .onChange(of: reorderDragTranslation) { handleReorderDragTranslationChange($0) }
             .contentShape(Rectangle())
             .contextMenu {
-                Button {
-                    debugWorkspaceSidebarRenameLog("workspaceContextRename workspace=\(workspace.name) displayName=\(workspace.displayName) compact=\(isCompact)")
-                    onBeginRenameWorkspace()
-                } label: {
-                    Text("Rename Workspace")
+                if let display = workspace.monitorName, !display.isEmpty {
+                    Text("Assigned display: \(display)")
+                }
+                if allowsWorkspaceActivation && sortedMonitors.count > 1 {
+                    Menu("Move to Display") {
+                        ForEach(Array(sortedMonitors.enumerated()), id: \.offset) { _, monitor in
+                            Button(monitor.name) {
+                                actions.send(.moveWorkspaceToDisplay(workspace.name,
+                                    displayUUID: monitor.displayUUID))
+                            }
+                        }
+                    }
+                    Divider()
+                }
+                if allowsWorkspaceActivation && (isFromOtherDisplay || isInUseOnOtherDisplay) {
+                    Button("Bring Here") { actions.send(.overrideWorkspaceInUse(workspace.name)) }
+                        .help("Bring this workspace to this display")
+                    Divider()
+                }
+                Button("Rename Workspace") { debugLog(.sidebarRename, "workspaceContextRename workspace=\(workspace.name)"); onBeginRenameWorkspace() }
+                Button("Set Shortcut…") { onBeginRenameWorkspace() }.help("Opens the rename editor with the Go shortcut recorder")
+                if hasRemovableLabel {
+                    Button("Remove Label") { actions.send(.resetWorkspaceLabel(workspace.name)) }
                 }
                 Divider()
-                Button(role: .destructive) {
-                    actions.send(.deleteWorkspace(workspace.name))
-                } label: {
-                    Text("Delete Workspace")
-                }
-            }
-            .onHover { hover in
-                isHovered = hover
-                actions.hoverWorkspace(workspace.name, hover)
+                // No "Change Number": numbering is positional, so the number
+                // follows the card's place in the order — drag (or VoiceOver
+                // Move Up/Down) to renumber. The old item wrote a stable number
+                // the positional allocation ignores, so it did nothing.
+                Button("Delete Workspace", role: .destructive) { actions.send(.deleteWorkspace(workspace.name)) }
             }
             .onDrop(of: [workspaceSidebarDragPayloadType], delegate: WorkspaceSidebarDropDelegate(
                 target: .workspace(workspace.name),
@@ -96,10 +127,8 @@ struct WorkspaceSidebarWorkspaceSection: View {
                 isTargeted: $isDropTargeted,
                 isSettling: $isDropSettling,
             ))
-            .help(isInUseOnOtherDisplay ? inUseOverrideText : workspace.displayName)
-            .zIndex(isDropTarget ? 1 : 0)
-            .animation(.spring(response: 0.2, dampingFraction: 0.82), value: dragPreview)
-            .animation(.spring(response: 0.2, dampingFraction: 0.82), value: expansionProgress)
+            .help(isInUseOnOtherDisplay ? inUseOnOtherDisplayText : headerTitleText)
+            .zIndex(isReorderDragSource ? 10 : (isDropTarget ? 1 : 0))
             .animation(reduceMotion ? workspaceSidebarReducedMotionHoverAnimation : workspaceSidebarHoverAnimation, value: isHovered)
             .animation(reduceMotion ? workspaceSidebarReducedMotionHoverAnimation : workspaceSidebarHoverAnimation, value: hoveredWindowId)
             .animation(reduceMotion ? workspaceSidebarReducedMotionHoverAnimation : workspaceSidebarHoverAnimation, value: hoveredTabGroupId)
@@ -107,41 +136,75 @@ struct WorkspaceSidebarWorkspaceSection: View {
             .background {
                 ZStack {
                     sectionBackground
-                if !isCompact && allowsWorkspaceActivation {
-                    sectionActivationButton
-                }
+                    if !isCompact && allowsWorkspaceActivation {
+                        sectionActivationButton
+                    }
                 }
             }
-            .overlay(alignment: .center) {
-                inUseOverrideOverlay
-                    .opacity(allowsWorkspaceActivation && isShowingInUseOverlay ? 1 : 0)
-                    .allowsHitTesting(allowsWorkspaceActivation && isShowingInUseOverlay)
-                    .zIndex(5)
+            .onHover { hover in
+                actions.hoverWorkspace(workspace.name, hover)
             }
-            .shadow(
-                color: isDropTarget ? Color.white.opacity(0.16) : .clear,
-                radius: isDropTarget ? 12 : 0
-            )
+            .overlay(alignment: reorderPreview?.placeAfter == true ? .bottom : .top) {
+                WorkspaceSidebarReorderLandingSlot(preview: reorderPreview, workspaceName: workspace.name, gapHeight: reorderLandingGapHeight)
+            }
+            // Quick fade synced with the near-instant neighbor slide.
+            .animation(reduceMotion ? nil : MotionToken.quick, value: reorderPreview?.targetWorkspaceName)
             .background {
                 GeometryReader { geometry in
+                    // Publish the RESTING frame: visual offsets (carried,
+                    // release glide, slide-aside) are subtracted back out so
+                    // drop targets stay on the resting layout.
                     Color.clear.preference(
                         key: WorkspaceSidebarDropTargetPreferenceKey.self,
                         value: emitsDropTarget ? [WorkspaceSidebarDropTargetFrame(
                             kind: .workspace(workspace.name),
-                            frame: geometry.frame(in: .named("workspaceSidebarContent")),
+                            frame: geometry.frame(in: .named("workspaceSidebarContent"))
+                                .offsetBy(
+                                    dx: -((reorderDragTranslation?.width ?? 0) + reorderReleaseOffset.width),
+                                    dy: -((reorderDragTranslation?.height ?? 0) + reorderReleaseOffset.height + reorderNeighborOffset),
+                                ),
                         )] : [],
                     )
                 }
             }
+            // Outermost: transforms wrap the ENTIRE card incl. backgrounds.
+            .modifier(WorkspaceSidebarSectionAnimations(
+                dragPreview: dragPreview,
+                reorderPreview: reorderPreview,
+                reorderNeighborOffset: reorderNeighborOffset,
+                reorderNeighborDelay: reorderNeighborDelay,
+                isReorderDragSource: isReorderDragSource,
+                isReorderActive: isAnyReorderActive,
+                expansionProgress: expansionProgress,
+                carriedOffset: CGSize(
+                    width: (reorderDragTranslation?.width ?? 0) + reorderReleaseOffset.width,
+                    height: (reorderDragTranslation?.height ?? 0) + reorderReleaseOffset.height + reorderNeighborOffset,
+                ),
+                opacityFactor: compactFocusOpacity * (isReorderDragSource ? 1 : (isAnyReorderActive ? 0.82 : 1)),
+                liftScale: reduceMotion || !isReorderDragSource ? 1 : 1.03,
+                shadowColor: isReorderDragSource
+                    ? sidebarColors.foreground.opacity(0.28)
+                    : (isDropTarget ? sidebarColors.foreground.opacity(0.16) : .clear),
+                shadowRadius: isReorderDragSource ? 16 : (isDropTarget ? 12 : 0),
+                shadowY: isReorderDragSource ? 8 : 0,
+            ))
     }
 }
+/// Double-click = a previous header click less than 0.4s ago (pure/testable).
+func workspaceSidebarIsDoubleClick(_ lastClickAt: Date?, now: Date) -> Bool {
+    guard let lastClickAt else { return false }
+    return now.timeIntervalSince(lastClickAt) < 0.4
+}
+
 extension WorkspaceSidebarWorkspaceSection {
+    /// Clicking another card commits the active rename first (Finder-style).
+    func commitOtherWorkspaceRenameIfNeeded() {
+        if let renamingWorkspaceName, renamingWorkspaceName != workspace.name { onCommitRenameWorkspace() }
+    }
+
     func handleSectionClick() {
+        commitOtherWorkspaceRenameIfNeeded()
         guard allowsWorkspaceActivation else { return }
-        if isInUseOnOtherDisplay {
-            activeInUseOverrideWorkspaceName = workspace.name
-            return
-        }
         if shouldHandleWorkspaceSidebarActivation(
             isEditing: false,
             isSidebarDragInProgress: isWorkspaceSidebarDragInProgress()
@@ -150,10 +213,39 @@ extension WorkspaceSidebarWorkspaceSection {
         }
     }
 
+    /// Header click: a second click within the interval renames; single clicks focus.
+    func handleHeaderClick(now: Date = Date()) {
+        if workspaceSidebarIsDoubleClick(lastHeaderClickAt, now: now) {
+            lastHeaderClickAt = nil
+            handleHeaderDoubleClick()
+            return
+        }
+        lastHeaderClickAt = now
+        handleSectionClick()
+    }
+
+    /// Double-click / VoiceOver Rename: begin renaming (no-op while renaming).
+    func handleHeaderDoubleClick() {
+        guard !isRenamingWorkspace else { return }
+        onBeginRenameWorkspace()
+    }
+
     func handlePayloadDrop(_ payload: WorkspaceSidebarDragPayload) {
         guard !workspaceSidebarPayload(payload, comesFromWorkspace: workspace.name) else {
             actions.send(.clearDropPreview)
             WindowDragCursorProxyPanel.shared.hide()
+            NoticePanel.shared.show(title: "Already here", body: "That window is already on this workspace.", seconds: 2.5)
+            return
+        }
+        let payloadWindowId: UInt32 = switch payload {
+            case .window(let id): id
+            case .tabGroup(let id): id
+        }
+        if let sourceWorkspace = Window.get(byId: payloadWindowId)?.nodeWorkspace,
+           sourceWorkspace.projectId != workspace.projectId {
+            actions.send(.clearDropPreview)
+            WindowDragCursorProxyPanel.shared.hide()
+            NoticePanel.shared.show(title: "Different project", body: "Windows stay in their project.", seconds: 2.5)
             return
         }
         switch payload {
@@ -183,27 +275,22 @@ extension WorkspaceSidebarWorkspaceSection {
             .overlay {
                 if isActiveWorkspaceSelection {
                     sectionShape
-                        .strokeBorder(Color.white.opacity(isCompact ? 0.30 : 0.20), lineWidth: StrokeToken.control)
-                }
-                if isPinnedActiveWorkspace && !isSearchFiltering {
-                    sectionShape
-                        .strokeBorder(
-                            Color.white.opacity(0.24),
-                            style: StrokeStyle(lineWidth: 1, dash: [5, 4])
-                        )
+                        .strokeBorder(sidebarColors.foreground.opacity(isCompact ? 0.38 : GlassToken.strokeActive), lineWidth: StrokeToken.emphasis)
                 }
             }
     }
 
-    /// The Apple-native container look for a workspace: a dimensional Liquid Glass card.
-    /// A bare `.glassEffect` over the already-glassy panel reads flat, so this adds the three
-    /// things that give real Liquid Glass its depth — a refractive edge, a specular top
-    /// highlight, and a lift shadow — and renders inside a `GlassEffectContainer` (only glass,
-    /// no foreground text, so it's safe) where the native lensing actually engages. The state
-    /// tint fills on top. No-op on older systems; the plain tint fill stands in.
+    /// Liquid Glass card: refractive edge + specular sheen; state tint fills on top.
     @ViewBuilder
     var sectionGlassCard: some View {
-        if #available(macOS 26.0, *), layout.chromeStyle == .liquidGlass {
+        if isReorderDragSource {
+            // Only the carried card goes flat while dragged (macOS drag-lift
+            // convention: opaque + shadow). Neighbors keep their glass; the
+            // earlier A/B showed lensing cost nothing measurable.
+            EmptyView()
+        } else if layout.appearance == .system {
+            sectionShape.strokeBorder(sidebarColors.separator, lineWidth: StrokeToken.hairline)
+        } else if layout.chromeStyle == .liquidGlass {
             GlassEffectContainer {
                 ZStack {
                     Color.clear.glassEffect(.regular, in: sectionShape)
@@ -212,8 +299,8 @@ extension WorkspaceSidebarWorkspaceSection {
                         .fill(
                             LinearGradient(
                                 stops: [
-                                    .init(color: Color.white.opacity(0.16), location: 0),
-                                    .init(color: Color.white.opacity(0.04), location: 0.14),
+                                    .init(color: sidebarColors.foreground.opacity(0.16), location: 0),
+                                    .init(color: sidebarColors.foreground.opacity(0.04), location: 0.14),
                                     .init(color: Color.clear, location: 0.5),
                                 ],
                                 startPoint: .top,
@@ -225,7 +312,7 @@ extension WorkspaceSidebarWorkspaceSection {
                     Color.clear
                         .glassEffect(.regular, in: sectionShape)
                         .mask(sectionShape.stroke(lineWidth: 2))
-                    sectionShape.strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+                    sectionShape.strokeBorder(sidebarColors.foreground.opacity(0.12), lineWidth: 0.5)
                 }
             }
             .glassShadow(.resting)
@@ -233,69 +320,69 @@ extension WorkspaceSidebarWorkspaceSection {
             sectionShape
                 .fill(layout.resolvedSolidChromeColor.opacity(0.38))
                 .overlay {
-                    sectionShape.strokeBorder(Color.white.opacity(0.12), lineWidth: StrokeToken.hairline)
+                    sectionShape.strokeBorder(sidebarColors.foreground.opacity(0.12), lineWidth: StrokeToken.hairline)
                 }
         }
     }
 
     var sectionBackgroundFill: Color {
+        if isReorderDragSource {
+            // Near-opaque while carried, so underlying cards don't show through.
+            return Color(nsColor: .windowBackgroundColor).opacity(0.92)
+        }
         if isDropTarget {
             // A neutral lift works against both solid colors and Liquid Glass without
             // introducing the system accent color into themed chrome.
-            return Color.white.opacity(layout.chromeStyle == .solid ? 0.18 : 0.14)
+            return sidebarColors.foreground.opacity(layout.appearance == .custom && layout.chromeStyle == .solid ? 0.20 : GlassToken.fillActive)
         }
         if isSearchSelectedWorkspace {
-            return Color.white.opacity(0.105)
+            return sidebarColors.foreground.opacity(0.13)
         }
         if isSearchFiltering {
-            return isHovered ? Color.white.opacity(0.045) : Color.white.opacity(0.015)
-        }
-        if allowsWorkspaceActivation && isInUseOnOtherDisplay {
-            let redOpacity: Double = workspace.isFocused ? 0.16 : 0.065
-            let hoveredRedOpacity: Double = workspace.isFocused ? 0.24 : 0.13
-            return Color(nsColor: .systemRed).opacity(isHovered ? hoveredRedOpacity : redOpacity)
-        }
-        if isPinnedActiveWorkspace {
-            return Color.white.opacity(isHovered ? 0.15 : 0.10)
+            return isHovered ? sidebarColors.foreground.opacity(0.09) : sidebarColors.foreground.opacity(GlassToken.fillFaint)
         }
         if isActiveOnTargetMonitor {
-            let compactOpacity: Double = workspace.isFocused ? 0.24 : 0.14
-            let expandedOpacity: Double = workspace.isFocused ? 0.12 : 0.07
-            return Color.white.opacity(isCompact ? compactOpacity : expandedOpacity)
+            let compactOpacity: Double = workspace.isFocused ? 0.26 : 0.16
+            let expandedOpacity: Double = workspace.isFocused ? GlassToken.fillActive : 0.11
+            return sidebarColors.foreground.opacity(isCompact ? compactOpacity : expandedOpacity)
         }
         if isFromOtherDisplay {
-            return Color(nsColor: .systemPink).opacity(isHovered ? 0.10 : 0.05)
+            return Color(nsColor: .systemPink).opacity(isHovered ? 0.12 : 0.07)
         }
         if isHovered {
-            return Color.white.opacity(0.045)
+            return sidebarColors.foreground.opacity(0.09)
         }
-        return Color.white.opacity(0.015)
+        return sidebarColors.foreground.opacity(GlassToken.fillFaint)
     }
 
     var isActiveWorkspaceSelection: Bool {
-        !isSearchFiltering && (isPinnedActiveWorkspace || isActiveOnTargetMonitor)
+        !isSearchFiltering && isActiveOnTargetMonitor
     }
 
     var compactFocusOpacity: Double {
         isCompact && !isOnFocusedMonitor ? 0.72 : 1
     }
-
-    var inUseOverrideOverlay: some View {
-        WorkspaceSidebarInUseOverrideOverlay(text: inUseOverrideText, isCompact: isCompact) {
-            activeInUseOverrideWorkspaceName = nil
-            actions.send(.overrideWorkspaceInUse(workspace.name))
-        }
-    }
 }
 extension WorkspaceSidebarWorkspaceSection {
     var workspaceBadge: some View {
-        Text(workspaceBadgeText)
-            .font(.system(size: 18, weight: isActiveOnTargetMonitor ? .bold : .semibold))
-            .monospacedDigit()
-            .foregroundStyle(workspaceBadgeForeground)
-            .lineLimit(1)
-            .minimumScaleFactor(0.65)
-            .frame(width: workspaceSidebarBadgeWidth, height: workspaceSidebarBadgeWidth)
+        WorkspaceSidebarLabel(text: workspaceBadgeText, size: compactMetrics.fontSize,
+            weight: isActiveOnTargetMonitor ? .bold : .semibold, secondary: !isActiveOnTargetMonitor,
+            monospacedDigit: true, alignment: .center, customColor: workspaceBadgeForeground)
+            .frame(width: compactMetrics.badgeSize, height: compactMetrics.badgeSize)
+            .overlay(alignment: .topTrailing) {
+                if isShownOnOtherDisplay {
+                    // Collapsed rows have no room for the display name; it is in the tooltip and VoiceOver value.
+                    Circle()
+                        .fill(sidebarColors.text(opacity: sidebarColors.increasedContrast ? 0.9 : 0.6))
+                        .frame(width: 5, height: 5)
+                        .accessibilityHidden(true)
+                }
+            }
+    }
+
+    /// The owning display, including when the workspace is hidden.
+    var shownOnDisplayName: String? {
+        workspace.monitorName.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     var workspaceBadgeText: String {
@@ -305,7 +392,8 @@ extension WorkspaceSidebarWorkspaceSection {
         if workspace.isGeneratedName, let initial = workspace.displayName.first {
             return String(initial).uppercased()
         }
-        return workspace.displayName.first.map { String($0).uppercased() } ?? "W"
+        let letters = workspace.displayName.filter { $0.isLetter || $0.isNumber }
+        return letters.isEmpty ? "W" : String(letters.prefix(2)).uppercased()
     }
 
     var generatedWorkspaceBadgeText: String {
@@ -319,29 +407,84 @@ extension WorkspaceSidebarWorkspaceSection {
 
     var workspaceBadgeForeground: Color {
         if isActiveOnTargetMonitor {
-            return Color.white
+            return sidebarColors.foreground
         }
-        return Color.white.opacity(0.70)
+        return sidebarColors.text(opacity: 0.70)
     }
 }
 extension WorkspaceSidebarWorkspaceSection {
     var headerButton: some View {
-        Button(action: handleSectionClick) {
+        Button(action: { handleHeaderClick() }) {
             header
                 .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .workspaceAccessibility(name: headerTitleText, isFocused: workspace.isFocused, shownOn: shownOnDisplayName)
+        .accessibilityActions {
+            Button("Rename") { handleHeaderDoubleClick() }
+            Button("Move Up") { moveWorkspaceByAccessibility(offset: -1) }
+            Button("Move Down") { moveWorkspaceByAccessibility(offset: 1) }
+        }
+        .help("Click to focus · Double-click to rename · Drag to reorder")
+        .onHover { hovering in
+            if hovering { NSCursor.openHand.set() } else { NSCursor.arrow.set() }
+        }
         .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
         .contentShape(Rectangle())
         .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(workspaceReorderDrag)
+    }
+
+    /// VoiceOver equivalents of the pointer reorder drag (no-ops at either end
+    /// of the movable run), announcing the new position either way.
+    private func moveWorkspaceByAccessibility(offset: Int) {
+        guard let target = Workspace.existing(byName: workspace.name) else { return }
+        if target.isConfiguredPersistent {
+            announceReorder("\(headerTitleText) has a fixed slot and cannot be moved")
+            return
+        }
+        if moveWorkspaceInOrder(target, by: offset) {
+            scheduleRefreshSession(.menuBarButton)
+        }
+        let shown = orderedWorkspaces(in: target.projectId)
+        if let index = shown.firstIndex(of: target) {
+            announceReorder(workspaceSidebarReorderPositionAnnouncement(
+                name: headerTitleText, position: index + 1, total: shown.count))
+        }
+    }
+
+    private func announceReorder(_ message: String) {
+        // Post to the sidebar panel the VoiceOver user is actually in;
+        // the app's main window is usually not the focused element.
+        let panel = WorkspaceSidebarPanel.panel(for: workspace.monitorScopeId)
+            ?? WorkspaceSidebarPanel.visiblePanels.first
+        NSAccessibility.post(
+            element: panel ?? NSApp.mainWindow ?? (NSApp as Any),
+            notification: .announcementRequested,
+            userInfo: [
+                .announcement: message,
+                .priority: NSNumber(value: NSAccessibilityPriorityLevel.high.rawValue),
+            ],
+        )
+    }
+
+    var workspaceReorderDrag: WorkspaceSidebarOptionalDragModifier {
+        WorkspaceSidebarOptionalDragModifier(
+            isEnabled: !isRenamingWorkspace,
+            onChanged: { actions.workspaceDragChanged(workspace.name, $0) },
+            onChangedWithTranslation: { pointer, translation in
+                actions.workspaceDragChangedWithTranslation(workspace.name, pointer, translation)
+            },
+            onEnded: { actions.workspaceDragEnded(workspace.name, $0) },
+        )
     }
 
     var header: some View {
         Group {
             if isCompact {
                 workspaceBadge
-                    .frame(width: workspaceSidebarBadgeWidth, height: workspaceSidebarBadgeWidth)
+                    .frame(width: compactMetrics.badgeSize, height: compactMetrics.badgeSize)
                     .frame(maxWidth: .infinity, alignment: .center)
             } else {
                 expandedHeader
@@ -359,29 +502,29 @@ extension WorkspaceSidebarWorkspaceSection {
                     onCancel: onCancelRenameWorkspace,
                 )
             } else {
-                Text(workspace.displayName)
-                    .font(.system(size: 15, weight: isActiveOnTargetMonitor ? .bold : .semibold))
-                    .foregroundStyle(isActiveOnTargetMonitor ? Color.white : Color.white.opacity(0.85))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                WorkspaceSidebarLabel(text: headerTitleText, size: TypographyToken.title,
+                    weight: isActiveOnTargetMonitor ? .bold : .semibold,
+                    customColor: isActiveOnTargetMonitor ? sidebarColors.foreground : sidebarColors.text(opacity: 0.92),
+                    highlightTerms: searchTerms, isCarried: isReorderDragSource)
+                    .layoutPriority(isReorderDragSource ? 1 : 0)
             }
-            if let projectContextLabel, let projectContextColor {
-                Text(projectContextLabel)
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(projectContextColor.opacity(0.86))
-                    .lineLimit(1)
-                    .padding(.horizontal, 5)
-                    .frame(height: 15)
-                    .background {
-                        Capsule(style: .continuous)
-                            .fill(projectContextColor.opacity(0.13))
-                    }
-                    .overlay {
-                        Capsule(style: .continuous)
-                            .strokeBorder(projectContextColor.opacity(0.24), lineWidth: 0.5)
-                    }
-            }
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: TypographyToken.caption, weight: .medium))
+                .foregroundStyle(sidebarColors.text(opacity: 0.55))
+                .opacity(isHovered ? 1 : 0)
+                .accessibilityHidden(true)
             Spacer(minLength: 0)
+            if let shownOnDisplayName {
+                HStack(spacing: SpacingToken.xxs) {
+                    Image(systemName: "display")
+                    Text(shownOnDisplayName)
+                }
+                    .font(.system(size: TypographyToken.caption, weight: .medium))
+                    .foregroundStyle(sidebarColors.text(opacity: sidebarColors.increasedContrast ? 0.85 : 0.55))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .accessibilityHidden(true) // The row's VoiceOver value says where it is shown.
+            }
         }
         .padding(.leading, workspaceSidebarHeaderRowLeadingPadding)
         .padding(.trailing, workspaceSidebarRowHorizontalPadding)
@@ -392,12 +535,19 @@ extension WorkspaceSidebarWorkspaceSection {
     @ViewBuilder
     var windowRows: some View {
         if showsWindowRows, !workspace.items.isEmpty {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: SpacingToken.xxs) {
                 ForEach(workspace.items) { item in
                     workspaceItemView(item)
                 }
             }
             .padding(.leading, workspaceSidebarWindowRowsLeadingIndent)
+        } else if showsWindowRows {
+            Text("No windows")
+                .font(.system(size: TypographyToken.body))
+                .foregroundStyle(sidebarColors.text(opacity: 0.58))
+                .padding(.leading, workspaceSidebarWindowRowsLeadingIndent + 8)
+                .padding(.vertical, SpacingToken.xxs)
+                .accessibilityLabel("No windows")
         }
     }
 
@@ -432,8 +582,15 @@ extension WorkspaceSidebarWorkspaceSection {
                     .contentShape(sectionShape)
             }
             .buttonStyle(.plain)
+            .workspaceAccessibility(name: headerTitleText, isFocused: workspace.isFocused, shownOn: shownOnDisplayName)
+            .accessibilityActions {
+                Button("Rename") { handleHeaderDoubleClick() }
+                Button("Move Up") { moveWorkspaceByAccessibility(offset: -1) }
+                Button("Move Down") { moveWorkspaceByAccessibility(offset: 1) }
+            }
             .frame(maxWidth: .infinity, alignment: .center)
             .contentShape(sectionShape)
+            .modifier(workspaceReorderDrag)
         } else {
             sectionContent.contentShape(sectionShape)
         }
@@ -444,11 +601,12 @@ extension WorkspaceSidebarWorkspaceSection {
             Color.clear.contentShape(sectionShape)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(workspace.displayName)
+        .accessibilityHidden(true)  // the header button carries the same label
+        .focusable(false)  // invisible duplicate: never a keyboard stop
     }
 
     var sectionContent: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: SpacingToken.xxs) {
             headerSlot
                 .frame(height: headerHeight)
                 .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
@@ -459,23 +617,29 @@ extension WorkspaceSidebarWorkspaceSection {
 
     @ViewBuilder
     var headerSlot: some View {
-        header
-            .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
+        Group {
+            if !isCompact && !isRenamingWorkspace {
+                headerButton
+            } else {
+                header
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
     }
 }
 extension WorkspaceSidebarWorkspaceSection {
     func workspaceTabGroupView(_ group: WorkspaceSidebarTabGroupViewModel) -> some View {
         let isDragging = activeSidebarDragSourceWindowId == group.representativeWindowId
-        return VStack(alignment: .leading, spacing: 1) {
+        return VStack(alignment: .leading, spacing: SpacingToken.xxs) {
             tabGroupHeaderButton(group)
             tabGroupTabs(group, isDragging: isDragging)
         }
-        .padding(.vertical, 1)
-        .animation(.spring(response: 0.2, dampingFraction: 0.78), value: isDragging)
+        .padding(.vertical, SpacingToken.xxs)
+        .animation(reduceMotion ? nil : MotionToken.reorder, value: isDragging)
     }
 
     func tabGroupTabs(_ group: WorkspaceSidebarTabGroupViewModel, isDragging: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: SpacingToken.xxs) {
             ForEach(group.searchVisibleTabs ?? group.tabs) { tab in
                 workspaceWindowButton(
                     tab,
@@ -493,15 +657,10 @@ extension WorkspaceSidebarWorkspaceSection {
         Button {
             guard allowsWorkspaceActivation else { return }
             guard shouldHandleWorkspaceSidebarActivation(isEditing: false, isSidebarDragInProgress: isWorkspaceSidebarDragInProgress()) else { return }
-            if isInUseOnOtherDisplay {
-                activeInUseOverrideWorkspaceName = workspace.name
-                return
-            }
-            activeInUseOverrideWorkspaceName = nil
             actions.send(.selectWindow(group.representativeWindowId))
         } label: {
             WorkspaceSidebarWindowRow(
-                title: group.title.isEmpty ? "Tab Group" : group.title,
+                title: workspaceSidebarTabGroupTitle(group.title),
                 badge: group.windowCount > 1 ? "\(group.windowCount)" : nil,
                 isFocused: group.isFocused,
                 suppressFocusedStyle: isSearchFiltering,
@@ -510,11 +669,15 @@ extension WorkspaceSidebarWorkspaceSection {
                 style: .tabGroupHeader,
                 appBundleIds: group.tabs.map(\.appBundleId),
                 appBundlePaths: group.tabs.map(\.appBundlePath),
+                highlightTerms: searchTerms,
             )
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(workspaceSidebarTabGroupTitle(group.title))
+        .accessibilityLabel(workspaceSidebarTabGroupAccessibilityLabel(title: group.title, windowCount: group.windowCount))
+        .accessibilityAddTraits(group.isFocused ? .isSelected : [])
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .modifier(WorkspaceSidebarOptionalDragModifier(
@@ -532,69 +695,21 @@ extension WorkspaceSidebarWorkspaceSection {
         .opacity(1)
     }
 }
-extension WorkspaceSidebarWorkspaceSection {
-    func workspaceWindowButton(
-        _ window: WorkspaceSidebarWindowViewModel,
-        allowsDrag: Bool,
-        subject: WindowDragSubject = .window,
-        leadingHitInset: CGFloat = 0,
-    ) -> some View {
-        Button {
-            guard allowsWorkspaceActivation else { return }
-            guard shouldHandleWorkspaceSidebarActivation(isEditing: false, isSidebarDragInProgress: isWorkspaceSidebarDragInProgress()) else { return }
-            if isInUseOnOtherDisplay {
-                activeInUseOverrideWorkspaceName = workspace.name
-                return
-            }
-            activeInUseOverrideWorkspaceName = nil
-            actions.send(.selectWindow(window.windowId))
-        } label: {
-            WorkspaceSidebarWindowRow(
-                title: window.title ?? window.appName,
-                badge: nil,
-                isFocused: window.isFocused,
-                suppressFocusedStyle: isSearchFiltering,
-                rowHeight: rowHeight,
-                isHovered: hoveredWindowId == window.windowId || selectedSearchTarget == .window(window.windowId),
-                style: leadingHitInset > 0 ? .tabGroupChild : .window,
-                appBundleIds: [window.appBundleId],
-                appBundlePaths: [window.appBundlePath],
-            )
-            .padding(.leading, leadingHitInset)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .modifier(WorkspaceSidebarOptionalDragModifier(
-            isEnabled: allowsDrag,
-            onChanged: { pointer in
-                if subject == .group {
-                    actions.tabGroupDragChanged(window.windowId, pointer)
-                } else {
-                    actions.windowDragChanged(window.windowId, pointer)
-                }
-            },
-            onEnded: { pointer in
-                if subject == .group {
-                    actions.tabGroupDragEnded(window.windowId, pointer)
-                } else {
-                    actions.windowDragEnded(window.windowId, pointer)
-                }
-            },
-        ))
-        .workspaceSidebarDrag(enabled: allowsDrag) {
-            WorkspaceSidebarDragPayload.window(window.windowId).itemProvider
-        }
-        .onHover { hover in
-            hoveredWindowId = nextWorkspaceSidebarHoveredWindowId(
-                currentHoveredWindowId: hoveredWindowId,
-                windowId: window.windowId,
-                isHovering: hover,
-            )
-        }
-        .opacity(1)
-        .animation(.spring(response: 0.2, dampingFraction: 0.78), value: activeSidebarDragSourceWindowId == window.windowId)
+
+func workspaceSidebarTabGroupTitle(_ title: String) -> String {
+    title.isEmpty ? "Tab Group" : title
+}
+
+/// Spoken form of the row, which shows the tab count only as a bare badge.
+func workspaceSidebarTabGroupAccessibilityLabel(title: String, windowCount: Int) -> String {
+    let title = workspaceSidebarTabGroupTitle(title)
+    return windowCount > 1 ? "\(title), \(windowCount) tabs" : title
+}
+
+private extension View {
+    /// Every button that activates a workspace speaks its full name and focus, in compact and expanded layouts.
+    func workspaceAccessibility(name: String, isFocused: Bool, shownOn display: String?) -> some View {
+        accessibilityLabel(name).accessibilityAddTraits(isFocused ? .isSelected : [])
+            .accessibilityValue(display.map { "Assigned to \($0)" } ?? "")
     }
 }

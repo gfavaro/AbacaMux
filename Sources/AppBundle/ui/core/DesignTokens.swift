@@ -1,10 +1,7 @@
 import SwiftUI
 
-// WinMux design tokens: the single source of truth for the app's visual language — a dark
-// macOS-glass surface (glass/blur base + dark scrim + neutral tint + top highlight + hairline
-// border) with one shared scale of radii, strokes, shadows, and motion. Every piece of chrome
-// should pull from here so all surfaces read as the same material. The glass recipe is pure
-// opacity layers over a single base, so it stays cheap to composite.
+// Shared geometry, opacity and motion tokens. Resolve semantic colors and material
+// through ChromeAppearance so helper surfaces follow the selected app theme.
 
 enum GlassToken {
     // Surface recipe (originally the sidebar surface, now shared by all chrome)
@@ -19,13 +16,13 @@ enum GlassToken {
     static let refractiveBorderWidth: CGFloat = 3
 
     // Interactive fills layered on glass
-    static let fillActive: Double = 0.14
-    static let fillHover: Double = 0.085
+    static let fillActive: Double = 0.16
+    static let fillHover: Double = 0.10
     static let fillResting: Double = 0.06
     static let fillFaint: Double = 0.04
 
     // Strokes around interactive elements
-    static let strokeActive: Double = 0.18
+    static let strokeActive: Double = 0.28
     static let strokeHover: Double = 0.10
     static let strokeResting: Double = 0.06
     static let cardStroke: Double = 0.08
@@ -34,7 +31,28 @@ enum GlassToken {
     static let textPrimary: Double = 0.92
     static let textSecondary: Double = 0.74
     static let textTertiary: Double = 0.58
-    static let textQuaternary: Double = 0.48
+}
+
+/// Five-step type scale for chrome surfaces. Literals outside 10...15pt are
+/// display numerals (clock, status card) and stay literal by design.
+enum TypographyToken {
+    static let caption: CGFloat = 10 // pills, micro labels, preview captions
+    static let footnote: CGFloat = 11 // secondary rows, keycaps, counts
+    static let body: CGFloat = 12 // row titles, HUD commands, settings text
+    static let headline: CGFloat = 13 // section headers, HUD/notice titles
+    static let title: CGFloat = 15 // workspace names, palette field
+}
+
+/// 4pt spacing grid (xxs is the half step for text leading). Geometry that
+/// sizes hit targets or panel widths is not spacing and stays in metrics.
+enum SpacingToken {
+    static let xxs: CGFloat = 2
+    static let xs: CGFloat = 4
+    static let s: CGFloat = 8
+    static let m: CGFloat = 12
+    static let l: CGFloat = 16
+    static let xl: CGFloat = 20
+    static let xxl: CGFloat = 24
 }
 
 enum RadiusToken {
@@ -61,10 +79,27 @@ struct ShadowToken {
 }
 
 enum MotionToken {
-    static let hover = Animation.interactiveSpring(response: 0.34, dampingFraction: 0.86, blendDuration: 0.06)
-    static let pill = Animation.spring(response: 0.28, dampingFraction: 0.72, blendDuration: 0.08)
-    static let appear = Animation.spring(response: 0.30, dampingFraction: 0.85)
+    // All chrome springs are critically damped (damping 1.0): macOS system
+    // motion reaches its target without overshoot; bounce reads as foreign.
+    static let hover = Animation.interactiveSpring(response: 0.34, dampingFraction: 1.0, blendDuration: 0.06)
+    static let pill = Animation.spring(response: 0.28, dampingFraction: 1.0, blendDuration: 0.08)
+    static let appear = Animation.spring(response: 0.30, dampingFraction: 1.0)
     static let quick = Animation.easeOut(duration: 0.12)
+
+    /// Panel width follows the pointer, so it should track quickly and settle
+    /// without the mechanical symmetry of an ease-in-out curve.
+    static let panel = Animation.interactiveSpring(response: 0.24, dampingFraction: 1.0, blendDuration: 0.05)
+    /// Direct-manipulation reorder: responsive, with just enough give to feel physical.
+    static let reorder = Animation.interactiveSpring(response: 0.22, dampingFraction: 1.0, blendDuration: 0.04)
+    /// Neighboring cards opening/closing a landing slot: tuned close to the
+    /// drag spring so the list reacts crisply instead of trailing the pointer;
+    /// the slot-change hysteresis, not spring lag, prevents bounce.
+    static let reorderNeighbor = Animation.spring(response: 0.22, dampingFraction: 1.0, blendDuration: 0.04)
+    /// Release settle for the carried card: critically damped (damping 1.0)
+    /// so it arrives promptly with no overshoot bounce past the slot.
+    static let reorderSettle = Animation.spring(response: 0.3, dampingFraction: 1.0, blendDuration: 0.04)
+    /// Layout/state changes that are not pointer-driven.
+    static let layout = Animation.spring(response: 0.32, dampingFraction: 1.0, blendDuration: 0.04)
 }
 
 extension View {
@@ -112,6 +147,7 @@ extension Color {
 /// The shared glass surface: glass/blur base, dark scrim, neutral tint, top highlight,
 /// hairline border.
 struct GlassSurface<S: Shape>: View {
+    @Environment(\.colorScheme) private var colorScheme
     let shape: S
     var hasHighlight: Bool = true
     var hasBorder: Bool = true
@@ -156,28 +192,28 @@ struct GlassSurface<S: Shape>: View {
         case .solid:
             shape.fill(solidColor)
         case .liquidGlass:
-            if #available(macOS 26.0, *) {
-                Color.clear.glassEffect(.regular.interactive(false), in: shape)
-            } else {
-                shape.fill(.ultraThinMaterial)
-                    .environment(\.colorScheme, .dark)
-            }
+            Color.clear.glassEffect(.regular.interactive(false), in: shape)
         }
     }
 
-    /// The outer edge. On macOS 26 it's a ring of real Liquid Glass masked to just the
-    /// border band, so the edge refracts — light bends along the rounded corner like the
-    /// native material — over a faint hairline that keeps the outline defined. Older systems
-    /// get the plain hairline.
+    /// Scheme-aware edge: a white hairline vanishes against light
+    /// surroundings, a black one against dark.
+    private var borderColor: Color {
+        (colorScheme == .dark ? Color.white : Color.black).opacity(GlassToken.borderOpacity)
+    }
+
+    /// The outer edge: a ring of real Liquid Glass masked to just the border band, so the edge
+    /// refracts — light bends along the rounded corner like the native material — over a faint
+    /// hairline that keeps the outline defined. Solid chrome gets the plain hairline.
     @ViewBuilder
     private var borderEdge: some View {
-        if #available(macOS 26.0, *), style == .liquidGlass {
+        if style == .liquidGlass {
             Color.clear
                 .glassEffect(.regular, in: shape)
                 .mask(shape.stroke(lineWidth: GlassToken.refractiveBorderWidth))
-                .overlay(shape.stroke(Color.white.opacity(GlassToken.borderOpacity), lineWidth: StrokeToken.hairline))
+                .overlay(shape.stroke(borderColor, lineWidth: StrokeToken.hairline))
         } else {
-            shape.stroke(Color.white.opacity(GlassToken.borderOpacity), lineWidth: StrokeToken.hairline)
+            shape.stroke(borderColor, lineWidth: StrokeToken.hairline)
         }
     }
 }

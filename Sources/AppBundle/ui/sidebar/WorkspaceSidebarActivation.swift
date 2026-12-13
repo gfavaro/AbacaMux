@@ -12,16 +12,28 @@ struct ActiveWorkspaceSidebarDrag: Equatable {
 
 @MainActor
 func beginWorkspaceSidebarItemDrag() {
+    // Held for the whole drag so per-card hover handlers cannot flip the
+    // cursor between open-hand and arrow while cards slide under the pointer.
+    if workspaceSidebarItemDragActiveCount == 0 {
+        NSCursor.closedHand.push()
+    }
     workspaceSidebarItemDragActiveCount += 1
 }
 
 @MainActor
 func endWorkspaceSidebarItemDrag() {
-    workspaceSidebarItemDragActiveCount = max(workspaceSidebarItemDragActiveCount - 1, 0)
+    guard workspaceSidebarItemDragActiveCount > 0 else { return }
+    workspaceSidebarItemDragActiveCount -= 1
+    if workspaceSidebarItemDragActiveCount == 0 {
+        NSCursor.pop()
+    }
 }
 
 @MainActor
 func resetWorkspaceSidebarItemDrag() {
+    if workspaceSidebarItemDragActiveCount > 0 {
+        NSCursor.pop()
+    }
     workspaceSidebarItemDragActiveCount = 0
 }
 
@@ -50,8 +62,11 @@ func shouldLockWorkspaceSidebarExpansion(
     hasPinnedDraggedWindow: Bool,
     isSidebarDragInProgress: Bool,
     hasActiveEditor: Bool,
+    hasReorderDrag: Bool = false,
 ) -> Bool {
-    hasDropPreview || hasPinnedDraggedWindow || isSidebarDragInProgress || hasActiveEditor
+    // A reorder drag carries a card by pointer translation; collapsing under it
+    // would move every resting frame mid-drag and strand the landing slot.
+    hasDropPreview || hasPinnedDraggedWindow || isSidebarDragInProgress || hasActiveEditor || hasReorderDrag
 }
 
 func isWorkspaceSidebarDragInProgress(kind: MouseManipulationKind, startedInSidebar: Bool) -> Bool {

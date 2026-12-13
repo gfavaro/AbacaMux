@@ -5,6 +5,7 @@ import SwiftUI
 // MARK: - Create Workspace Section
 
 struct WorkspaceSidebarCreateWorkspaceSection: View {
+    @SidebarColors var sidebarColors: WorkspaceSidebarPalette
     let projectId: WorkspaceProjectId
     let monitorScopeId: String
     let dragPreview: WorkspaceSidebarDropPreviewViewModel?
@@ -16,8 +17,11 @@ struct WorkspaceSidebarCreateWorkspaceSection: View {
     let actions: WorkspaceSidebarActions
 
     @State private var isDropTargeted = false
+    @State private var isHovered = false
     @State private var isDropSettling = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var compactMetrics: WorkspaceSidebarCompactMetrics { WorkspaceSidebarCompactMetrics(width: layout.collapsedWidth) }
     private var sectionWidth: CGFloat { workspaceSidebarSectionWidth(expansionProgress, layout: layout) }
     private var isCompact: Bool { expansionProgress < workspaceSidebarRowsRevealProgress }
     private var showsDropTarget: Bool {
@@ -36,13 +40,13 @@ struct WorkspaceSidebarCreateWorkspaceSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: SpacingToken.xs) {
             if showsDropTarget, let dragPreview {
                 WorkspaceSidebarDropPreviewView(
                     preview: dragPreview,
                     rowHeight: workspaceSidebarWorkspaceRowHeight,
                 )
-                .transition(.asymmetric(
+                .transition(reduceMotion ? .opacity : .asymmetric(
                     insertion: .move(edge: .top).combined(with: .scale(scale: 0.96, anchor: .top)).combined(with: .opacity),
                     removal: .opacity,
                 ))
@@ -54,7 +58,7 @@ struct WorkspaceSidebarCreateWorkspaceSection: View {
         .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
         .clipped()
         .zIndex(showsDropTarget ? 1 : 0)
-        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: showsDropTarget)
+        .animation(reduceMotion ? nil : MotionToken.pill, value: showsDropTarget)
         .background {
             GeometryReader { geometry in
                 Color.clear.preference(
@@ -83,40 +87,46 @@ struct WorkspaceSidebarCreateWorkspaceSection: View {
             HStack(spacing: workspaceSidebarHeaderSpacing) {
                 if isCompact {
                     Image(systemName: "plus")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.45))
+                        .font(.system(size: TypographyToken.title * compactMetrics.scale, weight: .semibold))
+                        .foregroundStyle(sidebarColors.text(opacity: 0.45))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else {
-                    HStack(spacing: 6) {
+                    HStack(spacing: SpacingToken.s) {
                         Image(systemName: "plus")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.45))
+                            .font(.system(size: TypographyToken.footnote, weight: .semibold))
+                            .foregroundStyle(sidebarColors.text(opacity: 0.45))
                         Text("New Workspace")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.48))
+                            .font(.system(size: TypographyToken.headline, weight: .medium))
+                            .foregroundStyle(sidebarColors.text(opacity: 0.68))
                             .lineLimit(1)
                         Spacer(minLength: 0)
                     }
                 }
             }
-            .padding(.vertical, isCompact ? 3 : 4)
-            .padding(.horizontal, workspaceSidebarSectionInnerHorizontalInset + workspaceSidebarHeaderRowLeadingPadding)
+            .padding(.vertical, SpacingToken.xs)
+            .padding(.horizontal, isCompact ? compactMetrics.innerInset : workspaceSidebarSectionInnerHorizontalInset + workspaceSidebarHeaderRowLeadingPadding)
             .frame(
                 width: sectionWidth,
-                height: isCompact ? workspaceSidebarWorkspaceSectionHeightCompact : workspaceSidebarWorkspaceSectionHeightExpanded,
+                height: isCompact ? compactMetrics.headerHeight : workspaceSidebarWorkspaceSectionHeightExpanded,
                 alignment: isCompact ? .center : .leading,
             )
             .background {
-                sectionShape.fill(Color.white.opacity(0.012))
+                sectionShape.fill(sidebarColors.foreground.opacity(isHovered ? 0.06 : 0.012))
             }
             .overlay {
                 sectionShape.strokeBorder(
-                    Color.white.opacity(0.10),
+                    sidebarColors.foreground.opacity(0.10),
                     style: StrokeStyle(lineWidth: 0.5, dash: [3, 2.5])
                 )
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Compact shows only a plus glyph, so name it explicitly in
+        // both layouts; the tooltip says what it creates.
+        .accessibilityLabel("New Workspace")
+        .help("Create a new workspace")
+        .onHover { hovering in isHovered = hovering }
+        .animation(reduceMotion ? nil : MotionToken.quick, value: isHovered)
     }
 }

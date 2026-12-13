@@ -2,47 +2,42 @@ import AppKit
 
 @MainActor
 func clearWorkspaceSidebarModelState() {
-    TrayMenuModel.shared.setIfChanged(\.workspaceSidebarWorkspaces, [])
-    TrayMenuModel.shared.setIfChanged(\.workspaceSidebarMonitorScopes, [])
-    TrayMenuModel.shared.setIfChanged(\.workspaceSidebarProjects, [])
-    TrayMenuModel.shared.setIfChanged(\.workspaceSidebarShowsMonitorSelector, false)
+    TrayMenuModel.shared.workspaceSidebarWorkspaces = []
+    TrayMenuModel.shared.workspaceSidebarMonitorScopes = []
+    TrayMenuModel.shared.workspaceSidebarShowsMonitorSelector = false
     WorkspaceSidebarPanel.refreshAll()
 }
 
 @MainActor
-func applyWorkspaceSidebarModelState(_ state: WorkspaceSidebarModelState, previousTopPadding: CGFloat) {
-    let didMonitorScopeChange =
-        TrayMenuModel.shared.workspaceSidebarMonitorScopes != state.monitorScopes ||
-        TrayMenuModel.shared.workspaceSidebarFocusedMonitorScopeId != state.focusedMonitorScopeId ||
-        TrayMenuModel.shared.workspaceSidebarShowsMonitorSelector != state.showsMonitorSelector
-    let didProjectChange =
-        TrayMenuModel.shared.workspaceSidebarProjects != state.projects ||
-        TrayMenuModel.shared.workspaceSidebarActiveProjectId != state.activeProjectId
-
-    updateWorkspaceSidebarTrayModel(with: state)
-    WorkspaceSidebarPanel.syncVisiblePanelModelsFromShared()
-    let didWorkspaceChange = TrayMenuModel.shared.workspaceSidebarWorkspaces != state.workspaces
-    if didWorkspaceChange {
-        TrayMenuModel.shared.workspaceSidebarWorkspaces = state.workspaces
-        WorkspaceSidebarPanel.syncVisiblePanelModelsFromShared()
+func applyWorkspaceSidebarModelState(_ state: WorkspaceSidebarModelState) {
+    // One compare pass: each field is written only when it differs, so views
+    // observing one field are not redrawn by a change to another. Comparing
+    // the whole state first and then each field again deep-compared the
+    // workspace list twice on every refresh.
+    let model = TrayMenuModel.shared
+    var changed = false
+    if model.workspaceSidebarWorkspaces != state.workspaces {
+        model.workspaceSidebarWorkspaces = state.workspaces
+        changed = true
     }
-    if didWorkspaceChange ||
-        state.topPadding != previousTopPadding ||
-        didMonitorScopeChange ||
-        didProjectChange ||
-        WorkspaceSidebarPanel.visiblePanels.isEmpty
-    {
+    if model.workspaceSidebarMonitorScopes != state.monitorScopes {
+        model.workspaceSidebarMonitorScopes = state.monitorScopes
+        changed = true
+    }
+    if model.workspaceSidebarFocusedMonitorScopeId != state.focusedMonitorScopeId {
+        model.workspaceSidebarFocusedMonitorScopeId = state.focusedMonitorScopeId
+        changed = true
+    }
+    if model.workspaceSidebarShowsMonitorSelector != state.showsMonitorSelector {
+        model.workspaceSidebarShowsMonitorSelector = state.showsMonitorSelector
+        changed = true
+    }
+    if model.workspaceSidebarTopPadding != state.topPadding {
+        model.workspaceSidebarTopPadding = state.topPadding
+        changed = true
+    }
+    WorkspaceSidebarPanel.syncVisiblePanelModelsFromShared()
+    if changed || WorkspaceSidebarPanel.visiblePanels.isEmpty {
         WorkspaceSidebarPanel.refreshAll()
     }
-}
-
-@MainActor
-private func updateWorkspaceSidebarTrayModel(with state: WorkspaceSidebarModelState) {
-    TrayMenuModel.shared.setIfChanged(\.workspaceSidebarTopPadding, state.topPadding)
-    TrayMenuModel.shared.setIfChanged(\.workspaceSidebarHoveredWorkspaceName, state.hoveredWorkspaceName)
-    TrayMenuModel.shared.setIfChanged(\.workspaceSidebarProjects, state.projects)
-    TrayMenuModel.shared.setIfChanged(\.workspaceSidebarActiveProjectId, state.activeProjectId)
-    TrayMenuModel.shared.setIfChanged(\.workspaceSidebarMonitorScopes, state.monitorScopes)
-    TrayMenuModel.shared.setIfChanged(\.workspaceSidebarFocusedMonitorScopeId, state.focusedMonitorScopeId)
-    TrayMenuModel.shared.setIfChanged(\.workspaceSidebarShowsMonitorSelector, state.showsMonitorSelector)
 }

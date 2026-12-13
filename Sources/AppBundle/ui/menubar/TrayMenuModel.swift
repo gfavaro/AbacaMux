@@ -1,74 +1,84 @@
 import AppKit
 import Common
+import Observation
 
-public final class TrayMenuModel: ObservableObject {
+/// What the menu bar, sidebars and tab strips show, shared by every display. A sidebar's own
+/// state is in its WorkspaceSidebarPanelState.
+@Observable
+public final class TrayMenuModel {
     @MainActor public static let shared = TrayMenuModel()
 
     init() {}
 
-    @Published var trayText: String = ""
-    @Published var trayItems: [TrayItem] = []
+    var modePresentation: ModePresentation?
+    var menuBarWorkspaceIndicator: String = "1"
+    var menuBarDisplayIndicators: [MenuBarDisplayIndicator] = []
+    var menuBarWorkspaceName: String = ""
+    var menuBarWorkspaceArrangement: WorkspaceLayoutName = .dwindle
     /// Is "layouting" enabled
-    @Published var isEnabled: Bool = true
-    @Published var workspaces: [WorkspaceViewModel] = []
-    @Published var workspaceSidebarWorkspaces: [WorkspaceSidebarWorkspaceViewModel] = []
-    @Published var workspaceSidebarProjects: [WorkspaceSidebarProjectViewModel] = []
-    @Published var workspaceSidebarActiveProjectId: WorkspaceProjectId = workspaceProjectDefaultId
-    @Published var workspaceSidebarMonitorScopes: [WorkspaceSidebarMonitorScopeViewModel] = []
-    /// Panel-local UI state. The shared model keeps this only as a compatibility default for legacy callers.
-    @Published var workspaceSidebarSelectedMonitorScopeId: String = workspaceSidebarDefaultScopeId
-    @Published var workspaceSidebarTargetMonitorScopeId: String = workspaceSidebarDefaultScopeId
-    @Published var workspaceSidebarFocusedMonitorScopeId: String = ""
-    @Published var workspaceSidebarShowsMonitorSelector: Bool = false
-    @Published var workspaceSidebarDropPreview: WorkspaceSidebarDropPreviewViewModel? = nil
-    @Published var windowTabStrips: [WindowTabStripViewModel] = []
-    @Published var isWorkspaceSidebarExpanded: Bool = false
-    @Published var workspaceSidebarVisibleWidth: CGFloat = 0
-    @Published var workspaceSidebarTopPadding: CGFloat = 12
-    @Published var workspaceSidebarHoveredWorkspaceName: String? = nil
-    @Published var experimentalUISettings: ExperimentalUISettings = ExperimentalUISettings()
-
-    var visibleWorkspaceSidebarWorkspaces: [WorkspaceSidebarWorkspaceViewModel] {
-        workspaceSidebarWorkspaces.filter {
-            $0.projectId == workspaceSidebarActiveProjectId &&
-            workspaceSidebarWorkspaceMatchesScope(
-                $0,
-                selectedScopeId: workspaceSidebarSelectedMonitorScopeId,
-                focusedMonitorScopeId: workspaceSidebarFocusedMonitorScopeId,
-            )
-        }
-    }
-
+    var isEnabled: Bool = true
+    var shortcutHealth: ShortcutHealth = .available
+    var shortcutRegistrationRevision: UInt64 = 0
+    var workspaces: [WorkspaceViewModel] = []
+    var workspaceSidebarWorkspaces: [WorkspaceSidebarWorkspaceViewModel] = []
+    var workspaceSidebarMonitorScopes: [WorkspaceSidebarMonitorScopeViewModel] = []
+    var workspaceSidebarFocusedMonitorScopeId: String = ""
+    var workspaceSidebarShowsMonitorSelector: Bool = false
+    var workspaceSidebarDropPreview: WorkspaceSidebarDropPreviewViewModel? = nil
+    // One reorder drag at a time (one pointer), so the state itself is shared;
+    // each value carries the monitor scope of the panel the drag is on and
+    // `workspaceSidebarSnapshot` exposes it only to that panel, so other
+    // displays do not shift. Moving storage into per-panel state would need a
+    // cross-panel handoff when the pointer crosses displays mid-drag for no
+    // behavioural gain while a single drag exists.
+    var workspaceSidebarReorderPreview: WorkspaceSidebarReorderPreview? = nil
+    var workspaceSidebarReorderDrag: WorkspaceSidebarReorderDragState? = nil
+    var windowTabStrips: [WindowTabStripViewModel] = []
+    var workspaceSidebarTopPadding: CGFloat = 12
+    var workspaceSidebarHoveredWorkspaceName: String? = nil
+    var menuBarConfiguration = MenuBarConfig()
+    /// Bumped when the wallpaper changes, so whatever samples it samples again.
+    var wallpaperRefreshGeneration: UInt64 = 0
 }
 
-extension ObservableObject {
-    /// Assigning a @Published property fires objectWillChange even when the value is unchanged,
-    /// re-rendering every observing view (menu bar label, sidebar panels, tab strips). Models
-    /// republished wholesale on every refresh session must equality-guard their writes.
-    /// Returns whether the value actually changed, for callers that need to chain side effects.
-    @discardableResult
-    func setIfChanged<T: Equatable>(_ keyPath: ReferenceWritableKeyPath<Self, T>, _ value: T) -> Bool {
-        if self[keyPath: keyPath] != value {
-            self[keyPath: keyPath] = value
-            return true
-        }
-        return false
-    }
+/// Use the custom label's initial, then an explicit letter or the
+/// workspace's positional number. (Bindings never rename a workspace here.)
+@MainActor private func menuBarIndicatorText(for workspace: Workspace, focusedWorkspace: Workspace) -> String {
+    // Effective label, not the raw config entry: a numeric-only label is
+    // ignored here exactly as in the sidebar and tooltips, so the tray
+    // number never disagrees with the card or title.
+    let customLabel = workspaceSidebarEffectiveLabel(workspace.name, labels: config.workspaceSidebar.workspaceLabels)
+    if customLabel?.isEmpty != false,
+       let key = workspace.explicitWorkspaceLetter { return key }
+    let number = automaticWorkspaceDisplayIndex(workspace, focusedWorkspace: focusedWorkspace)
+        ?? Int(workspace.name)
+        ?? userFacingWorkspaces(orderedWorkspacesForPresentation(), focusedWorkspace: focusedWorkspace)
+            .firstIndex(of: workspace).map { $0 + 1 }
+        ?? 1
+    let persistentLabel = workspace.isConfiguredPersistent && parsePositiveWorkspaceDisplayIndex(workspace.name) == nil ? workspace.name : nil
+    return menuBarWorkspaceIndicator(label: customLabel ?? persistentLabel, number: number)
 }
 
 @MainActor func updateTrayText() {
     let focus = focus
-    TrayMenuModel.shared.setIfChanged(\.trayText, activeMode?.takeIf { $0 != mainModeId }?.first.map { "(\($0.uppercased()))" } ?? "A")
-    let workspaces = userFacingWorkspaces(Workspace.all, focusedWorkspace: focus.workspace).filter {
-        $0.projectId == activeWorkspaceProjectId(for: $0.workspaceMonitor)
-    }.map {
-        let apps = $0.allLeafWindowsRecursive.map { $0.app.name?.takeIf { !$0.isEmpty } }.filterNotNil().toSet()
+    let workspace = focus.workspace
+    TrayMenuModel.shared.menuBarWorkspaceIndicator = menuBarIndicatorText(for: workspace, focusedWorkspace: workspace)
+    let mainPoint = mainMonitor.rect.topLeftCorner
+    TrayMenuModel.shared.menuBarDisplayIndicators = mainDisplayFirst(sortedMonitors) { $0.rect.topLeftCorner == mainPoint }.map {
+        MenuBarDisplayIndicator(text: menuBarIndicatorText(for: $0.activeWorkspace, focusedWorkspace: workspace),
+                                isFocused: $0.activeWorkspace == workspace)
+    }
+    TrayMenuModel.shared.menuBarWorkspaceName = workspaceDisplayName(workspace.name)
+    TrayMenuModel.shared.menuBarWorkspaceArrangement = workspace.arrangement
+    let workspaces = userFacingWorkspaces(Workspace.all, focusedWorkspace: focus.workspace).map {
+        let leaves = $0.allLeafWindowsRecursive
+        let apps = leaves.map { $0.app.name?.takeIf { !$0.isEmpty } }.filterNotNil().toSet()
         let dash = " - "
         let suffix = switch true {
             case !apps.isEmpty: dash + apps.sorted().joinTruncating(separator: ", ", length: 25)
             default: ""
         }
-        let hasFullscreenWindows = $0.allLeafWindowsRecursive.contains { $0.isFullscreen }
+        let hasFullscreenWindows = leaves.contains { $0.isFullscreen }
         return WorkspaceViewModel(
             name: $0.name,
             displayName: workspaceDisplayName($0.name),
@@ -79,9 +89,5 @@ extension ObservableObject {
             hasFullscreenWindows: hasFullscreenWindows,
         )
     }
-    TrayMenuModel.shared.setIfChanged(\.workspaces, workspaces)
-    let items = activeMode?.takeIf { $0 != mainModeId }?.first.map {
-        TrayItem(type: .mode, name: $0.uppercased(), isActive: true, hasFullscreenWindows: false)
-    }.map { [$0] } ?? []
-    TrayMenuModel.shared.setIfChanged(\.trayItems, items)
+    TrayMenuModel.shared.workspaces = workspaces
 }

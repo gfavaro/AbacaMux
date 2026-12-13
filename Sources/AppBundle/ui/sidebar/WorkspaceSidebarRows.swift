@@ -5,6 +5,7 @@ import SwiftUI
 // MARK: - Window Row
 
 struct WorkspaceSidebarWindowRow: View {
+    @SidebarColors var sidebarColors: WorkspaceSidebarPalette
     enum Style {
         case window
         case tabGroupHeader
@@ -20,6 +21,7 @@ struct WorkspaceSidebarWindowRow: View {
     let style: Style
     let appBundleIds: [String?]
     let appBundlePaths: [String?]
+    var highlightTerms: [String] = []
 
     private var isTabGroupHeader: Bool { style == .tabGroupHeader }
     private var isTabGroupChild: Bool { style == .tabGroupChild }
@@ -31,20 +33,18 @@ struct WorkspaceSidebarWindowRow: View {
     var body: some View {
         HStack(spacing: workspaceSidebarAppIconTextSpacing) {
             appIconStack
-            Text(title)
-                .font(.system(size: isTabGroupHeader ? 13 : 12.5, weight: isActiveRow ? .semibold : .regular))
-                .foregroundStyle(rowTextColor)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            WorkspaceSidebarLabel(text: title, size: isTabGroupHeader ? 13.5 : 13.5,
+                weight: isActiveRow ? .semibold : .regular, secondary: !isActiveRow, customColor: rowTextColor,
+                highlightTerms: highlightTerms)
             Spacer(minLength: 0)
             if let badge {
                 Text(badge)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(isTabGroupHeader ? Color.white.opacity(0.50) : Color.white.opacity(0.38))
+                    .font(.system(size: TypographyToken.footnote, weight: .medium))
+                    .foregroundStyle(isTabGroupHeader ? sidebarColors.text(opacity: 0.62) : sidebarColors.text(opacity: 0.52))
             }
         }
         .padding(.horizontal, workspaceSidebarRowHorizontalPadding)
-        .padding(.vertical, 1)
+        .padding(.vertical, SpacingToken.xxs)
         .frame(height: rowHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
@@ -90,38 +90,38 @@ struct WorkspaceSidebarWindowRow: View {
 
     private var rowTextColor: Color {
         if isActiveRow {
-            return Color.white.opacity(isTabGroupHeader ? 0.96 : 1)
+            return sidebarColors.text(opacity: isTabGroupHeader ? 0.96 : 1)
         }
         if isTabGroupChild {
-            return Color.white.opacity(0.58)
+            return sidebarColors.text(opacity: 0.72)
         }
-        return Color.white.opacity(0.78)
+        return sidebarColors.text(opacity: 0.88)
     }
 
     private var rowIconOpacity: Double {
-        isTabGroupChild ? 0.56 : 1
+        isTabGroupChild ? 0.72 : 1
     }
 
     private var rowBackgroundFill: Color {
         if isActiveRow {
             if isTabGroupHeader {
-                return Color.white.opacity(0.14)
+                return sidebarColors.foreground.opacity(GlassToken.fillActive)
             }
             if isTabGroupChild {
-                return Color.white.opacity(0.055)
+                return sidebarColors.foreground.opacity(0.07)
             }
-            return Color.white.opacity(0.085)
+            return sidebarColors.foreground.opacity(0.11)
         }
         return Color.clear
     }
 
     private var rowHoverOverlayFill: Color {
         if isTabGroupHeader {
-            return Color.white.opacity(0.04)
+            return sidebarColors.foreground.opacity(0.06)
         }
         if isTabGroupChild {
-            return Color.white.opacity(0.03)
+            return sidebarColors.foreground.opacity(0.045)
         }
-        return Color.white.opacity(0.045)
+        return sidebarColors.foreground.opacity(0.07)
     }
 }

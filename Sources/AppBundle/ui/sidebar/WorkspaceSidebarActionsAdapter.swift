@@ -1,23 +1,20 @@
 import Foundation
 
 @MainActor
-func makeWorkspaceSidebarActionsAdapter(
-    viewModel: TrayMenuModel = TrayMenuModel.shared,
-    targetMonitorScopeId: String? = nil,
-) -> WorkspaceSidebarActions {
+func makeWorkspaceSidebarActionsAdapter(state: WorkspaceSidebarPanelState) -> WorkspaceSidebarActions {
     WorkspaceSidebarActions(
         send: { action in
-            handleWorkspaceSidebarAction(action, viewModel: viewModel, targetMonitorScopeId: targetMonitorScopeId)
+            handleWorkspaceSidebarAction(action, state: state)
         },
         setDropTargets: { targets in
-            WorkspaceSidebarPanel.updateVisibleDropTargets(targets)
+            WorkspaceSidebarPanel.updateDropTargets(targets, forPanelScopeId: state.targetMonitorScopeId)
         },
         hoverWorkspace: { name, isHovering in
-            TrayMenuModel.shared.setIfChanged(\.workspaceSidebarHoveredWorkspaceName, nextWorkspaceSidebarHoveredWorkspaceName(
+            TrayMenuModel.shared.workspaceSidebarHoveredWorkspaceName = nextWorkspaceSidebarHoveredWorkspaceName(
                 currentHoveredWorkspaceName: TrayMenuModel.shared.workspaceSidebarHoveredWorkspaceName,
                 workspaceName: name,
                 isHovering: isHovering,
-            ))
+            )
         },
         windowDragChanged: { windowId, pointer in
             updateSidebarWindowDrag(windowId, subject: .window, pointer: pointer)
@@ -31,45 +28,40 @@ func makeWorkspaceSidebarActionsAdapter(
         tabGroupDragEnded: { _, pointer in
             finishSidebarWindowDrag(pointer: pointer)
         },
+        workspaceDragChanged: { name, pointer in
+            updateSidebarWorkspaceReorder(name, pointer: pointer)
+        },
+        workspaceDragChangedWithTranslation: { name, pointer, translation in
+            updateSidebarWorkspaceReorder(name, pointer: pointer, translation: translation)
+        },
+        workspaceDragEnded: { name, pointer in
+            finishSidebarWorkspaceReorder(name, pointer: pointer)
+        },
     )
 }
 
 @MainActor
 func handleWorkspaceSidebarAction(
     _ action: WorkspaceSidebarAction,
-    viewModel: TrayMenuModel = TrayMenuModel.shared,
-    targetMonitorScopeId: String? = nil,
+    state: WorkspaceSidebarPanelState,
 ) {
     switch action {
         case .selectWorkspace(let name):
-            focusWorkspaceFromSidebar(name, targetMonitorScopeId: targetMonitorScopeId)
+            focusWorkspaceFromSidebar(name, targetMonitorScopeId: state.targetMonitorScopeId)
         case .overrideWorkspaceInUse(let name):
-            overrideWorkspaceInUseFromSidebar(name, targetMonitorScopeId: targetMonitorScopeId)
+            overrideWorkspaceInUseFromSidebar(name, targetMonitorScopeId: state.targetMonitorScopeId)
+        case .moveWorkspaceToDisplay(let name, let displayUUID):
+            moveWorkspaceToDisplayFromSidebar(name, displayUUID: displayUUID)
         case .selectWindow(let windowId):
             focusWindowFromSidebar(windowId)
-        case .selectProject(let projectId):
-            debugWorkspaceSidebarProjectLog(
-                "adapterSelectProject project=\(projectId.rawValue) targetScope=\(targetMonitorScopeId ?? "nil") modelActive=\(viewModel.workspaceSidebarActiveProjectId.rawValue)"
-            )
-            selectWorkspaceSidebarProject(projectId, viewModel: viewModel, targetMonitorScopeId: targetMonitorScopeId)
-        case .createProject:
-            createWorkspaceSidebarProject(viewModel: viewModel, targetMonitorScopeId: targetMonitorScopeId)
-        case .renameProject(let projectId, let displayName):
-            renameWorkspaceSidebarProject(projectId, displayName: displayName)
-        case .setProjectColor(let projectId, let colorHex):
-            if let project = workspaceSidebarProjectViewModel(projectId) {
-                setWorkspaceSidebarProjectColor(project, colorHex: colorHex)
-            }
-        case .deleteProject(let projectId):
-            if let project = workspaceSidebarProjectViewModel(projectId) {
-                deleteWorkspaceSidebarProject(project, viewModel: viewModel)
-            }
         case .selectMonitorScope(let scopeId):
-            selectWorkspaceSidebarMonitorScope(scopeId, viewModel: viewModel)
+            selectWorkspaceSidebarMonitorScope(scopeId, state: state)
         case .createWorkspace(let projectId, let monitorScopeId):
             createWorkspaceFromSidebarButton(projectId: projectId, monitorScopeId: monitorScopeId)
         case .renameWorkspace(let name, let displayName):
             renameWorkspaceFromSidebar(name, displayName: displayName)
+        case .resetWorkspaceLabel(let name):
+            resetWorkspaceLabelFromSidebar(name)
         case .deleteWorkspace(let name):
             if let workspace = workspaceSidebarWorkspaceViewModel(name) {
                 deleteWorkspaceFromSidebar(workspace)
@@ -91,10 +83,6 @@ func handleWorkspaceSidebarAction(
     }
 }
 
-@MainActor
-private func workspaceSidebarProjectViewModel(_ id: WorkspaceProjectId) -> WorkspaceSidebarProjectViewModel? {
-    TrayMenuModel.shared.workspaceSidebarProjects.first { $0.id == id }
-}
 
 @MainActor
 private func workspaceSidebarWorkspaceViewModel(_ name: String) -> WorkspaceSidebarWorkspaceViewModel? {

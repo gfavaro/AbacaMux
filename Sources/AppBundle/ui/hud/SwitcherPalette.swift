@@ -5,6 +5,10 @@ import SwiftUI
 private let switcherPalettePanelId = "WinMux.switcherPalette"
 private let switcherPaletteWidth: CGFloat = 560
 private let switcherPaletteMaxHeight: CGFloat = 440
+private let switcherPaletteFooterHeight: CGFloat = 26
+/// The palette's keys, shown so it can be used without reading the documentation.
+let switcherPaletteKeyHints = "↑↓ select · ↩ select · ⌘1–9 jump · esc close"
+let switcherPaletteToggleHints = "↑↓ select · ↩ select · ⌘1–9 jump · ⇧⌘R recent · ⇧⌘G group · esc close"
 
 struct SwitcherPaletteItem: Identifiable {
     let id: UInt32
@@ -13,20 +17,60 @@ struct SwitcherPaletteItem: Identifiable {
     let icon: NSImage?
     let workspaceName: String
     let isFocused: Bool
+    var workspaceTitle: String? = nil
+    var workspaceSortKey: String? = nil
+    var focusOrder: UInt64 = 0
+    var visibilityHint: String? = nil
+    var actionHint: String = "Focus window"
+    var searchAliases: String = ""
 }
 
 // MARK: - Panel
 
 @MainActor
-final class SwitcherPaletteModel: ObservableObject {
-    @Published var query = "" {
+@Observable
+final class SwitcherPaletteModel {
+    var query = "" {
         didSet { if query != oldValue { selection = 0 } }
     }
-    @Published var selection = 0
+    var selection = 0
+    var groupByWorkspace = false {
+        didSet { if groupByWorkspace != oldValue { selection = 0 } }
+    }
+    var recent = false {
+        didSet { if recent != oldValue { selection = 0 } }
+    }
     var items: [SwitcherPaletteItem] = []
-    var onSelect: ((UInt32) -> Void)? = nil
+    var workspaceSearchLabel: String?
+    var showsWorkspaceDestinations: Bool { workspaceSearchLabel != nil }
+    @ObservationIgnored var onSelect: ((UInt32) -> Void)? = nil
 
-    var results: [SwitcherPaletteItem] { filterSwitcherPaletteItems(items, query: query) }
+    var results: [SwitcherPaletteItem] {
+        let ordered = recent ? items.enumerated().sorted {
+            $0.element.focusOrder == $1.element.focusOrder ? $0.offset < $1.offset : $0.element.focusOrder > $1.element.focusOrder
+        }.map(\.element) : items
+        let matches = filterSwitcherPaletteItems(ordered, query: query)
+        if showsWorkspaceDestinations {
+            let matchedIDs = Set(matches.map(\.id))
+            return ordered.filter { matchedIDs.contains($0.id) }
+        }
+        guard groupByWorkspace else { return matches }
+        let workspaceOrder = items.sorted {
+            workspaceTitlePrecedes($0.workspaceSortKey ?? $0.workspaceTitle ?? $0.workspaceName, $1.workspaceSortKey ?? $1.workspaceTitle ?? $1.workspaceName)
+        }
+        return groupSwitcherPaletteItems(matches, workspaceOrder: workspaceOrder)
+    }
+
+    var selectedResultId: UInt32? {
+        get {
+            let current = results
+            return current.indices.contains(selection) ? current[selection].id : nil
+        }
+        set {
+            guard let id = newValue, let index = results.firstIndex(where: { $0.id == id }) else { return }
+            if selection != index { selection = index }
+        }
+    }
 
     func moveSelection(_ delta: Int) {
         let count = results.count
@@ -49,10 +93,34 @@ final class SwitcherPaletteModel: ObservableObject {
 final class SwitcherPalettePanel: NSPanelHud {
     static let shared = SwitcherPalettePanel()
     private let hostingView = NSHostingView(rootView: AnyView(EmptyView()))
-    private let model = SwitcherPaletteModel()
+    /// Building the view took ~35 ms of each open, so a closed palette keeps its view and
+    /// rows for `heldContentLifetime`; reopening within it only updates what changed.
+    private var hasPaletteView = false
+    private let heldContentLifetime: Duration
+    private var pendingRelease: Task<Void, Never>?
+    private let model: SwitcherPaletteModel
     private(set) var isPaletteActive = false
+    private var outsideClickMonitors: [Any] = []
+    private var presentationCounter = GenerationCounter()
+    private let loadItems: @MainActor () async -> [SwitcherPaletteItem]
+    private let nativePresentation: Bool
+    private let observeOutsideClicks: (@MainActor (@escaping @MainActor () -> Void) -> [Any])?
+    private let removeMonitor: @MainActor (Any) -> Void
 
-    override private init() {
+    var ownedMonitorCount: Int { outsideClickMonitors.count }
+
+    init(model: SwitcherPaletteModel = SwitcherPaletteModel(),
+         loadItems: (@MainActor () async -> [SwitcherPaletteItem])? = nil,
+         nativePresentation: Bool = true,
+         observeOutsideClicks: (@MainActor (@escaping @MainActor () -> Void) -> [Any])? = nil,
+         removeMonitor: @escaping @MainActor (Any) -> Void = { NSEvent.removeMonitor($0) },
+         heldContentLifetime: Duration = .seconds(30)) {
+        self.model = model
+        self.heldContentLifetime = heldContentLifetime
+        self.loadItems = loadItems ?? { await buildSwitcherPaletteItems() }
+        self.nativePresentation = nativePresentation
+        self.observeOutsideClicks = observeOutsideClicks
+        self.removeMonitor = removeMonitor
         super.init()
         identifier = NSUserInterfaceItemIdentifier(switcherPalettePanelId)
         hasShadow = true
@@ -67,19 +135,36 @@ final class SwitcherPalettePanel: NSPanelHud {
         hostingView.autoresizingMask = [.width, .height]
     }
 
-    func toggle() async { if isPaletteActive { dismiss() } else { await show() } }
+    func toggle(groupByWorkspace: Bool = false, recent: Bool = false) async {
+        if isPaletteActive { dismiss() } else { await show(groupByWorkspace: groupByWorkspace, recent: recent) }
+    }
 
-    func show() async {
+    func show(groupByWorkspace: Bool = false, recent: Bool = false,
+              destinations: [SwitcherPaletteItem]? = nil, workspaceSearchLabel: String? = nil,
+              onDestination: ((UInt32) -> Void)? = nil) async {
         guard !isPaletteActive else { return }
+        pendingRelease?.cancel()
+        pendingRelease = nil
+        let generation = presentationCounter.advance()
         isPaletteActive = true
-        let items = await buildSwitcherPaletteItems()
+        runtime.publicState.paletteVisible = true
+        requestPublicStateUpdate()
+        let items: [SwitcherPaletteItem]
+        if let destinations { items = destinations } else { items = await loadItems() }
         // Palette construction suspends while first-sight window titles are fetched. A second
         // toggle may have dismissed the palette in the meantime.
-        guard isPaletteActive else { return }
+        guard isPaletteActive, presentationCounter.current == generation else { return }
+        model.workspaceSearchLabel = workspaceSearchLabel
         model.items = items
+        model.groupByWorkspace = groupByWorkspace
+        model.recent = recent
         model.query = ""
         model.selection = 0
-        model.onSelect = { [weak self] id in self?.select(id) }
+        model.onSelect = onDestination ?? { [weak self] id in self?.select(id) }
+        guard nativePresentation else {
+            installOutsideClickMonitors()
+            return
+        }
         let monitorRect = focus.workspace.workspaceMonitor.visibleRect
         // Center horizontally on the focused monitor, top edge at ~1/4 of its height
         // (converting top-left-origin coordinates back to AppKit's bottom-left origin).
@@ -93,53 +178,143 @@ final class SwitcherPalettePanel: NSPanelHud {
             display: true,
             animate: false,
         )
-        hostingView.rootView = AnyView(SwitcherPaletteView(model: model))
+        if !hasPaletteView {
+            hasPaletteView = true
+            hostingView.rootView = AnyView(SwitcherPaletteView(model: model, dismiss: { [weak self] in self?.dismiss() }))
+        }
         orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
         makeKey()
+        // A new field focuses itself once; a kept one is focused on every open.
+        if let field = hostingView.firstDescendant(ofType: NativeSearchField.self) { makeFirstResponder(field) }
+        installOutsideClickMonitors()
+    }
+
+    private func installOutsideClickMonitors() {
+        for monitor in outsideClickMonitors { removeMonitor(monitor) }
+        outsideClickMonitors.removeAll()
+        let generation = presentationCounter.current
+        let dismissCurrent: @MainActor () -> Void = { [weak self] in
+            guard let self, self.isPaletteActive, self.presentationCounter.current == generation else { return }
+            self.dismiss()
+        }
+        if let observeOutsideClicks {
+            outsideClickMonitors = observeOutsideClicks(dismissCurrent)
+            return
+        }
+        guard nativePresentation else { return }
+        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let local = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+            if let self, event.window !== self { dismissCurrent() }
+            return event
+        }
+        let global = NSEvent.addGlobalMonitorForEvents(matching: mask) { _ in
+            Task { @MainActor in dismissCurrent() }
+        }
+        outsideClickMonitors = [local, global].compactMap { $0 }
     }
 
     func dismiss() {
-        guard isPaletteActive else { return }
-        isPaletteActive = false
-        orderOut(nil)
+        presentationCounter.advance()
+        for monitor in outsideClickMonitors { removeMonitor(monitor) }
+        outsideClickMonitors.removeAll()
+        if isPaletteActive {
+            isPaletteActive = false
+            runtime.publicState.paletteVisible = false
+            requestPublicStateUpdate()
+            orderOut(nil)
+        }
+        model.onSelect = nil
+        if !model.query.isEmpty { model.query = "" }
+        if model.selection != 0 { model.selection = 0 }
+        guard pendingRelease == nil, hasPaletteView || !model.items.isEmpty else { return }
+        let lifetime = heldContentLifetime
+        pendingRelease = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: lifetime) } catch { return }
+            self?.releaseHeldContent()
+        }
+    }
+
+    /// Drops the rows, their icons and the view tree of a palette not reopened in time.
+    func releaseHeldContent() {
+        pendingRelease?.cancel()
+        pendingRelease = nil
+        guard !isPaletteActive else { return }
+        model.items = []
         hostingView.rootView = AnyView(EmptyView())
+        hasPaletteView = false
     }
 
     private func select(_ windowId: UInt32) {
         dismiss()
         Task { @MainActor in
             guard let token: RunSessionGuard = .isServerEnabled else { return }
-            try await runLightSession(.menuBarButton, token) {
-                guard let window = Window.get(byId: windowId), let liveFocus = window.toLiveFocusOrNil() else { return }
-                window.markAsMostRecentChild()
-                _ = setFocus(to: liveFocus)
-                window.nativeFocus()
+            await runUnattendedLightSession(.menuBarButton, token, shouldSchedulePostRefresh: true) {
+                guard let window = Window.get(byId: windowId) else {
+                    MessageModel.shared.message = Message(description: "Window no longer available",
+                                                          body: "It closed before the palette selection ran.")
+                    return
+                }
+                if window.parent is MacosMinimizedWindowsContainer, let nativeWindow = window as? MacWindow {
+                    do {
+                        guard try await restoreMinimizedWindow(nativeWindow) else {
+                            showPaletteRestoreFailure()
+                            return
+                        }
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        showPaletteRestoreFailure()
+                        return
+                    }
+                }
+                if let window = window as? MacWindow, runtime.scratchpad.contains(window) {
+                    let workspace = runtime.scratchpad.presentedWorkspace(for: window) ?? focus.workspace
+                    if try await !runtime.scratchpad.reveal(window, on: workspace) {
+                        MessageModel.shared.message = Message(description: "Could not show scratchpad window",
+                                                              body: "Try again from the Scratchpad menu.")
+                    }
+                } else {
+                    bringWindowForward(windowId)
+                }
             }
         }
     }
 
-    // Intercept navigation keys before the field editor consumes them; everything else
-    // (typing) flows to the search field as usual.
+    // Only quick-select and the Recent/Group toggles are panel-wide.
+    // Editing/navigation belongs to the search field delegate or the native
+    // list; input-method candidates always take priority.
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, isPaletteActive {
-            // Quick-select: cmd+1...cmd+9 jumps straight to the Nth visible result.
-            if event.modifierFlags.contains(.command),
-               let digit = event.charactersIgnoringModifiers.flatMap({ Int($0) }),
-               (1 ... 9).contains(digit)
-            {
-                model.select(at: digit - 1)
+            let marked = overlayHasMarkedText(firstResponder)
+            if let index = paletteQuickSelectIndex(characters: event.charactersIgnoringModifiers,
+                    modifiers: event.modifierFlags, hasMarkedText: marked) {
+                model.select(at: index)
                 return
             }
-            switch event.keyCode {
-                case 53: dismiss(); return // esc
-                case 125: model.moveSelection(1); return // down arrow
-                case 126: model.moveSelection(-1); return // up arrow
-                case 36, 76: model.selectCurrent(); return // return / keypad enter
-                default: break
+            if !model.showsWorkspaceDestinations,
+               let action = paletteToggleAction(characters: event.charactersIgnoringModifiers,
+                   modifiers: event.modifierFlags, hasMarkedText: marked) {
+                switch action {
+                    case .recent: model.recent.toggle()
+                    case .groupByWorkspace: model.groupByWorkspace.toggle()
+                }
+                return
             }
         }
         super.sendEvent(event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        guard isPaletteActive, !overlayHasMarkedText(firstResponder),
+              event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else {
+            super.keyDown(with: event); return
+        }
+        switch event.keyCode {
+        case 53: dismiss()
+        case 36, 76: model.selectCurrent()
+        default: super.keyDown(with: event)
+        }
     }
 
     override var canBecomeKey: Bool { true }
@@ -152,14 +327,29 @@ private func appKitScreenMaxY() -> CGFloat {
 }
 
 @MainActor
-private func buildSwitcherPaletteItems() async -> [SwitcherPaletteItem] {
+private func showPaletteRestoreFailure() {
+    MessageModel.shared.message = Message(description: "Could not restore minimized window",
+                                          body: "The app did not confirm that the window was restored.")
+}
+
+@MainActor
+func buildSwitcherPaletteItems() async -> [SwitcherPaletteItem] {
     let focusedWindowId = focus.windowOrNil?.windowId
     let focusedWorkspace = focus.workspace
     // Focused workspace first, then the rest — so an empty query shows nearby windows on top.
-    let workspaces = [focusedWorkspace] + Workspace.all.filter { $0 != focusedWorkspace }
+    let candidates = listedWorkspaces(.all)
+    // A focused workspace outside the listing (a native fullscreen Space) adds nothing.
+    let workspaces = candidates.contains(focusedWorkspace)
+        ? [focusedWorkspace] + candidates.filter { $0 != focusedWorkspace }
+        : candidates
+    let minimized = macosMinimizedWindowsContainer.children.compactMap { node -> (window: Window, workspaceName: String)? in
+        guard let window = node as? Window else { return nil }
+        let name: String? = if case .macos(_, let previous) = window.layoutReason { previous } else { nil }
+        return (window, window.minimizedOriginWorkspace?.name ?? name.flatMap { Workspace.existing(byName: $0)?.name } ?? focusedWorkspace.name)
+    }
     let indexedWindows = workspaces.flatMap { workspace in
         workspace.allLeafWindowsRecursive.filter(\.isBound).map { (window: $0, workspaceName: workspace.name) }
-    }
+    } + minimized
     var items = [SwitcherPaletteItem?](repeating: nil, count: indexedWindows.count)
     await withTaskGroup(of: (Int, SwitcherPaletteItem).self) { group in
         for (index, entry) in indexedWindows.enumerated() {
@@ -185,18 +375,52 @@ func makeSwitcherPaletteItem(
     focusedWindowId: UInt32?,
 ) async -> SwitcherPaletteItem {
     let appName = window.app.name ?? window.app.rawAppBundleId ?? "Unknown"
+    let fullWorkspaceTitle = workspaceTitle(workspaceDisplayName(workspaceName))
+    let workspace = Workspace.existing(byName: workspaceName)
+    let sortKey = workspace.map { String(orderedWorkspacesForPresentation().firstIndex(of: $0) ?? 0) }
     // A cold cache previously indexed every Finder window as only "Finder" until some other
     // UI happened to fetch its title. Fetch first-sight titles before showing the palette so
     // folder names are searchable immediately; known stale titles still return instantly and
     // refresh in the background.
     let title = await getSessionWindowTitle(window) ?? appName
+    let presentation = WindowPresentation(window)
+    let isMinimized = window.parent is MacosMinimizedWindowsContainer
+    let isStashed = runtime.scratchpad.contains(window) && presentation.workspace == nil
+    let destination = presentation.focusWorkspace
+    let destinationDisplay = destination.map(\.workspaceMonitor)
+    let changesDisplay = destinationDisplay.map {
+        $0.rect.topLeftCorner != focus.workspace.workspaceMonitor.rect.topLeftCorner
+    } ?? false
+    let actionHint: String
+    if isMinimized {
+        actionHint = "Restore on \(fullWorkspaceTitle)"
+    } else if isStashed {
+        actionHint = "Show here"
+    } else if let destination, destination !== focus.workspace {
+        let title = "Go to \(workspaceTitle(workspaceDisplayName(destination.name)))"
+        actionHint = changesDisplay ? "\(title) · \(destination.workspaceMonitor.name)" : title
+    } else {
+        actionHint = "Focus in \(fullWorkspaceTitle)"
+    }
+    let visibilityHint: String? = if isMinimized {
+        "Minimized"
+    } else if isStashed {
+        "Scratchpad"
+    } else {
+        nil
+    }
     return SwitcherPaletteItem(
         id: window.windowId,
         title: title,
         appName: appName,
-        icon: (window as? MacWindow)?.macApp.nsApp.icon,
+        icon: (window as? MacWindow)?.macApp.nativeApplication?.icon,
         workspaceName: workspaceName,
         isFocused: window.windowId == focusedWindowId,
+        workspaceTitle: fullWorkspaceTitle,
+        workspaceSortKey: sortKey,
+        focusOrder: window.directionalFocusOrder,
+        visibilityHint: visibilityHint,
+        actionHint: actionHint,
     )
 }
 
@@ -232,7 +456,7 @@ func filterSwitcherPaletteItems(_ items: [SwitcherPaletteItem], query: String) -
     guard !needle.isEmpty else { return items }
     return items
         .compactMap { item in
-            switcherPaletteFuzzyScore(needle, in: "\(item.appName) \(item.title) \(item.workspaceName)".lowercased())
+            switcherPaletteFuzzyScore(needle, in: "\(item.appName) \(item.title) \(item.workspaceName) \(item.workspaceTitle ?? "") \(item.visibilityHint ?? "") \(item.searchAliases)".lowercased())
                 .map { (item, $0) }
         }
         .sorted { $0.1 > $1.1 }
@@ -242,108 +466,175 @@ func filterSwitcherPaletteItems(_ items: [SwitcherPaletteItem], query: String) -
 // MARK: - View
 
 struct SwitcherPaletteView: View {
-    @ObservedObject var model: SwitcherPaletteModel
-    @FocusState private var searchFocused: Bool
+    @Bindable var model: SwitcherPaletteModel
+    let dismiss: () -> Void
 
     var body: some View {
         let results = model.results
+        let selectedId = results.indices.contains(model.selection) ? results[model.selection].id : nil
+        let sections = model.groupByWorkspace ? paletteResultSections(results) : []
+        let indices = Dictionary(uniqueKeysWithValues: results.enumerated().map { ($0.element.id, $0.offset) })
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(GlassToken.textTertiary))
-                TextField("Search windows…", text: $model.query)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(GlassToken.textPrimary))
-                    .focused($searchFocused)
+            HStack(spacing: SpacingToken.s) {
+                PaletteSearchField(text: $model.query, searchLabel: model.workspaceSearchLabel ?? "Search windows") { command in
+                    switch command {
+                    case .previous: model.moveSelection(-1)
+                    case .next: model.moveSelection(1)
+                    case .activate: model.selectCurrent()
+                    case .dismiss: dismiss()
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                if !model.showsWorkspaceDestinations {
+                    Toggle(isOn: $model.recent) {
+                        Label("Recent windows", systemImage: "clock.arrow.circlepath")
+                    }
+                    .labelStyle(.iconOnly)
+                    .toggleStyle(.button)
+                    .help("Recent windows (⇧⌘R)")
+                    .accessibilityLabel("Recent windows")
+                    .accessibilityHint("Shift Command R toggles recent windows")
+                    Toggle(isOn: $model.groupByWorkspace) {
+                        Label("Group by workspace", systemImage: "rectangle.3.group")
+                    }
+                    .labelStyle(.iconOnly)
+                    .toggleStyle(.button)
+                    .help("Group by workspace (⇧⌘G)")
+                    .accessibilityLabel("Group by workspace")
+                    .accessibilityHint("Shift Command G toggles grouping by workspace")
+                }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, SpacingToken.m)
             .frame(height: 44)
 
-            Rectangle()
-                .fill(Color.white.opacity(GlassToken.separatorOpacity))
-                .frame(height: StrokeToken.hairline)
+            Divider()
 
             ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 1) {
-                        ForEach(Array(results.enumerated()), id: \.element.id) { index, item in
-                            SwitcherPaletteRow(
-                                item: item,
-                                isSelected: index == model.selection,
-                                hotkeyLabel: index < 9 ? "⌘\(index + 1)" : nil,
-                            )
-                            .id(item.id)
-                            .onTapGesture { model.onSelect?(item.id) }
+                List(selection: Binding(get: { selectedId }, set: { model.selectedResultId = $0 })) {
+                    if model.groupByWorkspace {
+                        ForEach(sections, id: \.workspace) { section in
+                            Section {
+                                ForEach(section.items) { item in
+                                    resultRow(item, index: indices[item.id] ?? 0, selected: selectedId == item.id)
+                                }
+                            } header: {
+                                HStack {
+                                    Text(section.items.first?.workspaceTitle ?? workspaceTitle(section.workspace))
+                                    Spacer()
+                                }
+                            }
                         }
+                    } else {
+                        ForEach(results) { item in resultRow(item, index: indices[item.id] ?? 0, selected: selectedId == item.id) }
                     }
-                    .padding(6)
                 }
-                .onChange(of: model.selection) { newSelection in
-                    if results.indices.contains(newSelection) {
-                        proxy.scrollTo(results[newSelection].id, anchor: nil)
+                .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+                .accessibilityLabel(model.showsWorkspaceDestinations ? "Workspace destinations" : "Window results")
+                .overlay {
+                    if results.isEmpty {
+                        VStack(spacing: SpacingToken.xs) {
+                            Text(model.showsWorkspaceDestinations
+                                ? "No matching workspaces for \u{201C}\(model.query)\u{201D}"
+                                : "No matching windows for \u{201C}\(model.query)\u{201D}")
+                                .foregroundStyle(.secondary)
+                            Text("Clear the search or press esc to close")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityLabel(model.showsWorkspaceDestinations
+                            ? "No matching workspaces for \(model.query)"
+                            : "No matching windows for \(model.query)")
                     }
+                }
+                .onChange(of: selectedId) { _, id in
+                    if let id { proxy.scrollTo(id, anchor: nil) }
                 }
             }
-            .frame(maxHeight: switcherPaletteMaxHeight - 44)
+            .frame(height: switcherPaletteMaxHeight - 44 - switcherPaletteFooterHeight)
+
+            Divider()
+
+            Text(model.showsWorkspaceDestinations ? switcherPaletteKeyHints : switcherPaletteToggleHints)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .frame(height: switcherPaletteFooterHeight - 1)
+                .accessibilityLabel(model.showsWorkspaceDestinations
+                    ? "Up and down arrows select, Return opens, Command 1 to 9 jumps to a result, Escape closes"
+                    : "Up and down arrows select, Return opens, Command 1 to 9 jumps to a result, Shift Command R toggles recent windows, Shift Command G toggles grouping, Escape closes")
         }
         .frame(width: switcherPaletteWidth)
-        .fixedSize(horizontal: false, vertical: true)
         .background {
-            GlassSurface(
-                shape: RoundedRectangle(cornerRadius: RadiusToken.panel, style: .continuous),
-                style: config.workspaceSidebar.chromeStyle,
-                solidColor: config.workspaceSidebar.resolvedSolidChromeColor,
-            )
+            OverlaySurface(cornerRadius: systemWindowCornerRadius())
         }
-        .clipShape(RoundedRectangle(cornerRadius: RadiusToken.panel, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: systemWindowCornerRadius(), style: .continuous))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .onAppear { searchFocused = true }
+        .modifier(OverlayAppearance())
     }
+
+    private func resultRow(_ item: SwitcherPaletteItem, index: Int, selected: Bool) -> some View {
+        Button { model.select(at: index) } label: {
+            SwitcherPaletteRow(item: item, showsWorkspaceDestinations: model.showsWorkspaceDestinations, hotkeyLabel: index < 9 ? "⌘\(index + 1)" : nil)
+        }
+        .buttonStyle(.plain)
+        .tag(item.id)
+        .id(item.id)
+        .listRowSeparator(.hidden)
+        .accessibilityLabel(model.showsWorkspaceDestinations ? item.title : "\(item.appName): \(item.title), \(item.workspaceTitle ?? workspaceTitle(item.workspaceName))")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(item.actionHint)
+    }
+}
+
+struct PaletteResultSection {
+    let workspace: String
+    var items: [SwitcherPaletteItem]
+}
+
+/// Results are already ranked/grouped. Preserve that order, including quick-select indices.
+func paletteResultSections(_ results: [SwitcherPaletteItem]) -> [PaletteResultSection] {
+    var sections: [PaletteResultSection] = []
+    for item in results {
+        if sections.last?.workspace == item.workspaceName {
+            sections[sections.count - 1].items.append(item)
+        } else {
+            sections.append(PaletteResultSection(workspace: item.workspaceName, items: [item]))
+        }
+    }
+    return sections
 }
 
 private struct SwitcherPaletteRow: View {
     let item: SwitcherPaletteItem
-    let isSelected: Bool
+    let showsWorkspaceDestinations: Bool
     let hotkeyLabel: String?
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: SpacingToken.s) {
             if let icon = item.icon {
-                Image(nsImage: icon)
-                    .resizable()
-                    .frame(width: 18, height: 18)
+                Image(nsImage: icon).resizable().frame(width: 18, height: 18).accessibilityHidden(true)
             } else {
-                Image(systemName: "macwindow")
-                    .font(.system(size: 13))
-                    .frame(width: 18, height: 18)
-                    .foregroundStyle(Color.white.opacity(GlassToken.textTertiary))
+                Image(systemName: showsWorkspaceDestinations ? "rectangle.on.rectangle" : "macwindow").frame(width: 18, height: 18).accessibilityHidden(true)
             }
-            Text(item.title)
-                .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                .foregroundStyle(Color.white.opacity(isSelected ? GlassToken.textPrimary : GlassToken.textSecondary))
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 8)
+            Text(item.title).font(.body).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: SpacingToken.s)
+            Text(item.actionHint).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             if let hotkeyLabel {
-                Text(hotkeyLabel)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(GlassToken.textQuaternary))
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(Color.white.opacity(GlassToken.fillFaint))
-                    }
+                Text(hotkeyLabel).font(.caption.monospaced()).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 30)
-        .background {
-            RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
-                .fill(Color.white.opacity(isSelected ? GlassToken.fillActive : 0))
-        }
+        .frame(minHeight: 26)
         .contentShape(Rectangle())
+    }
+}
+
+private extension NSView {
+    func firstDescendant<T: NSView>(ofType type: T.Type) -> T? {
+        for subview in subviews {
+            if let match = subview as? T ?? subview.firstDescendant(ofType: type) { return match }
+        }
+        return nil
     }
 }

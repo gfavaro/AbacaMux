@@ -5,12 +5,33 @@ func buildWorkspaceSidebarWorkspaceViewModels(
     availableMonitors: [Monitor],
 ) async -> [WorkspaceSidebarWorkspaceViewModel] {
     var workspaces: [WorkspaceSidebarWorkspaceViewModel] = []
+    var seenNames = Set<String>()
+    // Move destinations are a per-project list, identical for every workspace
+    // in the project (the row's own name is filtered out at the use site).
+    // Computing it per workspace made the build O(workspaces^2); compute once
+    // per project and share the array (copy-on-write) across its view models.
+    var moveDestinationNamesByProject: [WorkspaceProjectId: [String]] = [:]
     for workspace in orderedWorkspacesForPresentation() {
+        // SwiftUI uses the workspace name as the row identity. A stale or
+        // duplicated workspace entry must not produce two rows with the same
+        // identity (which makes the sidebar visually duplicate/reorder rows).
+        guard seenNames.insert(workspace.name).inserted else { continue }
+        let moveDestinationNames: [String]
+        if let cached = moveDestinationNamesByProject[workspace.projectId] {
+            moveDestinationNames = cached
+        } else {
+            moveDestinationNames = orderedUserFacingWorkspaces(
+                in: workspace.projectId,
+                focusedWorkspace: currentFocus.workspace,
+            ).map(\.name)
+            moveDestinationNamesByProject[workspace.projectId] = moveDestinationNames
+        }
         workspaces.append(await makeWorkspaceSidebarWorkspaceViewModel(
             workspace,
             currentFocus: currentFocus,
             workspaceLabels: workspaceLabels,
             availableMonitors: availableMonitors,
+            moveDestinationNames: moveDestinationNames,
         ))
     }
     return workspaces
@@ -22,20 +43,36 @@ private func makeWorkspaceSidebarWorkspaceViewModel(
     currentFocus: LiveFocus,
     workspaceLabels: [String: String],
     availableMonitors: [Monitor],
+    moveDestinationNames: [String] = [],
 ) async -> WorkspaceSidebarWorkspaceViewModel {
     let workspaceMonitor = workspace.workspaceMonitor
     return WorkspaceSidebarWorkspaceViewModel(
         name: workspace.name,
         projectId: workspace.projectId,
-        displayName: workspaceDisplayName(workspace.name),
+        displayName: sidebarWorkspaceDisplayName(
+            workspace.name,
+            labels: workspaceLabels,
+            displayIndex: workspacePresentationDisplayIndex(workspace, focusedWorkspace: currentFocus.workspace)
+        ),
         sidebarLabel: workspaceLabels[workspace.name] ?? "",
-        isGeneratedName: isSidebarDraftWorkspaceName(workspace.name) || workspace.usesAutomaticDisplayName,
+        isGeneratedName: !workspace.isConfiguredPersistent || parsePositiveWorkspaceDisplayIndex(workspace.name) != nil,
         monitorScopeId: workspaceSidebarMonitorScopeId(for: workspaceMonitor),
         monitorName: availableMonitors.count > 1 ? workspaceMonitor.name : nil,
         isFocused: currentFocus.workspace == workspace,
         isVisible: workspace.isVisible,
         items: await buildWorkspaceSidebarItems(for: workspace, currentFocus: currentFocus),
+        moveDestinationNames: moveDestinationNames,
     )
+}
+
+@MainActor
+func sidebarWorkspaceDisplayName(_ name: String, labels: [String: String], displayIndex: Int? = nil) -> String {
+    if let label = workspaceSidebarEffectiveLabel(name, labels: labels) { return label }
+    if let workspace = Workspace.existing(byName: name),
+       let key = workspace.explicitWorkspaceLetter { return key }
+    if let displayIndex { return "Workspace \(displayIndex)" }
+    if parsePositiveWorkspaceDisplayIndex(name) != nil { return "Workspace \(name)" }
+    return workspaceDefaultDisplayName(name)
 }
 
 func visibleWorkspaceNamesForSidebar(

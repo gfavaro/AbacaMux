@@ -4,11 +4,6 @@ let workspaceSidebarDefaultScopeId = "default"
 let workspaceSidebarFocusedScopeId = "focused"
 private let workspaceSidebarMonitorScopePrefix = "monitor:"
 
-func workspaceSidebarMonitorScopeIsSentinel(_ scopeId: String) -> Bool {
-    scopeId == workspaceSidebarDefaultScopeId ||
-        scopeId == workspaceSidebarFocusedScopeId
-}
-
 func workspaceSidebarMonitorScopeId(for monitor: Monitor) -> String {
     workspaceSidebarMonitorScopeId(for: monitor.rect.topLeftCorner)
 }
@@ -32,6 +27,12 @@ func workspaceSidebarMonitor(forScopeId scopeId: String) -> Monitor? {
     }
     guard let point = workspaceSidebarMonitorScopePoint(scopeId) else { return nil }
     return sortedMonitors.first { $0.rect.topLeftCorner == point }
+}
+
+@MainActor
+func workspaceSidebarMonitor(forDisplayUUID uuid: String?) -> Monitor? {
+    guard let uuid, !uuid.isEmpty else { return nil }
+    return sortedMonitors.first { $0.displayUUID?.caseInsensitiveCompare(uuid) == .orderedSame }
 }
 
 func workspaceSidebarWorkspaceMatchesScope(

@@ -1,15 +1,19 @@
 import AppKit
+import Common
 
 @MainActor
 final class MonitorConfigurationObserver {
     static let shared = MonitorConfigurationObserver()
 
     private var observer: NSObjectProtocol?
-    private var screenChangeGeneration: UInt64 = 0
+    private var screenChangeCounter = GenerationCounter()
+    /// Replaces the settle delay, so tests can release each deadline in turn.
+    var settleDelayOverrideForTests: (@MainActor () async -> Void)?
 
     private init() {}
 
     func prepareForStartup() {
+        runtime.displays.changes.seed(displayTopologyIdentities(monitors))
         refreshMonitorPolicy(refreshReason: "MonitorConfigurationObserver.prepareForStartup")
     }
 
@@ -26,25 +30,46 @@ final class MonitorConfigurationObserver {
         }
     }
 
-    private func handleScreenParametersChanged() {
-        refreshMonitorPolicy(refreshReason: NSApplication.didChangeScreenParametersNotification.rawValue)
+    func handleScreenParametersChanged() {
+        runtime.displays.displayHookPending = false
+        runtime.windowMotion.screensChanged()
+        // A vanished display's workspace must not stay "visible" on it: selection would then
+        // target it and be refused. Retiring creates no fallback workspace.
+        retireDisconnectedViewports()
+        // AppKit can emit this notification while the display topology is still changing.
+        // Refresh panels immediately, but wait for the settled pass before reconciling
+        // workspace-to-monitor assignments. This avoids creating fallback workspaces for a
+        // transient one-display topology during plug/unplug and arrangement changes.
+        refreshMonitorPolicy(
+            refreshReason: NSApplication.didChangeScreenParametersNotification.rawValue,
+            refreshSession: false,
+        )
         scheduleSettledRefresh()
     }
 
-    private func refreshMonitorPolicy(refreshReason: String) {
+    private func refreshMonitorPolicy(refreshReason: String, refreshSession: Bool = true) {
         WorkspaceSidebarPanel.refreshAll()
         WindowTabStripPanelController.shared.refresh()
-        if TrayMenuModel.shared.isEnabled {
+        if refreshSession, TrayMenuModel.shared.isEnabled {
             scheduleRefreshSession(.globalObserver(refreshReason))
         }
     }
 
     private func scheduleSettledRefresh() {
-        screenChangeGeneration += 1
-        let generation = screenChangeGeneration
+        let generation = screenChangeCounter.advance()
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 750_000_000)
-            guard generation == screenChangeGeneration else { return }
+            if let delay = self.settleDelayOverrideForTests {
+                await delay()
+            } else {
+                try? await Task.sleep(nanoseconds: 750_000_000)
+            }
+            guard generation == screenChangeCounter.current else { return }
+            runtime.windowMotion.screensSettled()
+            if TrayMenuModel.shared.isEnabled {
+                runtime.displays.displayHookPending = true
+            } else {
+                runtime.displays.changes.seed(displayTopologyIdentities(monitors))
+            }
             refreshMonitorPolicy(refreshReason: "\(NSApplication.didChangeScreenParametersNotification.rawValue).settled")
         }
     }

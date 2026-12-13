@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 
 struct WorkspaceSidebarExpandedStatusCard: View {
+    @SidebarColors var sidebarColors: WorkspaceSidebarPalette
     let date: Date
     let sectionWidth: CGFloat
     let showsSeconds: Bool
@@ -26,20 +27,20 @@ struct WorkspaceSidebarExpandedStatusCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(alignment: .top, spacing: 4) {
+        VStack(alignment: .leading, spacing: SpacingToken.xxs) {
+            HStack(alignment: .top, spacing: SpacingToken.xs) {
                 Text(date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
                     .font(.system(size: 42, weight: .bold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(Color.white.opacity(0.90))
+                    .foregroundStyle(sidebarColors.text(opacity: 0.90))
                     .lineLimit(1)
                 if showsSeconds {
                     Text(date, format: .dateTime.second(.twoDigits))
                         .font(.system(size: 16, weight: .semibold, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(Color.white.opacity(0.34))
+                        .foregroundStyle(sidebarColors.text(opacity: 0.34))
                         .lineLimit(1)
-                        .padding(.top, 9)
+                        .padding(.top, SpacingToken.s)
                 }
             }
             .layoutPriority(1)
@@ -51,8 +52,8 @@ struct WorkspaceSidebarExpandedStatusCard: View {
                 dateLine(dateLines.monthAndDay)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, SpacingToken.m)
+        .padding(.vertical, SpacingToken.s)
         .frame(
             width: sectionWidth,
             height: workspaceSidebarExpandedClockCardHeight(showsDate: showsDate, showsWeekday: showsWeekday),
@@ -60,10 +61,10 @@ struct WorkspaceSidebarExpandedStatusCard: View {
         )
         .background(
             RoundedRectangle(cornerRadius: workspaceSidebarStatusCornerRadius, style: .continuous)
-                .fill(Color.white.opacity(GlassToken.fillResting))
+                .fill(sidebarColors.foreground.opacity(GlassToken.fillResting))
                 .overlay {
                     RoundedRectangle(cornerRadius: workspaceSidebarStatusCornerRadius, style: .continuous)
-                        .strokeBorder(Color.white.opacity(GlassToken.cardStroke), lineWidth: StrokeToken.hairline)
+                        .strokeBorder(sidebarColors.foreground.opacity(GlassToken.cardStroke), lineWidth: StrokeToken.hairline)
                 }
         )
         .accessibilityElement(children: .ignore)
@@ -72,8 +73,8 @@ struct WorkspaceSidebarExpandedStatusCard: View {
 
     private func dateLine(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(Color.white.opacity(0.48))
+            .font(.system(size: TypographyToken.title, weight: .semibold))
+            .foregroundStyle(sidebarColors.text(opacity: 0.48))
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .allowsTightening(true)

@@ -4,12 +4,8 @@ struct WindowDragCursorProxyView: View {
     let label: String
     let isGroup: Bool
     let preview: WorkspaceSidebarDropPreviewViewModel?
-
-    init(label: String, isGroup: Bool) {
-        self.label = label
-        self.isGroup = isGroup
-        self.preview = nil
-    }
+    @State private var appeared = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(preview: WorkspaceSidebarDropPreviewViewModel) {
         self.label = preview.label
@@ -18,7 +14,7 @@ struct WindowDragCursorProxyView: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: SpacingToken.xs) {
             if let preview, preview.isTabGroup {
                 sidebarIconStack(preview)
             } else if let preview, let icon = appIconImage(bundleIdentifier: preview.appBundleIdentifier, bundlePath: preview.appBundlePath) {
@@ -29,26 +25,34 @@ struct WindowDragCursorProxyView: View {
                     .cornerRadius(3)
             } else {
                 Image(systemName: isGroup ? "square.stack" : "macwindow")
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(Color.primary.opacity(0.5))
+                    .font(.system(size: TypographyToken.caption, weight: .medium))
+                    .foregroundStyle(Color.primary.opacity(GlassToken.textTertiary))
             }
             Text(label)
                 .font(.system(size: isGroup ? 12.5 : 12, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.82))
+                .foregroundStyle(Color.primary.opacity(GlassToken.textPrimary))
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
             if let preview, preview.windowCount > 1 {
                 Text("\(preview.windowCount)")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.54))
+                    .font(.system(size: TypographyToken.footnote, weight: .medium))
+                    .foregroundStyle(Color.primary.opacity(GlassToken.textTertiary))
                     .monospacedDigit()
             }
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 4)
+        .padding(.horizontal, SpacingToken.s)
+        .padding(.vertical, SpacingToken.xs)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(WindowDragCursorProxyBackground(isGroup: isGroup))
+        .glassShadow(.raised)
+        // Picked up: the chip lifts just enough to read as held, without
+        // detaching from the pointer.
+        .scaleEffect(appeared || reduceMotion ? 1 : 0.94)
+        .opacity(appeared || reduceMotion ? 1 : 0)
+        .onAppear { withAnimation(MotionToken.appear) { appeared = true } }
+        .padding(windowDragCursorProxyShadowMargin)
+        .modifier(ChromeResolvedAppearance())
         .allowsHitTesting(false)
     }
 

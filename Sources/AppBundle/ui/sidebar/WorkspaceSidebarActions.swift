@@ -5,10 +5,13 @@ import SwiftUI
 @MainActor
 func focusWorkspaceFromSidebar(_ workspaceName: String, targetMonitorScopeId: String? = nil) {
     WorkspaceSidebarPanel.suppressEdgeTrapForWorkspaceActivation()
-    optimisticallyMarkWorkspaceFocusedInSidebar(workspaceName)
+    optimisticallyMarkWorkspaceFocusedInSidebar(workspaceName, targetMonitorScopeId: targetMonitorScopeId)
     runWorkspaceSidebarSession {
         guard let workspace = Workspace.existing(byName: workspaceName) else { return }
-        _ = focusWorkspaceFromSidebar(workspace, targetMonitorScopeId: targetMonitorScopeId)
+        if !focusWorkspaceFromSidebar(workspace, targetMonitorScopeId: targetMonitorScopeId) {
+            let assigned = workspace.forceAssignedMonitor.map { " to \($0.name)" } ?? ""
+            showWorkspaceSidebarError("This workspace is assigned\(assigned) to a display in Settings, so it stays there.")
+        }
     }
 }
 
@@ -16,21 +19,27 @@ func focusWorkspaceFromSidebar(_ workspaceName: String, targetMonitorScopeId: St
 /// workspace on the same frame as the click. The session that follows rebuilds the real model
 /// (after an AX round-trip and title fetches) and corrects any difference.
 @MainActor
-private func optimisticallyMarkWorkspaceFocusedInSidebar(_ workspaceName: String) {
+private func optimisticallyMarkWorkspaceFocusedInSidebar(_ workspaceName: String, targetMonitorScopeId: String?) {
     let workspaces = TrayMenuModel.shared.workspaceSidebarWorkspaces
-    guard let target = workspaces.first(where: { $0.name == workspaceName }), !target.isFocused else { return }
+    guard let workspace = Workspace.existing(byName: workspaceName) else { return }
+    let requestedMonitor = targetMonitorScopeId.flatMap(workspaceSidebarMonitor(forScopeId:)) ?? focus.workspace.workspaceMonitor
+    let monitor = workspaceMonitorForUserActivation(workspace, on: requestedMonitor)
+    let outgoing = monitor.activeWorkspace
+    var visibleNames = Set(monitors.map { $0.activeWorkspace.name })
+    if !workspace.isVisible { visibleNames.remove(outgoing.name) }
+    visibleNames.insert(workspaceName)
     TrayMenuModel.shared.workspaceSidebarWorkspaces = workspaces.map { w in
         let isFocused = w.name == workspaceName
-        let isVisible = w.monitorScopeId == target.monitorScopeId ? isFocused : w.isVisible
-        if isFocused == w.isFocused, isVisible == w.isVisible { return w }
+        let isVisible = visibleNames.contains(w.name)
+        let destination: Monitor? = w.name == workspaceName ? monitor : nil
         return WorkspaceSidebarWorkspaceViewModel(
             name: w.name,
             projectId: w.projectId,
             displayName: w.displayName,
             sidebarLabel: w.sidebarLabel,
             isGeneratedName: w.isGeneratedName,
-            monitorScopeId: w.monitorScopeId,
-            monitorName: w.monitorName,
+            monitorScopeId: destination.map { workspaceSidebarMonitorScopeId(for: $0) } ?? w.monitorScopeId,
+            monitorName: destination?.name ?? w.monitorName,
             isFocused: isFocused,
             isVisible: isVisible,
             items: w.items,
@@ -41,21 +50,12 @@ private func optimisticallyMarkWorkspaceFocusedInSidebar(_ workspaceName: String
 
 @MainActor
 func focusWorkspaceFromSidebar(_ workspace: Workspace, targetMonitorScopeId: String? = nil) -> Bool {
-    guard let targetMonitorScopeId,
-          let targetMonitor = workspaceSidebarMonitor(forScopeId: targetMonitorScopeId)
-    else {
-        return workspace.focusWorkspace()
-    }
-
-    if workspace.isVisible {
-        guard workspace.workspaceMonitor.rect.topLeftCorner == targetMonitor.rect.topLeftCorner else {
-            return false
-        }
-        return workspace.focusWorkspace()
-    }
-
-    guard targetMonitor.setActiveWorkspace(workspace) else { return false }
-    return workspace.focusWorkspace()
+    let targetMonitor: Monitor
+    if let targetMonitorScopeId {
+        guard let monitor = workspaceSidebarMonitor(forScopeId: targetMonitorScopeId) else { return false }
+        targetMonitor = monitor
+    } else { targetMonitor = focus.workspace.workspaceMonitor }
+    return activateWorkspaceForUser(workspace, on: targetMonitor)
 }
 
 @MainActor
@@ -66,8 +66,34 @@ func overrideWorkspaceInUseFromSidebar(_ workspaceName: String, targetMonitorSco
               let targetMonitorScopeId,
               let targetMonitor = workspaceSidebarMonitor(forScopeId: targetMonitorScopeId)
         else { return }
-        _ = overrideWorkspaceOnMonitorBySwappingActiveViewports(workspace, targetMonitor: targetMonitor)
-        _ = workspace.focusWorkspace()
+        if !activateWorkspaceOnMonitorPreservingSourceViewport(workspace, targetMonitor: targetMonitor) {
+            let assigned = workspace.forceAssignedMonitor.map { " to \($0.name)" } ?? ""
+            showWorkspaceSidebarError("This workspace is assigned\(assigned) to a display in Settings, so it stays there.")
+        } else {
+            _ = workspace.focusWorkspace()
+        }
+    }
+}
+
+/// Resolve at execution time: screen coordinates may have changed since the menu opened.
+@MainActor
+func moveWorkspaceToDisplayFromSidebar(_ workspaceName: String, displayUUID: String?) {
+    WorkspaceSidebarPanel.suppressEdgeTrapForWorkspaceActivation()
+    runWorkspaceSidebarSession {
+        guard let target = workspaceSidebarMonitor(forDisplayUUID: displayUUID) else {
+            showWorkspaceSidebarError("The selected display is no longer available. Reopen Move to Display and try again.")
+            return
+        }
+        guard let workspace = Workspace.existing(byName: workspaceName) else {
+            showWorkspaceSidebarError("This workspace is no longer available.")
+            return
+        }
+        if activateWorkspaceOnMonitorPreservingSourceViewport(workspace, targetMonitor: target) {
+            _ = workspace.focusWorkspace()
+        } else {
+            let assigned = workspace.forceAssignedMonitor.map { " to \($0.name)" } ?? ""
+            showWorkspaceSidebarError("This workspace is assigned\(assigned) to a display in Settings, so it stays there.")
+        }
     }
 }
 
@@ -96,7 +122,7 @@ func showWorkspaceSidebarError(_ body: String) {
 @MainActor
 func sidebarWorkspaceTargetMonitor(fallbackWindow: Window? = nil, fallbackPoint: CGPoint? = nil) -> Monitor {
     workspaceSidebarTargetMonitor(
-        selectedMonitor: selectedWorkspaceSidebarMonitorScope(),
+        selectedMonitor: nil,
         fallbackPoint: fallbackPoint,
         fallbackWindowMonitor: fallbackWindow?.nodeMonitor,
         focusedMonitor: focus.workspace.workspaceMonitor,
@@ -114,17 +140,6 @@ func workspaceSidebarTargetMonitor(
         fallbackPoint?.monitorApproximation ??
         fallbackWindowMonitor ??
         focusedMonitor
-}
-
-@MainActor
-func selectedWorkspaceSidebarMonitorScope() -> Monitor? {
-    let selectedScopeId = TrayMenuModel.shared.workspaceSidebarSelectedMonitorScopeId
-    guard selectedScopeId != workspaceSidebarDefaultScopeId,
-          selectedScopeId != workspaceSidebarFocusedScopeId
-    else {
-        return nil
-    }
-    return sortedMonitors.first { workspaceSidebarMonitorScopeId(for: $0) == selectedScopeId }
 }
 
 @MainActor
@@ -168,27 +183,9 @@ func workspaceSidebarWorkspaceCreateScope(
 }
 
 @MainActor
-func selectWorkspaceSidebarMonitorScope(_ scopeId: String, viewModel: TrayMenuModel = TrayMenuModel.shared) {
-    guard viewModel.workspaceSidebarMonitorScopes.contains(where: { $0.id == scopeId }) else { return }
-    guard viewModel.workspaceSidebarSelectedMonitorScopeId != scopeId else { return }
-    viewModel.workspaceSidebarSelectedMonitorScopeId = scopeId
-    let visibleWorkspaceNames = Set(viewModel.visibleWorkspaceSidebarWorkspaces.map(\.name))
-    let sanitizedHoveredWorkspaceName = sanitizedWorkspaceSidebarHoveredWorkspaceName(
-        visibleWorkspaceNames: visibleWorkspaceNames,
-        hoveredWorkspaceName: viewModel.workspaceSidebarHoveredWorkspaceName,
-    )
-    if viewModel.workspaceSidebarHoveredWorkspaceName != sanitizedHoveredWorkspaceName {
-        viewModel.workspaceSidebarHoveredWorkspaceName = sanitizedHoveredWorkspaceName
-    }
-}
-
-@MainActor
-func createWorkspaceFromSidebarButton() {
-    let targetMonitor = sidebarWorkspaceTargetMonitor()
-    createWorkspaceFromSidebarButton(
-        projectId: activeWorkspaceProjectId(for: targetMonitor),
-        monitorScopeId: TrayMenuModel.shared.workspaceSidebarSelectedMonitorScopeId,
-    )
+func selectWorkspaceSidebarMonitorScope(_ scopeId: String, state: WorkspaceSidebarPanelState) {
+    guard TrayMenuModel.shared.workspaceSidebarMonitorScopes.contains(where: { $0.id == scopeId }) else { return }
+    state.selectedMonitorScopeId = scopeId
 }
 
 @MainActor
@@ -219,7 +216,7 @@ func createWorkspaceFromSidebarDrag(
             fallbackPoint: mouseLocation,
         )
     } ?? sidebarWorkspaceTargetMonitor(fallbackWindow: sourceWindow, fallbackPoint: mouseLocation)
-    let projectId = projectId ?? activeWorkspaceProjectId(for: targetMonitor)
+    let projectId = projectId ?? workspaceProjectDefaultId
     let workspace = getOrCreateAdjacentBlankWorkspace(projectId: projectId, monitor: targetMonitor)
     let targetContainer: NonLeafTreeNodeObject
     if sourceNode is Window, sourceWindow.isFloating {
@@ -228,6 +225,7 @@ func createWorkspaceFromSidebarDrag(
         targetContainer = workspace.rootTilingContainer
     }
     sourceNode.bind(to: targetContainer, adaptiveWeight: WEIGHT_AUTO, index: INDEX_BIND_LAST)
+    if sourceNode is Window, sourceWindow.isFloating { sourceWindow.workspaceAssignmentIsExplicit = true }
     return true
 }
 
@@ -287,6 +285,7 @@ private func moveSidebarSourceToNewWorkspace(
         syncClosedWindowsCacheToCurrentWorld()
         suppressPostDragAxObserverEvents(for: sourceNode.allLeafWindowsRecursive.map(\.windowId))
         sourceNode.bind(to: targetContainer, adaptiveWeight: WEIGHT_AUTO, index: INDEX_BIND_LAST)
+        if sourceNode is Window, sourceWindow.isFloating { sourceWindow.workspaceAssignmentIsExplicit = true }
         await updateWorkspaceSidebarModel()
     }
 }
@@ -363,7 +362,7 @@ private func isActionableSidebarDropTarget(
 }
 
 @MainActor
-private func workspaceSidebarDropPreview(
+func workspaceSidebarDropPreview(
     sourceWindow: Window,
     subject: WindowDragSubject,
     targetWorkspaceName: String?,
@@ -408,127 +407,134 @@ private func workspaceSidebarDropPreviewTabs(
     }
 }
 
+/// The Go commands a sidebar shortcut for this workspace may run, canonical.
+/// The primary form pins the internal name (`--name` bypasses positional
+/// resolution, so `workspace --name 3` means the workspace named 3 even when
+/// it is not the third space); the plain form is the legacy variant bindings
+/// recorded before it, still recognised as owned so they replace cleanly.
 @MainActor
-func selectWorkspaceSidebarProject(
-    _ projectId: WorkspaceProjectId,
-    viewModel: TrayMenuModel = TrayMenuModel.shared,
-    targetMonitorScopeId: String? = nil,
-) {
-    let knownProjects = workspaceProjects()
-    let resolvedTargetScopeId = targetMonitorScopeId ?? viewModel.workspaceSidebarTargetMonitorScopeId
-    debugWorkspaceSidebarProjectLog(
-        "selectProjectBegin project=\(projectId.rawValue) known=\(knownProjects.map(\.id.rawValue)) targetScope=\(resolvedTargetScopeId) activeBefore=\(viewModel.workspaceSidebarActiveProjectId.rawValue)"
-    )
-    guard knownProjects.contains(where: { $0.id == projectId }) else {
-        debugWorkspaceSidebarProjectLog("selectProjectAbort unknownProject=\(projectId.rawValue)")
-        return
+private func workspaceGoCommands(_ workspaceName: String) -> [String] {
+    let plain = workspaceCommand(workspaceName, kind: .switchTo)
+    let named = "workspace --name " + String(plain.dropFirst("workspace ".count))
+    return [named, plain].map { canonicalConfigCommandScript($0) ?? $0 }
+}
+
+@MainActor
+private func workspaceGoCommand(_ workspaceName: String) -> String {
+    workspaceGoCommands(workspaceName)[0]
+}
+
+/// Positional template binding (`alt-N = "workspace N"`): owned by the
+/// position, not by any one workspace. Recording or clearing a custom Go
+/// shortcut must never delete it — it serves whoever sits at position N.
+private func isPositionalTemplateBinding(notation: String, canonicalCommand: String) -> Bool {
+    guard notation.hasPrefix("alt-"), canonicalCommand.hasPrefix("workspace ") else { return false }
+    let target = String(canonicalCommand.dropFirst("workspace ".count))
+    return parsePositiveWorkspaceDisplayIndex(target) != nil && notation == "alt-\(target)"
+}
+
+/// The shortcut this workspace owns outright (`workspace --name <name>`, or a
+/// legacy plain-form custom recording), as opposed to positional template
+/// bindings. Read from config, not the custom-bindings summaries: a
+/// numeric-named workspace's Go binding is classified as a workspace
+/// binding there.
+@MainActor
+func workspaceOwnedGoShortcutNotation(workspaceName: String, model: ShortcutSettingsModel) -> String? {
+    let commands = workspaceGoCommands(workspaceName)
+    return config.modes[mainModeId]?.bindings.values.first {
+        guard $0.commands.count == 1,
+              let canonical = canonicalConfigCommandScript($0.commands.prettyDescription),
+              commands.contains(canonical) else { return false }
+        return !isPositionalTemplateBinding(notation: $0.descriptionWithKeyNotation, canonicalCommand: canonical)
+    }?.descriptionWithKeyNotation
+}
+
+/// The shortcut that currently reaches this workspace: its owned custom
+/// shortcut if any, otherwise the positional `alt-N` template for its slot.
+@MainActor
+func workspaceEffectiveGoShortcutNotation(workspaceName: String, model: ShortcutSettingsModel) -> String? {
+    if let owned = workspaceOwnedGoShortcutNotation(workspaceName: workspaceName, model: model) {
+        return owned
     }
-    runWorkspaceSidebarSession {
-        let monitor = workspaceSidebarTargetMonitor(
-            scopeId: targetMonitorScopeId ?? viewModel.workspaceSidebarTargetMonitorScopeId
-        )
-        debugWorkspaceSidebarProjectLog(
-            "selectProjectSession project=\(projectId.rawValue) monitor=\(monitor.monitorAppKitNsScreenScreensId) visibleBefore=\(monitor.activeWorkspace.name) activeProjectBefore=\(activeWorkspaceProjectId(for: monitor).rawValue)"
-        )
-        if let workspace = switchWorkspaceProject(projectId, on: monitor) {
-            debugWorkspaceSidebarProjectLog(
-                "selectProjectSwitchResult project=\(projectId.rawValue) workspace=\(workspace.name) workspaceProject=\(workspace.projectId.rawValue)"
+    guard let workspace = Workspace.existing(byName: workspaceName),
+          let position = automaticWorkspaceDisplayIndex(workspace, focusedWorkspace: focus.workspace) else { return nil }
+    let notation = "alt-\(position)"
+    return config.modes[mainModeId]?.bindings.values.contains { $0.descriptionWithKeyNotation == notation } == true ? notation : nil
+}
+
+/// Records (or clears, when `notation` is nil) the Go shortcut chosen in the
+/// sidebar rename editor. Persists through the same custom-bindings rewrite
+/// as Settings › Shortcuts › Your shortcuts, dropping any previous owned
+/// notation by key. Refuses notations already bound to a different command
+/// instead of stealing them.
+@MainActor
+func setWorkspaceGoShortcut(workspaceName: String, notation: String?, model: ShortcutSettingsModel = .shared) -> Bool {
+    model.reload()
+    let commands = workspaceGoCommands(workspaceName)
+    let command = workspaceGoCommand(workspaceName)
+    let ownedNotation = workspaceOwnedGoShortcutNotation(workspaceName: workspaceName, model: model)
+    if let notation {
+        if ownedNotation == notation { return true }
+        if let clash = config.modes[mainModeId]?.bindings.values.first(where: { $0.descriptionWithKeyNotation == notation }),
+           !commands.contains(canonicalConfigCommandScript(clash.commands.prettyDescription) ?? "") {
+            MessageModel.shared.message = Message(
+                description: "Shortcut already in use",
+                body: "\(displayBindingNotation(notation)) already runs \(clash.commands.prettyDescription).",
             )
-            _ = workspace.focusWorkspace()
-            viewModel.workspaceSidebarActiveProjectId = projectId
-        } else {
-            debugWorkspaceSidebarProjectLog("selectProjectSwitchResult project=\(projectId.rawValue) workspace=nil")
+            return false
         }
-        await updateWorkspaceSidebarModel()
-        debugWorkspaceSidebarProjectLog(
-            "selectProjectEnd project=\(projectId.rawValue) activeAfter=\(viewModel.workspaceSidebarActiveProjectId.rawValue)"
-        )
+    } else if ownedNotation == nil {
+        return true
     }
-}
-
-@MainActor
-func createWorkspaceSidebarProject(
-    viewModel: TrayMenuModel = TrayMenuModel.shared,
-    targetMonitorScopeId: String? = nil,
-) {
-    runWorkspaceSidebarSession {
-        let project = createWorkspaceProject()
-        let monitor = workspaceSidebarTargetMonitor(
-            scopeId: targetMonitorScopeId ?? viewModel.workspaceSidebarTargetMonitorScopeId
-        )
-        if let workspace = switchWorkspaceProject(project.id, on: monitor) {
-            _ = workspace.focusWorkspace()
-            viewModel.workspaceSidebarActiveProjectId = project.id
+    var rows = model.customBindings(kind: .chord).filter {
+        !commands.contains(canonicalConfigCommandScript($0.command) ?? "")
+    }
+    if let notation {
+        rows.append(ShortcutSettingsModel.Summary(id: "binding:\(notation)", notation: notation, command: command))
+    } else if let workspace = Workspace.existing(byName: workspaceName),
+              let position = automaticWorkspaceDisplayIndex(workspace, focusedWorkspace: focus.workspace) {
+        // Clearing falls back to the positional shortcut; restore its
+        // template binding if an earlier recording removed it.
+        let templateNotation = "alt-\(position)"
+        let templateExists = config.modes[mainModeId]?.bindings.values.contains {
+            $0.descriptionWithKeyNotation == templateNotation
+        } == true
+        if !templateExists {
+            rows.append(ShortcutSettingsModel.Summary(
+                id: "binding:\(templateNotation)", notation: templateNotation, command: "workspace \(position)"))
         }
-        await updateWorkspaceSidebarModel()
     }
-}
-
-@MainActor
-func renameWorkspaceSidebarProject(_ projectId: WorkspaceProjectId, displayName: String) {
-    runWorkspaceSidebarSession {
-        try renameWorkspaceProject(projectId, displayName: displayName)
-        await updateWorkspaceSidebarModel()
-    }
-}
-
-@MainActor
-func setWorkspaceSidebarProjectColor(_ project: WorkspaceSidebarProjectViewModel, colorHex: String?) {
-    runWorkspaceSidebarSession {
-        let normalizedColorHex = colorHex.flatMap(normalizedWorkspaceSidebarColorHex)
-        if let normalizedColorHex {
-            config.workspaceSidebar.projectColors[project.id.rawValue] = normalizedColorHex
-        } else {
-            config.workspaceSidebar.projectColors.removeValue(forKey: project.id.rawValue)
+    rows.sort { $0.notation < $1.notation }
+    var removingNotations = Set(model.customBindings(kind: .chord).map(\.notation))
+    if let ownedNotation { removingNotations.insert(ownedNotation) }
+    let assignments = Dictionary(uniqueKeysWithValues: rows.map { ($0.notation, $0.command) })
+    model.enqueueSettingsSave(ids: ["mode.main.binding"], title: "custom shortcuts", retry: { [weak model] in
+        guard let model else { return }
+        setWorkspaceGoShortcut(workspaceName: workspaceName, notation: notation, model: model)
+    }) { [model] in
+        let targetUrl = try model.configAccess.edit { current in
+            updateCustomBindingConfig(in: current, modeName: mainModeId, tableKey: "binding",
+                assignments: assignments, removingNotations: removingNotations)
         }
-        if !isUnitTest {
-            try persistWorkspaceSidebarProjectColor(projectId: project.id.rawValue, colorHex: normalizedColorHex)
+        guard try await model.configAccess.reload(targetUrl) else {
+            throw shortcutSettingsError("Saved Go shortcut, but could not reload the config.")
         }
-        await updateWorkspaceSidebarModel()
+        model.reload()
     }
+    return true
 }
 
 @MainActor
-func deleteWorkspaceSidebarProject(
-    _ project: WorkspaceSidebarProjectViewModel,
-    viewModel: TrayMenuModel = TrayMenuModel.shared,
-) {
-    guard canDeleteWorkspaceProject(project.id) else { return }
-    guard confirmWorkspaceSidebarProjectDeletion(project) else { return }
+func resetWorkspaceLabelFromSidebar(_ workspaceName: String) {
     runWorkspaceSidebarSession {
-        try await deleteWorkspaceProjectFromSidebar(project.id)
+        try resetWorkspaceSidebarName(workspaceName: workspaceName)
         await updateWorkspaceSidebarModel()
     }
-}
-
-@MainActor
-private func confirmWorkspaceSidebarProjectDeletion(_ project: WorkspaceSidebarProjectViewModel) -> Bool {
-    let windowCount = windowsInWorkspaceProject(project.id).count
-    guard windowCount > 0 else { return true }
-
-    let alert = NSAlert()
-    switch config.workspaceSidebar.projectDeletionAction {
-        case .closeWindows:
-            alert.messageText = "Close Project Windows?"
-            alert.informativeText = """
-            WinMux will ask macOS to close \(windowCount) window\(windowCount == 1 ? "" : "s") in “\(project.displayName)”. Apps may show their own confirmation dialogs for unsaved work. If any window stays open, WinMux will keep the project.
-            """
-            alert.addButton(withTitle: "Close Project")
-        case .moveWindowsToFallback:
-            alert.messageText = "Delete Project?"
-            alert.informativeText = """
-            WinMux will delete “\(project.displayName)” and move \(windowCount) window\(windowCount == 1 ? "" : "s") to another project.
-            """
-            alert.addButton(withTitle: "Delete Project")
-    }
-    alert.addButton(withTitle: "Cancel")
-    alert.alertStyle = .warning
-    return alert.runModal() == .alertFirstButtonReturn
 }
 
 @MainActor
 func renameWorkspaceFromSidebar(_ workspaceName: String, displayName: String) {
-    debugWorkspaceSidebarRenameLog("renameWorkspaceFromSidebar workspace=\(workspaceName) displayName=\(displayName)")
+    debugLog(.sidebarRename, "renameWorkspaceFromSidebar workspace=\(workspaceName) displayName=\(displayName)")
     runWorkspaceSidebarSession {
         try renameWorkspaceForSidebar(workspaceName: workspaceName, displayName: displayName)
         await updateWorkspaceSidebarModel()
@@ -634,7 +640,7 @@ func finishSidebarWindowDrag(pointer: CGPoint? = nil) {
         return
     }
     Task { @MainActor in
-        try? await resetManipulatedWithMouseIfPossible()
+        await resetManipulatedWithMouseIfPossible()
     }
     clearWorkspaceSidebarDropPreview()
     WindowDragCursorProxyPanel.shared.hide()
@@ -644,6 +650,9 @@ func finishSidebarWindowDrag(pointer: CGPoint? = nil) {
 func finishWorkspaceSidebarDragAfterGlobalMouseUp() {
     let hasSidebarDragState = currentActiveWorkspaceSidebarDrag() != nil || isWorkspaceSidebarItemDragActive()
     let hasCursorProxy = WindowDragCursorProxyPanel.shared.currentContent != nil || WindowDragCursorProxyPanel.shared.isVisible
+    // Single cancellation path: also clears the coalesced pending publish,
+    // preview memo and shown-list cache, and strands scheduled publishes.
+    cancelSidebarWorkspaceReorder()
     guard hasSidebarDragState || hasCursorProxy else { return }
     finishSidebarWindowDrag()
     resetWorkspaceSidebarItemDrag()
@@ -720,3 +729,5 @@ private func commitActiveWorkspaceSidebarDragIfPossible() -> Bool {
             return false
     }
 }
+
+

@@ -1,31 +1,8 @@
-import CoreGraphics
-import CoreVideo
-import Foundation
+import AppKit
 import QuartzCore
 
-private let displayRefreshHostClockFrequency = CVGetHostClockFrequency()
-
-private func displayRefreshDriverCallback(
-    _: CVDisplayLink,
-    _ now: UnsafePointer<CVTimeStamp>,
-    _: UnsafePointer<CVTimeStamp>,
-    _: CVOptionFlags,
-    _: UnsafeMutablePointer<CVOptionFlags>,
-    _ userInfo: UnsafeMutableRawPointer?,
-) -> CVReturn {
-    guard let userInfo else { return kCVReturnSuccess }
-    let driver = Unmanaged<DisplayRefreshDriver>.fromOpaque(userInfo).takeUnretainedValue()
-    let timestamp = displayRefreshHostClockFrequency > 0
-        ? Double(now.pointee.hostTime) / displayRefreshHostClockFrequency
-        : CACurrentMediaTime()
-    Task { @MainActor in
-        driver.fire(timestamp: timestamp)
-    }
-    return kCVReturnSuccess
-}
-
 @MainActor
-final class DisplayRefreshDriver: @unchecked Sendable {
+final class DisplayRefreshDriver {
     static let shared = DisplayRefreshDriver()
 
     private struct Subscription {
@@ -34,10 +11,26 @@ final class DisplayRefreshDriver: @unchecked Sendable {
     }
 
     private var subscriptions: [ObjectIdentifier: Subscription] = [:]
-    private var displayLink: CVDisplayLink?
+    /// Calls back on the main run loop, once per frame of the fastest display.
+    private var displayLink: CADisplayLink?
     private var fallbackTimer: Timer?
 
-    private init() {}
+    private init() {
+        // The link follows one display: when displays come or go, bind to the fastest again.
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { DisplayRefreshDriver.shared.rebindDisplayLink() }
+        }
+    }
+
+    private func rebindDisplayLink() {
+        guard displayLink != nil || fallbackTimer != nil else { return }
+        displayLink?.invalidate()
+        displayLink = nil
+        fallbackTimer?.invalidate()
+        fallbackTimer = nil
+        startIfNeeded()
+    }
 
     func add(owner: AnyObject, callback: @escaping (CFTimeInterval) -> Void) {
         subscriptions[ObjectIdentifier(owner)] = Subscription(owner: owner, callback: callback)
@@ -58,26 +51,18 @@ final class DisplayRefreshDriver: @unchecked Sendable {
     }
 
     private func startDisplayLink() -> Bool {
-        var rawLink: CVDisplayLink?
-        guard CVDisplayLinkCreateWithActiveCGDisplays(&rawLink) == kCVReturnSuccess,
-              let rawLink
-        else {
-            return false
-        }
-        let userInfo = Unmanaged.passUnretained(self).toOpaque()
-        guard CVDisplayLinkSetOutputCallback(rawLink, displayRefreshDriverCallback, userInfo) == kCVReturnSuccess,
-              CVDisplayLinkStart(rawLink) == kCVReturnSuccess
-        else {
-            return false
-        }
-        displayLink = rawLink
+        guard let screen = NSScreen.screens.max(by: { $0.maximumFramesPerSecond < $1.maximumFramesPerSecond }) else { return false }
+        let link = screen.displayLink(target: DisplayRefreshLinkTarget { [weak self] in self?.fire(timestamp: $0) },
+                                      selector: #selector(DisplayRefreshLinkTarget.frame))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
         return true
     }
 
     private func startFallbackTimer() {
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { _ in
-            Task { @MainActor in
-                DisplayRefreshDriver.shared.fire(timestamp: CACurrentMediaTime())
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.fire(timestamp: CACurrentMediaTime())
             }
         }
         fallbackTimer = timer
@@ -87,10 +72,8 @@ final class DisplayRefreshDriver: @unchecked Sendable {
     private func stopIfIdle() {
         pruneReleasedOwners()
         guard subscriptions.isEmpty else { return }
-        if let displayLink {
-            CVDisplayLinkStop(displayLink)
-            self.displayLink = nil
-        }
+        displayLink?.invalidate()
+        displayLink = nil
         fallbackTimer?.invalidate()
         fallbackTimer = nil
     }
@@ -109,7 +92,7 @@ final class DisplayRefreshDriver: @unchecked Sendable {
         }
     }
 
-    fileprivate func fire(timestamp: CFTimeInterval) {
+    private func fire(timestamp: CFTimeInterval) {
         pruneReleasedOwners()
         guard !subscriptions.isEmpty else {
             stopIfIdle()
@@ -122,9 +105,14 @@ final class DisplayRefreshDriver: @unchecked Sendable {
 
 }
 
-func displayRefreshEaseInOut(_ progress: CGFloat) -> CGFloat {
-    let clamped = min(max(progress, 0), 1)
-    return clamped * clamped * (3 - 2 * clamped)
+/// The display link's target: it holds the link's callback, as the link retains its target.
+@MainActor
+private final class DisplayRefreshLinkTarget: NSObject {
+    private let callback: (CFTimeInterval) -> Void
+
+    init(_ callback: @escaping (CFTimeInterval) -> Void) { self.callback = callback }
+
+    @objc func frame(_ link: CADisplayLink) { callback(link.timestamp) }
 }
 
 func displayRefreshInterpolate(_ start: CGFloat, _ end: CGFloat, progress: CGFloat) -> CGFloat {

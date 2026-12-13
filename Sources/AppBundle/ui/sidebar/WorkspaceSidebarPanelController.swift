@@ -1,5 +1,6 @@
 import AppKit
 import Common
+import MASShortcut
 import SwiftUI
 
 @MainActor
@@ -7,13 +8,20 @@ final class WorkspaceSidebarPanel: NSPanelHud {
     static let shared = WorkspaceSidebarPanel(monitor: mainMonitor)
     private static var panelsByMonitorScopeId: [String: WorkspaceSidebarPanel] = [:]
     static weak var activeInlineTextEditingPanel: WorkspaceSidebarPanel?
+    static var menuBarColorScheme: ColorScheme?
 
-    let viewModel: TrayMenuModel
+    let state: WorkspaceSidebarPanelState
     let hostingView: WorkspaceSidebarHostingView
+    let materialContainer: WorkspaceSidebarMaterialContainer
     let monitorScopeId: String
+    private(set) var isRetired = false
+    var pendingBackingResize: DispatchWorkItem?
     var pendingExpand: DispatchWorkItem?
-    var pendingCollapse: DispatchWorkItem?
-    var pendingCollapseFinalize: DispatchWorkItem?
+    /// A collapse under way, one stage at a time; nil when none is.
+    var pendingCollapseWork: WorkspaceSidebarCollapse?
+    var pendingCollapse: DispatchWorkItem? { pendingCollapseWork?.waitingItem }
+    var pendingCollapseFinalize: DispatchWorkItem? { pendingCollapseWork?.finishingItem }
+    var pendingContentUnload: DispatchWorkItem?
     var lastHoverMonitorTimestamp: CFTimeInterval = 0
     var hasPendingHoverRecheck = false
     var menuTrackingDepth = 0
@@ -23,6 +31,7 @@ final class WorkspaceSidebarPanel: NSPanelHud {
     var inlineTextEditingCancelsOnPointerExit = true
     var inlineTextEditingCancel: (@MainActor () -> Void)?
     var inlineTextEditingKeyDown: (@MainActor (WorkspaceSidebarInlineTextKey) -> Void)?
+    var inlineTextEditingCommitsOnOutsidePointer = false
     var inlineTextEditingEventMonitors: [Any] = []
     var inlineTextEditingKeyEventTap: CFMachPort?
     var inlineTextEditingKeyEventTapRunLoopSource: CFRunLoopSource?
@@ -39,9 +48,11 @@ final class WorkspaceSidebarPanel: NSPanelHud {
     var edgeTrapSuppressedUntil: TimeInterval = 0
     var splitBrowseCollapseSuppressedUntil: Date = .distantPast
     var persistentExpansionWidth: CGFloat?
-    let hoverExitTolerance: CGFloat = 20
+    var measuredContentHeight: CGFloat = 0
     let hoverPollInterval: TimeInterval = 1.0 / 30.0
-    let hoverOpenDelay: TimeInterval = 0.05
+    var hoverDwellSatisfied = false
+    var hoverRevealGeneration: UInt = 0
+    var leftMousePressStartedInsideSidebar = false
     let hoverCueAnimationResponse: TimeInterval = 0.18
     let animationDuration: TimeInterval = 0.14
     let menuTrackingEndGrace: TimeInterval = 0.75
@@ -52,11 +63,13 @@ final class WorkspaceSidebarPanel: NSPanelHud {
 
     private init(monitor: Monitor) {
         monitorScopeId = workspaceSidebarMonitorScopeId(for: monitor)
-        viewModel = TrayMenuModel()
+        state = WorkspaceSidebarPanelState(targetMonitorScopeId: monitorScopeId)
         hostingView = WorkspaceSidebarHostingView(rootView: WorkspaceSidebarContainerView(
-            viewModel: viewModel,
-            actions: makeWorkspaceSidebarActionsAdapter(viewModel: viewModel, targetMonitorScopeId: monitorScopeId)
+            state: state,
+            actions: makeWorkspaceSidebarActionsAdapter(state: state)
         ))
+        materialContainer = WorkspaceSidebarMaterialContainer()
+        state.contentLoaded = !workspaceSidebarUnloadsWhenResting(config.workspaceSidebar)
         super.init()
         identifier = NSUserInterfaceItemIdentifier("\(workspaceSidebarPanelId).\(monitorScopeId)")
         styleMask.remove(.nonactivatingPanel)
@@ -68,9 +81,8 @@ final class WorkspaceSidebarPanel: NSPanelHud {
         animationBehavior = .none
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         applyWorkspaceSidebarLayer(stayOnTop: config.workspaceSidebar.stayOnTop)
-        contentView = hostingView
-        hostingView.frame = contentView?.bounds ?? .zero
-        hostingView.autoresizingMask = [.width, .height]
+        contentView = materialContainer
+        materialContainer.install(content: hostingView)
         standardWindowButton(.closeButton)?.isHidden = true
         standardWindowButton(.miniaturizeButton)?.isHidden = true
         standardWindowButton(.zoomButton)?.isHidden = true
@@ -89,22 +101,63 @@ final class WorkspaceSidebarPanel: NSPanelHud {
         panelsByMonitorScopeId[monitorScopeId]
     }
 
-    static func updateVisibleDropTargets(_ targets: [WorkspaceSidebarDropTargetFrame]) {
-        workspaceSidebarDropTargets = visiblePanels.flatMap { $0.convertDropTargets(targets) }
+    /// A panel publishes its own resting frames; convert them through that panel
+    /// only and replace just its slice, leaving other displays' targets intact.
+    static func updateDropTargets(_ targets: [WorkspaceSidebarDropTargetFrame], forPanelScopeId scopeId: String) {
+        guard let panel = panel(for: scopeId) else { return }
+        workspaceSidebarDropTargetsByPanelScopeId[scopeId] = panel.convertDropTargets(targets)
+    }
+
+    static func clearDropTargets(forPanelScopeId scopeId: String) {
+        workspaceSidebarDropTargetsByPanelScopeId.removeValue(forKey: scopeId)
     }
 
     static func refreshAll() {
-        let activeMonitorScopeIds = Set(workspaceSidebarResolvedPanelMonitors().map { workspaceSidebarMonitorScopeId(for: $0) })
-        for monitor in workspaceSidebarResolvedPanelMonitors() {
+        refreshAll(on: workspaceSidebarResolvedPanelMonitors())
+    }
+
+    static func refreshAll(on monitors: [Monitor]) {
+        let activeMonitorScopeIds = Set(monitors.map { workspaceSidebarMonitorScopeId(for: $0) })
+        // Scope IDs include display positions. Do not keep a hosting tree for every
+        // arrangement the user has ever connected; returning scopes get fresh panels.
+        for scopeId in panelsByMonitorScopeId.keys.filter({ !activeMonitorScopeIds.contains($0) }) {
+            panelsByMonitorScopeId.removeValue(forKey: scopeId)?.retire()
+        }
+        for monitor in monitors {
             let scopeId = workspaceSidebarMonitorScopeId(for: monitor)
             let panel = panelsByMonitorScopeId[scopeId] ?? WorkspaceSidebarPanel(monitor: monitor)
             panelsByMonitorScopeId[scopeId] = panel
             panel.syncModelFromShared()
             panel.refresh(on: monitor)
         }
-        for (scopeId, panel) in panelsByMonitorScopeId where !activeMonitorScopeIds.contains(scopeId) {
-            panel.resetHiddenSidebarState()
-        }
+    }
+
+    func retire() {
+        guard !isRetired else { return }
+        isRetired = true
+        Self.clearDropTargets(forPanelScopeId: monitorScopeId)
+        cancelExpansionWork()
+        pendingContentUnload?.cancel()
+        pendingContentUnload = nil
+        endInlineTextEditing()
+        removeInlineTextEditingEventMonitors()
+        removeInlineTextEditingKeyEventTap()
+        removeCommandMouseUnlockMonitors()
+        inlineTextEditingCancel = nil
+        inlineTextEditingKeyDown = nil
+        commandExpansionLocksCollapse = false
+        shouldLockNextSidebarSearchExpansion = false
+        bufferedCommandSidebarSearchKeys = []
+        for observer in menuTrackingObservers { NotificationCenter.default.removeObserver(observer) }
+        menuTrackingObservers = []
+        // A search view may itself retain this panel. Drop the SwiftUI subtree
+        // explicitly so removing the registry entry also breaks that ownership path.
+        hostingView.rootView = nil
+        state.isExpanded = false
+        state.visibleWidth = 0
+        ignoresMouseEvents = true
+        contentView = nil
+        close()
     }
 
     static func syncVisiblePanelModelsFromShared() {
@@ -113,53 +166,32 @@ final class WorkspaceSidebarPanel: NSPanelHud {
         }
     }
 
-    func syncModelFromShared() {
-        // Equality-guarded: this runs several times per refresh session, and each unguarded
-        // @Published write would invalidate the whole sidebar SwiftUI tree even when nothing
-        // changed. workspaceSidebarVisibleWidth/isWorkspaceSidebarExpanded are panel-local and
-        // never synced. experimentalUISettings is stateless (reads UserDefaults live) and only
-        // the menu bar label observes it, so it isn't synced either.
-        viewModel.setIfChanged(\.trayText, TrayMenuModel.shared.trayText)
-        viewModel.setIfChanged(\.trayItems, TrayMenuModel.shared.trayItems)
-        viewModel.setIfChanged(\.isEnabled, TrayMenuModel.shared.isEnabled)
-        viewModel.setIfChanged(\.workspaces, TrayMenuModel.shared.workspaces)
-        viewModel.setIfChanged(\.workspaceSidebarWorkspaces, TrayMenuModel.shared.workspaceSidebarWorkspaces)
-        viewModel.setIfChanged(\.workspaceSidebarProjects, TrayMenuModel.shared.workspaceSidebarProjects)
-        viewModel.setIfChanged(\.workspaceSidebarActiveProjectId, resolvedLocalActiveProjectId())
-        viewModel.setIfChanged(\.workspaceSidebarMonitorScopes, TrayMenuModel.shared.workspaceSidebarMonitorScopes)
-        viewModel.setIfChanged(\.workspaceSidebarSelectedMonitorScopeId, resolvedLocalSelectedMonitorScopeId())
-        viewModel.setIfChanged(\.workspaceSidebarTargetMonitorScopeId, monitorScopeId)
-        viewModel.setIfChanged(\.workspaceSidebarFocusedMonitorScopeId, TrayMenuModel.shared.workspaceSidebarFocusedMonitorScopeId)
-        viewModel.setIfChanged(\.workspaceSidebarShowsMonitorSelector, TrayMenuModel.shared.workspaceSidebarShowsMonitorSelector)
-        viewModel.setIfChanged(\.workspaceSidebarDropPreview, TrayMenuModel.shared.workspaceSidebarDropPreview)
-        viewModel.setIfChanged(\.windowTabStrips, TrayMenuModel.shared.windowTabStrips)
-        viewModel.setIfChanged(\.workspaceSidebarTopPadding, TrayMenuModel.shared.workspaceSidebarTopPadding)
-        viewModel.setIfChanged(\.workspaceSidebarHoveredWorkspaceName, resolvedLocalHoveredWorkspaceName())
+    static func refreshWallpaperContrast() {
+        TrayMenuModel.shared.wallpaperRefreshGeneration &+= 1
     }
 
-    private func resolvedLocalActiveProjectId() -> WorkspaceProjectId {
-        let monitor = workspaceSidebarMonitor(forScopeId: monitorScopeId)
-        return monitor.map { activeWorkspaceProjectId(for: $0) } ?? workspaceProjectDefaultId
+    func syncModelFromShared() {
+        guard !isRetired else { return }
+        var sidebarConfiguration = workspaceSidebarConfiguration()
+        // Scrolling columns slide under the sidebar, as at the display's edge: a clear sidebar
+        // would show them, so it takes its background while one is beneath it.
+        if let monitor = workspaceSidebarMonitor(forScopeId: monitorScopeId), scrollingColumnIsUnderSidebar(on: monitor) {
+            sidebarConfiguration.menuBarBackground = true
+        }
+        materialContainer.configure(configuration: sidebarConfiguration, visibleWidth: state.visibleWidth)
+        // Only what differs per display is kept here; shared values are read from
+        // TrayMenuModel.shared directly, and Observation skips unchanged writes.
+        state.configuration = sidebarConfiguration
+        state.selectedMonitorScopeId = resolvedLocalSelectedMonitorScopeId()
     }
+
 
     private func resolvedLocalSelectedMonitorScopeId() -> String {
         let validScopeIds = Set(TrayMenuModel.shared.workspaceSidebarMonitorScopes.map(\.id))
-        if validScopeIds.contains(viewModel.workspaceSidebarSelectedMonitorScopeId) {
-            return viewModel.workspaceSidebarSelectedMonitorScopeId
+        if validScopeIds.contains(state.selectedMonitorScopeId) {
+            return state.selectedMonitorScopeId
         }
         return workspaceSidebarDefaultScopeId
-    }
-
-    private func resolvedLocalHoveredWorkspaceName() -> String? {
-        let visibleWorkspaceNames = visibleWorkspaceNamesForSidebar(
-            workspaces: TrayMenuModel.shared.workspaceSidebarWorkspaces,
-            selectedMonitorScopeId: viewModel.workspaceSidebarSelectedMonitorScopeId,
-            focusedMonitorScopeId: TrayMenuModel.shared.workspaceSidebarFocusedMonitorScopeId,
-        )
-        return sanitizedWorkspaceSidebarHoveredWorkspaceName(
-            visibleWorkspaceNames: visibleWorkspaceNames,
-            hoveredWorkspaceName: TrayMenuModel.shared.workspaceSidebarHoveredWorkspaceName,
-        )
     }
 
     override var canBecomeKey: Bool { true }
@@ -167,16 +199,28 @@ final class WorkspaceSidebarPanel: NSPanelHud {
 
     override func becomeKey() {
         super.becomeKey()
-        debugWorkspaceSidebarRenameLog("panel becomeKey isKey=\(isKeyWindow) firstResponder=\(String(describing: firstResponder))")
+        debugLog(.sidebarRename, "panel becomeKey isKey=\(isKeyWindow) firstResponder=\(String(describing: firstResponder))")
     }
 
     override func resignKey() {
-        debugWorkspaceSidebarRenameLog("panel resignKey isKey=\(isKeyWindow) firstResponder=\(String(describing: firstResponder))")
+        debugLog(.sidebarRename, "panel resignKey isKey=\(isKeyWindow) firstResponder=\(String(describing: firstResponder))")
         super.resignKey()
     }
 
     override func keyDown(with event: NSEvent) {
-        debugWorkspaceSidebarRenameLog("panel keyDown keyCode=\(event.keyCode) chars=\(event.charactersIgnoringModifiers ?? "nil") firstResponder=\(String(describing: firstResponder)) inline=\(inlineTextEditingActive)")
+        debugLog(.sidebarRename, "panel keyDown keyCode=\(event.keyCode) chars=\(event.charactersIgnoringModifiers ?? "nil") firstResponder=\(String(describing: firstResponder)) inline=\(inlineTextEditingActive)")
+        // Rename editors (no onKeyDown handler) cancel via the text field's
+        // cancelOperation — but once focus moves to the shortcut recorder,
+        // Escape no longer reaches the field. Cancel directly instead,
+        // except while the recorder itself is recording (it needs Escape to
+        // abort the recording) or an IME composition is in flight.
+        let recorderRecording = (firstResponder as? MASShortcutView)?.isRecording == true
+        let hasMarkedText = (firstResponder as? NSTextView)?.hasMarkedText() == true
+        if inlineTextEditingActive, inlineTextEditingKeyDown == nil, event.keyCode == 53,
+           !recorderRecording, !hasMarkedText {
+            cancelInlineTextEditing()
+            return
+        }
         if handleInlineTextEditingKey(inlineTextKey(from: event)) {
             return
         }
@@ -184,8 +228,249 @@ final class WorkspaceSidebarPanel: NSPanelHud {
     }
 }
 
-final class WorkspaceSidebarHostingView: NSHostingView<WorkspaceSidebarContainerView> {
+final class WorkspaceSidebarHostingView: NSHostingView<WorkspaceSidebarContainerView?> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
+    }
+}
+
+/// The window reserves extra width for project browsing. Only the visible rail
+/// gets material; hosting coordinates remain relative to the full window.
+final class WorkspaceSidebarMaterialContainer: NSView {
+    let customSurface = NSView()
+    let clearSurface = NSView()
+    let opaqueSurface = NSView()
+    let glassSurface: NSView
+    let glassContent = NSView()
+    private var hostedContent: NSView?
+    private var configuration = WorkspaceSidebarConfiguration.empty
+    private var visibleWidth: CGFloat = 0
+    private let clippingLayer = CAShapeLayer()
+    /// The solid sidebar color continued over the outer gap and flared around the windows' corners. The
+    /// other surfaces keep to the rail, so this is the only layer that follows the windows.
+    private let edgeSurface = NSView()
+    private let edgeMask = CAShapeLayer()
+    private var wallpaperTone: WorkspaceSidebarWallpaperTone?
+    private let reduceTransparency: () -> Bool
+
+    override convenience init(frame frameRect: NSRect) {
+        self.init(frame: frameRect, reduceTransparency: {
+            NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        })
+    }
+
+    init(frame frameRect: NSRect, reduceTransparency: @escaping () -> Bool) {
+        self.reduceTransparency = reduceTransparency
+        let glass = NSGlassEffectView()
+        glass.style = .regular
+        glass.cornerRadius = 0
+        glass.tintColor = nil
+        glass.contentView = glassContent
+        glass.wantsLayer = true
+        glassSurface = glass
+        super.init(frame: frameRect)
+        edgeSurface.wantsLayer = true
+        edgeSurface.isHidden = true
+        addSubview(edgeSurface)
+        customSurface.wantsLayer = true
+        clearSurface.wantsLayer = true
+        opaqueSurface.wantsLayer = true
+        addSubview(customSurface)
+        addSubview(clearSurface)
+        addSubview(opaqueSurface)
+        addSubview(glassSurface)
+        configure(configuration: configuration, visibleWidth: 0)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func install(content: NSView) {
+        hostedContent = content
+        configure(configuration: configuration, visibleWidth: visibleWidth)
+    }
+
+    func configure(configuration: WorkspaceSidebarConfiguration, visibleWidth: CGFloat, wallpaperTone: WorkspaceSidebarWallpaperTone? = nil, contentColorScheme: ColorScheme? = nil) {
+        self.configuration = configuration
+        self.visibleWidth = visibleWidth
+        self.wallpaperTone = wallpaperTone
+        let system = configuration.appearance == .system
+        let expanded = configuration.alwaysExpanded || visibleWidth > configuration.collapsedWidth + 8
+        let background = WorkspaceSidebarSystemBackground.resolve(
+            showBackground: configuration.menuBarBackground,
+            reduceTransparency: reduceTransparency(),
+            expanded: expanded
+        )
+        let surface: NSView
+        if !system {
+            surface = customSurface
+        } else {
+            switch background {
+            case .clear: surface = clearSurface
+            case .glass, .frosted: surface = glassSurface
+            case .opaque: surface = opaqueSurface
+            }
+        }
+        let contentParent = surface === glassSurface ? glassContent : surface
+        if let content = hostedContent, content.superview !== contentParent {
+            contentParent.addSubview(content)
+        }
+        customSurface.isHidden = surface !== customSurface || visibleWidth <= 0
+        clearSurface.isHidden = surface !== clearSurface || visibleWidth <= 0
+        opaqueSurface.isHidden = surface !== opaqueSurface || visibleWidth <= 0
+        glassSurface.isHidden = surface !== glassSurface || visibleWidth <= 0
+        if system, expanded {
+            let systemScheme: ColorScheme = contentColorScheme ??
+                (NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light)
+            let resolved = configuration.chromeAppearance(systemScheme: systemScheme,
+                reduceTransparency: reduceTransparency(),
+                increasedContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
+            appearance = NSAppearance(named: resolved.scheme == .dark ? .darkAqua : .aqua)
+        } else if system, configuration.theme != .system {
+            appearance = configuration.theme.nativeAppearance
+        } else if system, !reduceTransparency(), let scheme = contentColorScheme ?? wallpaperTone?.colorScheme {
+            appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+        } else { appearance = nil }
+        updateOpaqueBackground()
+        updateGeometry()
+    }
+
+    var activeSurface: NSView {
+        guard configuration.appearance == .system else { return customSurface }
+        let expanded = configuration.alwaysExpanded || visibleWidth > configuration.collapsedWidth + 8
+        switch WorkspaceSidebarSystemBackground.resolve(
+            showBackground: configuration.menuBarBackground,
+            reduceTransparency: reduceTransparency(),
+            expanded: expanded
+        ) {
+        case .clear: return clearSurface
+        case .glass, .frosted: return glassSurface
+        case .opaque: return opaqueSurface
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        updateGeometry()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateOpaqueBackground()
+        updateEdgeSurface()
+    }
+
+    private func updateOpaqueBackground() {
+        // AppKit exposes no menu-bar material. Match the measured opaque palette
+        // without screen capture, polling, or wallpaper-dependent contrast.
+        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        opaqueSurface.layer?.backgroundColor = workspaceSidebarOpaqueColor(dark: dark).cgColor
+    }
+
+    private func updateGeometry() {
+        let rect = workspaceSidebarVisibleFrame(panel: bounds, width: visibleWidth, position: configuration.position)
+        let surface = activeSurface
+        surface.frame = rect
+        if surface === glassSurface { glassContent.frame = CGRect(origin: .zero, size: rect.size) }
+        hostedContent?.frame = CGRect(x: -rect.minX, y: 0, width: bounds.width, height: bounds.height)
+        let path = workspaceSidebarPanelShape(configuration: configuration, visibleWidth: visibleWidth)
+            .path(in: CGRect(origin: .zero, size: rect.size)).cgPath
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        clippingLayer.frame = CGRect(origin: .zero, size: rect.size)
+        clippingLayer.path = path
+        surface.layer?.mask = clippingLayer
+        CATransaction.commit()
+        updateEdgeSurface()
+    }
+
+    /// The flat sidebar color; glass and the transparent rail are left to the rail itself.
+    private var edgeColor: NSColor? {
+        guard configuration.isFlat(reduceTransparency: reduceTransparency()) else { return nil }
+        if configuration.chromeStyle == .solid { return NSColor(configuration.resolvedSolidChromeColor) }
+        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return workspaceSidebarOpaqueColor(dark: dark)
+    }
+
+    private func updateEdgeSurface() {
+        guard visibleWidth > 0, let color = edgeColor,
+              let edge = (window as? WorkspaceSidebarPanel)?.windowEdge(visibleWidth: visibleWidth) else {
+            edgeSurface.isHidden = true
+            return
+        }
+        let rect = workspaceSidebarSurfaceFrame(panel: bounds, width: visibleWidth, position: configuration.position,
+                                                windowEdge: edge)
+        let path = workspaceSidebarPanelShape(configuration: configuration, visibleWidth: visibleWidth, windowEdge: edge)
+            .path(in: CGRect(origin: .zero, size: rect.size)).cgPath
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        edgeSurface.isHidden = false
+        edgeSurface.frame = rect
+        edgeSurface.layer?.backgroundColor = color.cgColor
+        edgeMask.frame = CGRect(origin: .zero, size: rect.size)
+        edgeMask.path = path
+        edgeSurface.layer?.mask = edgeMask
+        CATransaction.commit()
+    }
+}
+
+/// A sidebar collapse: first waiting briefly for the pointer to stay out, then animating closed
+/// until the panel is marked collapsed. Cancelling it cancels whichever stage it is in.
+enum WorkspaceSidebarCollapse {
+    case waiting(DispatchWorkItem)
+    case finishing(DispatchWorkItem)
+
+    var waitingItem: DispatchWorkItem? { if case .waiting(let item) = self { item } else { nil } }
+    var finishingItem: DispatchWorkItem? { if case .finishing(let item) = self { item } else { nil } }
+
+    func cancel() {
+        switch self {
+            case .waiting(let item), .finishing(let item): item.cancel()
+        }
+    }
+}
+
+extension WorkspaceSidebarPanel {
+    /// Set while a resting rail sits beside tiled windows (not centered, not an expanded overlay), so the
+    /// sidebar can continue over the outer gap and around the windows' rounded corners.
+    func windowEdge(visibleWidth: CGFloat) -> WorkspaceSidebarWindowEdge? {
+        guard abs(visibleWidth - workspaceSidebarRestingWidth(config.workspaceSidebar)) < 1,
+              let monitor = workspaceSidebarMonitor(forScopeId: monitorScopeId) else { return nil }
+        return workspaceSidebarWindowEdge(on: monitor)
+    }
+
+    func cancelCollapse() {
+        pendingCollapseWork?.cancel()
+        pendingCollapseWork = nil
+    }
+}
+
+/// Where tiled windows begin beside this display's resting sidebar, if it has one (macOS 27, not centered).
+/// The same for every arrangement, so the sidebar looks alike whichever layout a workspace uses.
+@MainActor
+func workspaceSidebarWindowEdge(on monitor: Monitor) -> WorkspaceSidebarWindowEdge? {
+    let sidebar = config.workspaceSidebar
+    guard #available(macOS 27, *), sidebar.heightMode != .centered,
+          workspaceSidebarRestingWidth(sidebar) > 0 else { return nil }
+    let outer = ResolvedGaps(gaps: config.gaps, monitor: monitor).outer
+    // A window's border is drawn outside its frame, so the fill stops short of it.
+    let border = config.windowBorders.enabled ? CGFloat(config.windowBorders.width) : 0
+    return WorkspaceSidebarWindowEdge(
+        gap: max(0, CGFloat(sidebar.position == .left ? outer.left : outer.right) - border),
+        radius: systemWindowCornerRadius())
+}
+
+/// Whether the Scrolling workspace shown on `monitor` has a window laid out under its sidebar.
+@MainActor
+private func scrollingColumnIsUnderSidebar(on monitor: Monitor) -> Bool {
+    let workspace = monitor.activeWorkspace
+    let inset = monitor.workspaceSidebarInset
+    guard workspace.arrangement == .scrolling, inset > 0 else { return false }
+    let onRight = config.workspaceSidebar.position == .right
+    let edge = onRight ? monitor.visibleRect.maxX - inset : monitor.visibleRect.minX + inset
+    return workspace.rootTilingContainer.allLeafWindowsRecursive.contains { window in
+        guard let rect = window.lastAppliedLayoutPhysicalRect else { return false }
+        return onRight ? rect.maxX > edge + 1 : rect.minX < edge - 1
     }
 }
