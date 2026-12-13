@@ -1,180 +1,164 @@
-
-<p align="left">
-  <img src="resources/winmux-logo.svg" width="80" alt="WinMux logo">
+<p align="center">
+  <img src="resources/winmux-logo.svg" width="96" alt="WinMuxX logo">
 </p>
 
-# WinMux
+<h1 align="center">WinMuxX</h1>
 
-<p align="left">A powerful sidebar-first window manager for macOS.</p>
+<p align="center">A sidebar window manager for macOS, with Dwindle tiling and room to work on ultrawide displays.</p>
 
-https://github.com/user-attachments/assets/51983568-a168-494f-8ae3-5f50ca1efce1
+<p align="center">
+  <a href="https://github.com/gfavaro/WinMuxX/releases">Download</a> ·
+  <a href="docs/QUICK_START.md">Quick start</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="docs/FORK.md">Fork guide</a> ·
+  <a href="HACKING.md">Development</a>
+</p>
+
+<p align="center">
+  <img src="site/assets/overview.jpg" width="49%" alt="WinMuxX expanded sidebar with workspaces beside tiled, tabbed windows">
+  <img src="site/assets/compact.jpg" width="49%" alt="The same windows beside the collapsed sidebar rail">
+</p>
+
+WinMuxX is a native macOS tiling window manager built around a persistent sidebar. It groups windows into workspaces, tiles them with Dwindle by default, and restores layouts after restart or crash. It is a personal fork by gfavaro, based on
+[ZimengXiong/WinMux](https://github.com/ZimengXiong/WinMux).
+
+Status: daily-use personal fork, opened to power users. Expect rough edges.
+
+> It is not a compositor. macOS draws every window; WinMuxX moves ordinary windows through the Accessibility API. Private APIs are used only for optional borders and workspace swipes, with fallbacks where available.
 
 ## Highlights
-### Projects
-Projects are collection of workspaces. Think of it like a parent/child hiearchy, you can switch between projects. Each project has it's own set of workspaces.
 
-### Sidebar
-The sidebar is a more interactively-performant and useful alternative to [Sketchybar](https://github.com/felixkratz/sketchybar) and traditional workspace menu bar dropdowns for most everyday tasks. It provides better visibility into spaces and spatial awareness on the desktop.
+- **Dwindle tiling** by default, with built-in window borders and optional master,
+  tabbed and Scrolling layouts. See [layouts](docs/LAYOUTS.md).
+- **Ultrawide friendly.** A lone window keeps a centered width you choose.
+  See [windows](docs/WINDOWS.md#lone-windows-and-fullscreen-width).
+- **Sidebar** with workspaces and windows, in Liquid Glass or a solid
+  color. See [sidebar](docs/SIDEBAR.md).
+- **Persistent workspaces** with the names and order you pick, and
+  display. See [workspaces](docs/WORKSPACES.md).
+- **Tab groups** that share one tile, with a tab bar above them.
+- **Window search palette**, tap-only shortcuts and per-side modifiers. See
+  [shortcuts](docs/SHORTCUTS.md).
+- **Recovery.** Windows return to their saved layout after a restart, and the menu
+  can restore original frames after a crash. See [menu bar](docs/MENU_BAR.md).
 
-You can drag windows in and out of the sidebar from and to the current workspace. You can rearrange windows across all spaces using the sidebar, including tab groups.
+## Install
 
-By default the sidebar rests as a compact rail and expands when hovered. To hide the rail
-completely until the pointer reaches the left display edge, enable auto-hide. On macOS 26 and
-newer, native Liquid Glass is enabled by default. Choose an opaque solid color for greater
-contrast across the sidebar, tab groups, and switcher:
+**Requires macOS 26 or later.** WinMuxX is a personal fork opened to power
+users: expect rough edges, and please file issues with `winmuxx doctor` output
+attached (see [known issues](docs/KNOWN_ISSUES.md) first).
 
-```toml
-[workspace-sidebar]
-    auto-hide = true
-    stay-on-top = false # Let the Dock appear above the sidebar.
-    chrome-style = 'solid'
-    solid-chrome-color = 'lavender' # Choose any color shown in Appearance, including custom.
-```
+1. Download the ZIP from [releases](https://github.com/gfavaro/WinMuxX/releases)
+   and move `WinMuxX.app` to `/Applications`.
+2. Builds are not notarized yet, so Gatekeeper blocks the first launch. Either
+   right-click (or Control-click) the app and choose **Open**, then confirm, or
+   clear the quarantine flag once:
 
-To keep the full sidebar visible, reserve its expanded width when laying out tiled windows:
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/WinMuxX.app
+   ```
 
-```toml
-[workspace-sidebar]
-    always-expanded = true
-    width = 240
-```
+3. Grant **Accessibility** access when macOS asks (or in Settings → General →
+   Setup Check). WinMuxX never asks for Screen Recording. If the prompt never
+   appears, enable WinMuxX under Privacy & Security › Accessibility manually.
+4. Quit any other window manager (AeroSpace, yabai, Rectangle, Magnet, …)
+   before using WinMuxX — two managers moving the same windows fight. The
+   Setup Check warns about ones it detects.
+5. Optionally link the CLI. The link follows future updates; pick another
+   directory in your `PATH` if you don't use Homebrew.
 
-`always-expanded` takes precedence over `auto-hide`. The configured `gaps.outer.left` remains
-the spacing between the sticky sidebar and tiled windows, and monitor selection continues to
-control which displays reserve sidebar space.
+   ```sh
+   ln -s /Applications/WinMuxX.app/Contents/MacOS/winmuxx-cli /opt/homebrew/bin/winmuxx
+   ```
 
-The sidebar clock can be configured independently:
+Updates are manual: WinMuxX has no automatic updater and makes no network
+requests. Download the ZIP and its `.sha256` sidecar from the releases page
+into the same folder, verify with
+`shasum -a 256 -c WinMuxX-<version>-<build>.zip.sha256`, quit WinMuxX,
+replace the app, and relaunch. Your config and state carry over. To uninstall, follow [Uninstall](docs/QUICK_START.md#6-uninstall).
 
-```toml
-[workspace-sidebar]
-    show-clock = true
-    show-seconds = true
-    show-date = true
-    show-weekday = true
-```
+To build from source, run `make fork-build BUILD_NUMBER=<new-number>` and install
+`.release/WinMuxX.app` as described in [HACKING.md](HACKING.md). Fork builds use
+the configured local signing identity, are not notarized, and make no
+network requests. The upstream Homebrew cask installs WinMux, not WinMuxX.
 
-`show-clock` hides the entire clock card. The other settings independently control seconds,
-the month and day, and the weekday; for example, `show-date = false` with
-`show-weekday = true` leaves a weekday-only calendar label in the expanded sidebar.
+## First run
 
-### Window and sidebar spacing
+WinMuxX writes `~/.config/winmuxx/winmux.toml` on first launch. Without Accessibility permission it stays running, does not tile, and explains the fix in Setup Check and the menu.
 
-The `[gaps]` settings control the visible borders around tiled windows. `inner.horizontal`
-and `inner.vertical` set the space between neighboring windows. The outer gaps set the space
-at each display edge; when the sidebar is enabled, `outer.left` is the space between the
-sidebar and the tiled windows. Any of these values can be reduced or set to zero independently.
+1. Open two ordinary windows. WinMuxX tiles them in the current workspace.
+2. Hover the screen edge to reveal the sidebar; drag workspace headers to reorder them and double-click a header to rename it.
+3. Open **Settings** from the WinMuxX menu for detailed configuration. Everyday pages are always visible; Automation and Config & Reference sit under Advanced. **Find settings** searches by name, TOML key, or description.
+4. If something misbehaves, open Settings → General → **Setup Check**, or run `winmuxx doctor`.
 
-For borderless tiling, including no border beside the sidebar:
+Run `winmuxx --help` for every CLI command, or `winmuxx <command> --help` for one.
+Help works without the app running. The [command guide](docs/COMMANDS.md) groups them.
 
-```toml
-[gaps]
-    inner.horizontal = 0
-    inner.vertical = 0
-    outer.left = 0
-    outer.bottom = 0
-    outer.top = 0
-    outer.right = 0
-```
-### Tab Groups
-![](resources/screenshots/tab-groups.png)
-Tab groups allow you to have many windows occupy the same footprint, similar to Yabai stacks but with browser-like tab behavior. This is useful when you want to have multiple pieces of reference information next to an editor, multiple tabs in different browser profiles, or, when you simply want multiple fullscreen views without the additional friction and overhead of creating a new workspace.
+| Settings page | What it controls |
+| --- | --- |
+| General | Setup Check, pause/resume, start at login, config reload, display assignments |
+| Workspaces | Persistent names and order, workspace shortcuts |
+| Windows & Layout | New-window behavior, layout, ultrawide width, pointer focus, tab strips |
+| Sidebar | Visibility, placement, widths, display mode, clock |
+| Appearance | Glass or solid style, menu-bar indicator, motion, spacing, borders |
+| Shortcuts | Editable window-management shortcuts |
+| Automation | Startup and event commands |
+| Config & Reference | Full TOML editor with validation and reference |
 
-Unlike stack-only layouts, WinMux tab groups behave more intuitively like you would expect tabs to in browsers, and don't need a keyboard shortcut to activate. You can drag tabs from tab groups into another window's [intent zone](#managed-tiling-mode), or in between workspaces. You can also rearrange tab order within a tab group, and navigate through them with relative and absolute keybindings.
+Settings writes the same TOML file the app reads and applies changes through
+configuration reload. Drafts survive page switches, and a failed save can be
+retried. See [configuration](docs/CONFIGURATION.md).
 
-### Philosophy
+## What is different in this fork
 
-#### Automatic tiling
+WinMuxX has its own identity, CLI, configuration and recovery state. Releases use
+`gf-v` tags in this repository.
 
-WinMux tiles newly discovered windows by default. To keep their existing macOS size and position while still using WinMux's sidebar, workspaces, and manual layout commands, disable automatic tiling:
+- Selecting a workspace already visible on another display focuses it there.
+  Sidebar clicks on another display ask before bringing it over.
+- Learned application minimum sizes constrain layouts. Borders fall back to AppKit
+  when the private renderer is unavailable.
+- The menu starts with Go to Workspace, Send Window To and Arrange Windows
+  (layout, Float / Tile Window, Fullscreen, Retile), and offers recovery after
+  an interrupted session.
 
-```toml
-automatically-tile-new-windows = false
-```
+### Migrating
 
-This applies to windows discovered when WinMux starts and windows opened later. You can still tile an individual floating window with `winmux layout tiling` or the configured `layout floating tiling` shortcut.
+The fork owns `${XDG_CONFIG_HOME:-~/.config}/winmuxx/winmux.toml`. On first launch
+it copies the previous `winmux-gf/winmux.toml`, or an original WinMux config if no
+fork config exists, without modifying the source. With neither, AeroSpace import
+is offered; otherwise a starter config is generated. `--config-path` selects an
+explicit file. See [configuration ownership](docs/FORK.md#app-isolation).
 
-While dragging a window by its title bar, shake it horizontally to toggle between floating and tiling. The gesture requires several deliberate direction changes in quick succession, and does not activate during resize, sidebar, tab-strip, or tab-group drags. Disable it with:
+## Known limits
 
-```toml
-enable-shake-to-toggle-tiling = false
-```
+- **Accessibility access is required.** macOS asks on first launch. Without it,
+  WinMuxX cannot read or move windows.
+- **Not notarized.** Fork builds are signed locally. macOS may show a warning on
+  first launch; right-click → Open to bypass it.
+- **Not a compositor.** WinMuxX moves ordinary windows through the Accessibility
+  API. It cannot draw inside them or composite their contents.
+- **Private APIs for borders and swipes.** Window borders use a private
+  WindowServer renderer when available, with an AppKit fallback. Three-finger
+  workspace swipes use a private dock-swipe gesture receiver. Both can break on
+  future macOS versions.
+- **No multi-space support.** WinMuxX manages windows on the current macOS
+  desktop (Space). It does not create or switch Spaces.
 
-#### Workspaces
-You can NOT create workspaces that have no windows in them. Workspaces with no windows are automatically destroyed.
+## Guides
 
-### Multi-Monitors
-Monitors share the global project/workspace state. Each monitor can be treated as *independent* from each other. They each just use the sidebar to browse through projects and 'select' a workspace to view. 
+| Learn | Configure | Contribute |
+| --- | --- | --- |
+| [Quick start](docs/QUICK_START.md) | [Configuration](docs/CONFIGURATION.md) | [Principles](docs/PRINCIPLES.md) |
+| [Concepts](docs/CONCEPTS.md) | [Windows](docs/WINDOWS.md) | [Contributing](CONTRIBUTING.md) |
+| [Layouts](docs/LAYOUTS.md) | [Workspaces](docs/WORKSPACES.md) | [HACKING](HACKING.md) |
+| [Recipes](docs/RECIPES.md) | [Sidebar](docs/SIDEBAR.md) | [Testing](docs/TESTING.md) |
+| [Commands](docs/COMMANDS.md) | [Shortcuts](docs/SHORTCUTS.md) | [Roadmap](docs/ROADMAP.md) |
 
-Monitors can not be attached to the same workspace at the same time. They can be on the same project at the same time.
-
-#### App Launching
-WinMux supports single-modifer keybindings (e.g. triggering an action on press of `⌘`)
-
-I highly recommend that you configure the apps you use every day to be launch with Left/Right Option+Command, or similar shortcuts, otherwise it might be hard to launch common things into the current workspace (and instead, take you to the other workspace where the app is currently active). Here is some of the apps that I have keybinded:
-
-```toml
-[mode.main.binding-tap]
-    left-alt = 'exec-and-forget /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --profile-directory="Default"'
-    right-cmd = 'exec-and-forget /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --profile-directory="Profile 1"'
-
-[mode.main.binding]
-    # Disable the native "Hide App" shortcut.
-    cmd-h = []
-
-    cmd-d = 'exec-and-forget osascript ~/Documents/scripts/launchTerminalWindow.scpt'
-    cmd-e = 'exec-and-forget osascript ~/Documents/scripts/launchFinderWindow.scpt'
-```
-
-```applescript
-# ~/Documents/scripts/launchTerminalWindow.scpt
-tell application "cmux"
-    if it is running
-        tell application "System Events" to tell process "cmux"
-            click menu item "New Window" of menu "File" of menu bar 1
-        end tell
-    else
-        activate
-    end if
-end tell
-
-# ~/Documents/scripts/launchFinderWindow.scpt
-tell application "Finder"
-    if it is running
-        tell application "System Events" to tell process "Finder"
-            click menu item "New Finder Window" of menu "File" of menu bar 1
-        end tell
-    else
-        activate
-    end if
-end tell
-
-```
-
-## Installation
-Install WinMux with Homebrew:
-
-```shell
-brew tap ZimengXiong/homebrew https://github.com/ZimengXiong/homebrew
-brew trust ZimengXiong/homebrew
-brew install --cask winmux
-xattr -cr /Applications/WinMux.app
-```
-
-Or download the latest binary from releases and launch.
-
-Release builds are signed with the project's Apple Development certificate. They are not notarized, so macOS may require you to right-click the app and choose **Open** the first time you launch it.
-
-WinMux checks GitHub Releases for signed updates automatically. You can also select **Check for Updates…** from the menu bar.
-
-## Migrating
-### From AeroSpace
-If `~/.config/winmux/winmux.toml` already exists, WinMux uses it as-is.
-
-If you have an AeroSpace config but no WinMux config yet, WinMux creates one for you on first launch. It copies over your AeroSpace shortcuts/key mapping and fills in the rest with WinMux defaults, including the sidebar and window tabs.
-
-You do not need to edit anything to get started. After import, WinMux uses `~/.config/winmux/winmux.toml` and leaves your AeroSpace config alone.
-
-If neither exists, WinMux creates a new WinMux config with the bundled defaults.
+The [documentation index](docs/README.md) lists everything else.
 
 ## Credits
-[Aerospace](https://github.com/nikitabobko/AeroSpace)
+
+WinMuxX is based on [ZimengXiong/WinMux](https://github.com/ZimengXiong/WinMux).
+Configuration and command support also build on
+[AeroSpace](https://github.com/nikitabobko/AeroSpace).

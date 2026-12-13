@@ -1,0 +1,236 @@
+# Changelog
+
+## Unreleased
+
+- Concurrent Accessibility reads, ordered mutation (ADR-019): native-state
+  and popup-heuristic reads now start for every workspace at once, so a slow
+  or unresponsive app delays only its own windows, never the reads behind
+  it. Tree changes still happen in workspace/window order, and stale
+  observations are re-read before they can move anything. Activity capture
+  now breaks a refresh session into barrier, normalization, popup
+  validation and layout stage timings.
+
+- Tabbed polish: tabs announce their position ("Tab 2 of 5, selected")
+  and reorder actions to VoiceOver, Tabbed group buttons expose their
+  shortcut/unavailable reason as an accessibility hint, and Settings
+  no longer disables tab strip height when tab strips are off — a
+  Tabbed workspace's bar always shows and uses that height. The
+  toggle help now says so.
+
+- Focus-follows-pointer consolidated to its one Settings toggle
+  (Windows & Layout → Pointer focus): the duplicate menu-bar and
+  sidebar Quick Settings toggles are gone. The `focus-follows-mouse`
+  key and behavior are unchanged, as is the upstream `move-mouse`
+  warp on focused-monitor change. Fixed stale Settings text claiming
+  a configurable delay; the dwell is a fixed quarter second.
+
+- Removed the Automation → Map ("Where apps open") tiles. They
+  silently created numeric placement rules, which are display
+  positions that shift on reorder and which `winmuxx doctor` warns
+  about — the opposite of the placement principle (rules belong on
+  named persistent workspaces). Rules remains the one place to create
+  placement rules, with its pin offer and hints; existing rules and
+  `persistent-workspaces` entries are untouched.
+
+- Theme audit: solid chrome stays (it is upstream WinMux, alongside
+  liquid-glass). `workspace-sidebar.appearance` and `background` are
+  legacy inert keys — they still parse, but `winmuxx doctor` now
+  warns on non-default values, and the dead background plumbing
+  through the sidebar snapshot and marketing renderer is removed.
+  `frosted-tint` still applies to glass and stays.
+
+- Automation audit: exec callbacks and `subscribe` are upstream
+  WinMux/AeroSpace-compatible and stay (empty in a config is not dead
+  code); `state-changed`/`on-display-changed` are the WinMuxX
+  additions and the SketchyBar adapter remains an optional example.
+  Fixed the Settings help for `exec-on-workspace-change` (an argv
+  array, not one command per line) and `winmuxx doctor` now warns
+  when its executable is relative or missing instead of failing
+  silently.
+
+- Scratchpad is wired up properly: a Settings → Windows & Layout
+  toggle (search lands on the control, not the reference), a
+  Scratchpad section in the shortcut catalog (stash / toggle /
+  tile-here / return), Hide Scratchpad beside Tile Here on a shown
+  scratchpad window's hover bar, and `winmuxx doctor` warnings when
+  it is enabled with no binding or bound while disabled.
+
+- Scrolling + minimap is now a Labs feature: experimental, off by
+  default, behind `[labs] scrolling-minimap` and Settings → Windows &
+  Layout → Labs. Off removes the Scrolling layout choice (default,
+  per-workspace, menu bar, Quick Settings), the strip map, the
+  three-finger workspace-swipe receiver and the shortcut catalog
+  entries, and Scrolling commands fail naming the toggle; a workspace
+  already in Scrolling keeps rendering. A config that already binds
+  Scrolling commands, defaults to Scrolling, sets a per-workspace
+  Scrolling layout or has a `[scrolling]` table keeps it on until the
+  key is set explicitly, so existing bindings and vertical swipe
+  switching are preserved; `winmuxx doctor` warns when Labs is
+  explicitly off but the config still uses Scrolling.
+
+- Removed Sparkle and automatic updates. There is no updater, no
+  Check for Updates menu item, no `winmuxx://check-for-updates` route
+  and no appcast feed; the app makes no network requests. Update
+  manually: download the ZIP and `.sha256` sidecar from the releases
+  page, verify with `shasum -a 256 -c`, replace the app. Legacy
+  `SPARKLE_PUBLIC_ED_KEY` / `SU_FEED_URL` build variables are ignored
+  with a warning; a leftover `SUEnableAutomaticChecks` default is
+  harmless. Release builds remain local-signed and not notarized.
+
+- Removed projects. There is one flat workspace list: the sidebar no
+  longer pages between projects (no dots, swipe, project menu,
+  rename/color/delete or cross-project search), and workspaces saved
+  under another project fold into the flat list keeping their names,
+  windows and relative order. Default workspaces restore exactly.
+  `project` and `move-node-to-project` remain as legacy stubs that
+  parse but fail with a clear message; starter project bindings are
+  gone. Legacy `workspace-sidebar.project-labels` / `project-colors`
+  keys still parse and are ignored; `winmuxx doctor` warns about
+  non-Default entries and legacy project bindings. The state snapshot
+  no longer exposes `projects` or workspace `projectId`. See ADR-018.
+
+- Removed double-sided tab groups (the Option-click / Option-Tab flip for
+  two-window groups) and its Settings toggle. Two-window groups now show a
+  tab strip like larger groups. A legacy `window-tabs.double-sided-windows`
+  key still parses so old configs load; it is ignored, and `winmuxx doctor`
+  warns when it is `true`. This is a deliberate divergence from upstream
+  WinMux, where double-sided windows remain an experimental option. The
+  accordion layout and any service mode were already absent (upstream
+  likewise has only tiles/tab-group layouts and no service mode; generic
+  modes stay for AeroSpace config compatibility and the leader mode):
+  `accordion`/`stacked` in configs and commands keep giving a tab group,
+  as before.
+
+- HUD surfaces (notice, mode hint, minimap, hover bar, secure-input
+  indicator) now follow the theme like the palette and sidebar, in light,
+  dark and custom themes. Reduce Transparency switches them to opaque
+  backgrounds; Increase Contrast strengthens borders and secondary text.
+- One canonical name per action across the menu, Quick Settings and
+  Settings (e.g. **Window Borders**, **Pause/Resume Window Management**,
+  **Automatically Tile New Windows**, **Focus Follows Pointer**,
+  **Setup Check**). The hover bar's fullscreen action is now called
+  **Fullscreen** (was Focus/Unfocus, which collided with window focus),
+  and its other actions are **Swap with Master**, **Stash Window** and
+  **Send Window To**.
+- `list-windows --workspace <name>` with a workspace that does not exist
+  is now an error instead of an empty list.
+- Breaking: `focus --dfs-index` is now 1-based like `--tab-index`
+  (0 is rejected); scripts using 0-based DFS indices shift by one.
+  All focus indices are documented as 1-based in COMMANDS.md.
+- Settings numeric controls no longer silently clamp values the config
+  parser accepts: animation duration (0–2000 ms), window-actions delay
+  (0–5000 ms), border width, tab height and gaps ranges now match the
+  parser, and typed values above a slider's range are kept.
+- CONFIGURATION.md now lists every root config key in a reference table,
+  kept in sync with the parser by a parity test.
+- Settings shortcut editors for custom and mode bindings share one
+  chord/tap row implementation; behavior and labels are unchanged.
+
+- Settings → Automation → Rules now asks before creating a rule that moves
+  windows to a workspace that is not fixed. A named target missing from
+  `persistent-workspaces` offers **Pin and create** (the pin is written in
+  the same save) or **Create without pinning**; a numeric target warns that
+  it is a display position that shifts on reorder even when pinned — pinning
+  workspaces 1 to N, as in Where apps open, is offered but does not make the
+  rule fixed, and `winmuxx doctor` still warns. An invalid workspace name
+  cannot be created or pinned. Editing an existing rule still autosaves
+  without asking; a hint under the workspace field explains the same
+  warnings instead.
+- Config defaults now have a single source of truth: the values in the
+  starter/reference config are the values an omitted key parses to, so
+  removing a key restores the starter value (a parity test keeps them in
+  sync). Behavior change for configs that omit these keys — they previously
+  fell back to different struct defaults, and now get the starter values:
+  `auto-reload-config` on, `auto-add-new-windows-to-tab-group` on, gaps
+  8 inner / 12 outer (partial `[gaps]` tables now fall back per side instead
+  of to zero), the workspace sidebar enabled with collapsed width 50 and
+  expanded width 280, sidebar clock and date off, `workspace-swipe` on, and
+  `height-mode = 'standard'`. Every sidebar height mode now also keeps the
+  28 pt menu-bar reveal reserve when the menu bar auto-hides; explicitly
+  configuring a mode previously dropped that reserve. Settings sidebar size
+  presets shift so the default is Medium (expanded 240/280/320 pt, collapsed
+  44/50/56 pt); widths outside the presets still work and show as Custom.
+  To keep any previous behavior, set the key explicitly in your config.
+- Breaking: `project N` and `move-node-to-project N` now mean the
+  auto-named "Project N" shown in the sidebar. Default and renamed
+  projects reserve no number, so existing numeric project scripts and
+  bindings shift by one: `project 1` (and the starter `alt-cmd-1`) now
+  reaches "Project 1" instead of Default. Use the new `project default`
+  / `move-node-to-project default` target for the Default project.
+  `next`/`prev` still step through every project.
+- `winmuxx doctor` now exits non-zero when its report contains an error:
+  an invalid or unreadable config file, a recorded config reload
+  failure, or missing Accessibility permission. The report still prints
+  to stdout either way, and warnings (including a missing config file)
+  still exit zero. Scripts that chained `doctor && …` or ran it under
+  `set -e` should capture the output and check the exit code separately.
+- Workspace numbering is positional (ADR-017): automatic workspaces are
+  numbered by their place among automatic workspaces, reordering renumbers
+  everywhere at once, and the Change Number override is removed. Persistent
+  and explicit names display verbatim and reserve no automatic number;
+  numeric-only sidebar labels are ignored.
+- `winmuxx doctor` warns about configuration that fights restoration or
+  surprises: placement rules targeting a numeric display position (even when
+  persistent), an unlisted named workspace, or relocating windows on
+  detection; bindings and hooks referencing a mode that does not exist;
+  modes with no exit; and numeric-only workspace labels.
+- Restart restoration retries survive the startup rebuild: a window that
+  first fell back to the wrong workspace is matched again instead of the
+  retry being abandoned, so Teams/Muse-style windows return to their saved
+  workspace after relaunch.
+- Performance: sidebar, HUD and mode-hint rendering avoid redundant layout,
+  sorting and hierarchy rebuilds on the keystroke/drag paths, and identical
+  config reloads reuse the previous parse.
+- Accessibility: the mode HUD announces its binding count and prefixes to
+  VoiceOver, Increase Contrast thickens the sidebar separator and is honored
+  by overlay chrome, and the resize-preview fallback letter follows the
+  resolved light/dark scheme instead of rendering white on near-white.
+- Settings pages are eight: Displays merged into General (display
+  assignments live there), alongside Workspaces, Windows & Layout, Sidebar,
+  Appearance, Shortcuts, Automation and Config & Reference.
+
+- Sidebar state fills are readable at a glance: resting, hover and active cards
+  now sit on a clear opacity ladder (0.04 / 0.09 / 0.16) with a stronger active
+  stroke, instead of near-invisible tints. Chrome typography uses a five-step
+  token scale (10/11/12/13/15pt) and spacing a 4pt grid token scale across the
+  sidebar, leader HUD, notices and Settings.
+
+- Settings shortcut edits no longer lose each other when made back to back, reject chords already used by curated actions, workspace bindings or sequences (including equivalent spellings such as `hyper-a`), and leave untouched bindings' TOML lines exactly as written. Quick Settings no longer rewrites the config when it merely refreshes, and reverts a control whose save fails. The `winmuxx://` scheme rejects flag-like targets (`workspace/--back-and-forth`), dot segments and extra path segments, and validates the scheme for check-for-updates too.
+
+- Signed automatic updates: release builds check this fork's Sparkle feed (gfavaro.github.io/WinMuxX/appcast.xml) periodically and from the menu's Check for Updates item, and verify each download's Ed25519 signature before installing. Local builds without an injected feed/key stay inert and make no network requests. The release workflow signs and validates the appcast before publishing, verifies the pinned Sparkle tools download by SHA-256 before executing it, and publishes a checksum sidecar that `shasum -a 256 -c` can actually verify. SECURITY.md, README and llms.txt now describe this traffic accurately instead of promising no network requests.
+- Leader/sequence shortcuts: layered key sequences (such as `g-w-1`) with a which-key HUD that narrows as you type, Backspace to step back one layer mid-sequence, and a `winmuxx://` URL scheme for external launchers (workspace, focus, layout, mode, palette, check-for-updates).
+- Productization step 1 (public power-user release): README and Quick Start now state the macOS 26+ requirement, the un-notarized Gatekeeper steps, the quit-other-window-managers warning, and an Uninstall section. New docs/KNOWN_ISSUES.md (honest limits and reporting checklist), root SECURITY.md (permissions/network/persisted-data model), .github issue templates with a doctor-output prompt, and a root llms.txt for agent readers. The gf-v* release workflow publishes a SHA-256 checksum sidecar next to the ZIP and says how to verify it; script/release-notes.sh prints the update checklist.
+
+- Skip a tile whose window closed while the workspace was being laid out, instead of crashing with "Can't change weight if TreeNode doesn't have parent".
+- Add an `all-displays` menu-bar indicator that lists the workspace each display shows, the main display first, with the focused one in bold, beside the focused workspace's layout icon.
+- Add Send to… to the hover bar: a menu of workspaces and displays to move the window to; a floating window is tiled where it lands.
+- Add a map in Settings → Automation: drop an app on a workspace to open its windows there; the workspaces up to it are kept so Option-number reaches them.
+- Keep the workspace a display showed while that display is away (asleep, still waking, unplugged) across a restart, so it comes back to the display instead of moving to the main one.
+- Bring Finder windows back on quit; Finder reports no launch date, so its windows were never recorded.
+- Bring parked windows back into view on quit even when they were first seen parked in the corner.
+- Focus the window you asked for in an app with several windows, instead of whichever one macOS had as its main window.
+- Reorder workspaces by dragging a workspace's header in the sidebar, or with `move-workspace-order up|down`; numbers follow the new order.
+- Keep workspace numbers when an empty workspace is removed after a restart, instead of swapping workspaces.
+- Look for windows again when the screen unlocks, so a start while the screen was locked no longer leaves windows unmanaged.
+- Start the sidebar right below the menu bar on every display, using its measured height, so no gap shows on displays without a notch.
+- Set a lone-window width per display in Settings → General → Displays.
+- Set the accent color in Settings → Appearance.
+- Find far more controls with Settings search; a test now fails when a setting is added without a searchable control.
+- Show collapsed sidebar tile hover from the pointer position, on the display under the pointer only, so it no longer lags or sticks.
+- Log why a saved window was not restored after a restart, and list the windows still waiting, by workspace and app, in the diagnostics report.
+- Tell apart identical windows of one app when restoring after a restart, using where each window was, then the order they were opened.
+- Keep a workspace until its saved windows have come back, so apps that are slow to appear after a restart no longer lose their place, and keep the saved layout until the restore finishes.
+
+## 0.7.0
+
+- Return windows to their workspaces after an app quits and relaunches, and match the only window of a relaunched app even when its title changed.
+- Keep the saved window layout across logout, restart and shutdown; apps closing their windows as they quit no longer overwrite it.
+- Add root `accent-color` to replace the macOS accent in borders, the active tab, the hover bar, the overview and mode indicators.
+- Remember a workspace's Scrolling position across restarts, even when it was using another layout at shutdown.
+- Show tab groups with an always-visible tab bar again, replacing the pill rail and the hover bar's tab row; remove `layout strip`, which now gives a tab group.
+- Draw the sidebar as one surface with the windows beside it, following the window corners.
+- Add illustrated layout, command and configuration recipe guides.
+- Preserve dangling configuration symlinks during bootstrap and round-trip quoted Unicode CLI arguments.
+- Report side-filtered shortcut failures and retry event tap installation for a bounded period.
+
+Released versions are listed on the [GitHub releases page](https://github.com/gfavaro/WinMuxX/releases).

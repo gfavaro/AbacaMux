@@ -1,0 +1,302 @@
+# Configuration
+
+For TOML editor completion, use the checked-in
+[WinMuxX JSON Schema](schemas/winmuxx.schema.json) with a TOML editor that
+supports JSON Schema. Keep the schema beside your local documentation or use its
+raw GitHub URL after publication. It describes common field types and choices;
+WinMuxX's parser and runtime remain authoritative for command strings, monitor
+selectors and cross-field rules. The parser rejects unknown keys; the schema
+adds editor completion and earlier feedback.
+
+The schema is Draft 2020-12. To run the same fixture check used by `make check`,
+install the pinned Python dependencies into a local virtual environment:
+
+```sh
+python3 -m venv .deps/config-schema
+./.deps/config-schema/bin/pip install --requirement requirements-schema.txt
+./.deps/config-schema/bin/python script/test_config_schema.py
+```
+
+For Visual Studio Code with the [Even Better TOML extension](https://marketplace.visualstudio.com/items?itemName=tamasfe.even-better-toml),
+associate the local schema from workspace settings (adjust the path if your config lives elsewhere):
+
+```json
+{
+  "evenBetterToml.schema.associations": {
+    "(^|[/\\\\])winmux\\.toml$": "./docs/schemas/winmuxx.schema.json"
+  }
+}
+```
+
+For example, `default-root-container-layout = "tiles"` receives completion,
+while `default-root-container-layout = "grid"` is flagged because `grid` is
+not a supported layout. This is editor assistance; `winmuxx doctor` and the
+application parser remain authoritative.
+
+The loaded TOML file is the source of behavior and appearance preferences.
+Settings edits that file, validates it and reloads the app. Raw edits and Settings
+changes use the same configuration fields. `winmuxx doctor` reports the loaded
+path; `winmuxx reload-config --dry-run --no-gui` validates without writing or
+publishing changes. The default file is `~/.config/winmuxx/winmux.toml`.
+
+## Defaults
+
+Defaults have a single source of truth in the code; the starter/reference
+config (`resources/default-config.toml`) mirrors them, and a parity test
+keeps the two in sync. Removing a TOML key restores its default — the same
+value the starter file shows. In particular, a config that omits these keys
+gets: `auto-reload-config = true`, `auto-add-new-windows-to-tab-group = true`,
+gaps of 8 (inner) and 12 (outer) on every side, an enabled workspace sidebar
+with `collapsed-width = 50`, `width = 280`, `height-mode = 'standard'`,
+`show-clock = false` and `show-date = false`, and
+`workspace-swipe.enabled = true`. Partial tables fall back per key, so a lone
+`[gaps] inner.horizontal` keeps the other canonical gaps; set values to `0`
+explicitly for borderless tiling.
+
+The starter file also seeds content that is not a default: the
+`[mode.main.binding]` shortcuts, the `on-focused-monitor-changed` mouse warp,
+Removing those keys leaves them unset
+rather than restoring the seed. `config-version = 2` is likewise starter
+content; a file without it is read as version 1.
+
+## Persistent workspaces
+
+Use names in the order you want to see them:
+
+```toml
+config-version = 2
+persistent-workspaces = ['1', '3', '5', '7', 'Code']
+```
+
+These workspaces remain available when empty and display their configured
+names verbatim. Sidebar labels in `[workspace-sidebar.workspace-labels]`
+override the displayed label, except a numeric-only label, which is ignored.
+Automatic workspaces are numbered by position among themselves (ADR-017),
+independently of persistent numeric names. Active displays retain a usable
+workspace, and a visible temporary blank remains usable until you leave it.
+Other unneeded empty workspaces are collected. Hidden/minimized live windows and
+startup window restoration have their own lifecycle protection.
+
+There is no configurable minimum count. For compatibility, the old
+`minimum-workspace-count` is converted to explicit persistent names. Existing
+names and order win; missing entries use the first unused positive numeric names.
+For example, a count of 4 with `['3', 'Code']` becomes `['3', 'Code', '1', '2']`.
+A zero count adds no names. A smaller count never removes explicit names.
+Version-1 shortcut-derived persistent names are preserved if migration needs to
+upgrade the file to version 2. Automatic conversion accepts counts from 0 to 4096;
+replace larger old counts with an explicit list.
+
+## Menu bar and tab groups
+
+```toml
+[menu-bar]
+indicator = 'icon'          # icon, workspace or all-displays
+icon-appearance = 'color'  # color or monochrome
+
+[window-tabs]
+enabled = true
+height = 36                 # the tab bar's height above a group, and the drop zone for adding a window
+```
+
+Menu-bar settings apply on reload. These preferences have no runtime
+fallback to UserDefaults. The removed `window-tabs.double-sided-windows`
+key is stripped from the config file at launch, like the other retired
+keys (`shortcuts-preset`, `workspace-sidebar.project-labels` /
+`project-colors`, `workspace-sidebar.appearance` / `background`).
+
+The icon represents the focused workspace arrangement: Dwindle uses four
+progressive panes, Master uses a large left pane with two stacked panes on the
+right. The
+symbols stay fixed as windows, nested layouts, or master orientation change.
+Color uses the macOS system accent; monochrome is a template icon that follows
+the menu bar. An active keyboard mode tints either icon. The workspace text
+indicator remains the workspace label or number. `all-displays` lists the workspace each display
+shows, the main display first and the others left to right as they are arranged, with the focused
+display's in bold (for example `3 · 5`), after the layout icon of the focused workspace; with one
+display it shows the icon and that workspace's number.
+
+## Migration and backups
+
+At startup, an editable config is migrated before loading. Legacy
+`menuBarIndicator` and `iconAppearance` preferences are
+imported only when the corresponding TOML key is absent. Explicit TOML values
+win. The old preference keys are removed only after a validated write succeeds.
+The removed feature's `doubleSidedWindows` preference is deleted without
+being imported.
+Removing a TOML key later restores its default; an old preference cannot return
+on the next launch.
+
+Changed files use the normal atomic config writer. The original is saved as
+`winmux.toml.backup.1`; up to five backups are kept. Invalid configuration is not
+rewritten and its legacy preferences remain available for retry. Migration is
+idempotent. Parsing, diagnostics and dry-run reloads do not modify files.
+
+## Configuration versus session data
+
+TOML holds user-selectable behavior, appearance, shortcuts, automation, workspace
+labels and forced monitor assignments. Copying the file reproduces those choices.
+
+Saved window identities/positions, active workspaces, temporary layout overrides,
+session layout, crash recovery and learned app minimum sizes are runtime
+state. The last-opened Settings page is UI state. These remain outside TOML and
+do not override its preferences. macOS permissions and login-service registration
+are OS state; the TOML `start-at-login` preference controls the desired registration.
+
+## App theme
+
+Set the root-level key before any TOML table:
+
+```toml
+appearance = 'system' # system, light, or dark
+```
+
+The same value appears in Settings → Appearance → Theme. It applies to WinMuxX
+windows, the expanded sidebar, palette and tab chrome.
+System follows macOS Light/Dark appearance and updates when macOS changes it.
+Light and Dark override the system for WinMuxX. Wallpaper and decorative tint do
+not select the theme of expanded surfaces. The compact rail can still adapt to
+its wallpaper to meet the menu bar. Explicit themes override that adaptation.
+Custom solid surface colors retain a contrasting foreground. Reduce Transparency
+and Increase Contrast continue to apply in every theme.
+
+Focus and selection use the macOS accent color, or blue with the Graphite accent.
+To use another color, set the root-level `accent-color`:
+
+```toml
+accent-color = '#7AA2F7' # #RRGGBB; omit it to follow macOS
+```
+
+It colors borders set to `'accent'`, the active tab, the hover bar and mode indicators
+without their own `indicator-color`.
+A theme tool can write it to match WinMuxX to the rest of the desktop.
+
+## Hover bar
+
+Rest the pointer within 4 points of a tiled window's top edge, away from its corners, and a bar in your
+accent color (`accent-color`, or blue with the Graphite accent) appears where the pointer is, offering
+**Swap with Master** (Master layout: swap it into the main pane), **Fullscreen** (`fullscreen`) and
+**Float** (`layout floating tiling`) for that window, and **Send Window To**, a menu of the workspaces
+and the other displays to move it to (`move-node-to-workspace`, `move-node-to-monitor`). A floating
+window is tiled where it lands. It appears only after a short rest, and only for the window actually
+on top there. Its behavior is fixed.
+
+## Mode leaders and external state
+
+Binding modes support optional `timeout-ms = 1500`, `show-indicator = true`, and
+`indicator-color = '#5E9EFF'` in `[mode.<name>]`. Defaults are no timeout and no
+indicator. `main` never times out or displays a badge. The timeout starts at entry
+and restarts after accepted bindings finish. Unbound keys pass through and do not
+reset it. Set `exit-on-unbound-key = true` to return to `main` when an unassigned
+key is pressed, passing that key through to the focused app. This is opt-in and
+ignored in `main`. Modifier-only taps do not exit the mode. Configure `esc = 'mode main'` explicitly; append `'mode main'` to a
+binding's command array for one-shot use. Re-entering a mode starts a fresh session.
+
+The existing icon gains the mode color; the workspace indicator gains ` | L` for
+Leader. The tooltip/accessibility label gives its full name. Custom colors are
+adjusted for native menu-bar contrast. No extra overlay window or countdown runs.
+Shortcut recording suspends the deadline and badge; resuming starts a fresh interval.
+
+Read public state with `winmuxx state --json` or follow changes with
+`winmuxx subscribe state-changed`. See [the versioned state contract](STATE_API.md)
+for fields and hook variables, plus the optional SketchyBar adapter at
+`script/examples/sketchybar_state.py`. Create `winmux.workspace` and `winmux.mode`
+items in SketchyBar, then run one adapter instance; stop/restart it with your bar.
+No SketchyBar dependency or adapter is started by WinMuxX itself.
+
+### Settings saves and mode controls
+
+Settings → Shortcuts → Modes browses each non-main mode and edits its chord
+and tap bindings in place (sequences are read-only there). Mode options —
+`timeout-ms`, `show-indicator`, `indicator-color`, `exit-on-unbound-key` —
+are TOML-only; Settings summarizes them but does not edit them.
+
+Ordinary Settings controls save automatically. Text fields save after a short pause
+(650 ms) or when leaving the field/page. Numeric fields commit on Return or when
+editing ends; toggles, pickers and recorded shortcuts apply directly. Invalid edits stay visible for correction. Failed writes retain
+the draft and provide Retry. Opening or reloading a page does not save its values.
+Existing rule and display-assignment edits also autosave; creating or deleting
+entries remains an explicit action. The complete TOML editor in Config & Reference
+keeps Validate and Save and apply, including stale-file conflict protection.
+
+## Workspace-wide arrangement
+
+Set `layout` in a workspace section to an arrangement — `dwindle`, `master`,
+`tabbed` or `scrolling` — or, for configs written before arrangements
+existed, a legacy root-container layout, `tiles` or `tab-group` (`accordion`
+and `stacked` also read as `tab-group`). This chooses how the workspace's existing top-level groups are arranged; it does not flatten nested splits or tab groups. Master arranges one selected group beside a stack of the others; when the whole workspace is a single row or column split (made in Dwindle), Master arranges that split's tiles as the groups, without changing the tree.
+
+After using Master, switching back to Dwindle retains those group boundaries, including across restarts. Master selection follows the group when other groups are inserted or removed. Keyboard resizing adjusts nested splits first; when there is no matching split inside the focused group, resizing along the Master axis adjusts the workspace divider. Its proportion is saved with the workspace.
+
+```toml
+[workspace.'Code']
+layout = 'master'
+
+# Master on the ultrawide, Dwindle on the laptop.
+[workspace.'Code'.display.'Built-in']
+layout = 'dwindle'
+```
+
+A display override in a workspace section chooses another arrangement while the
+workspace is on that display.
+
+## Everyday settings
+
+General leads with Setup Check, then pause/resume and everyday startup behavior. Windows & Layout offers a gap preview, shared gap presets, and common sizes for lone windows and fullscreen. Customize gaps edits each axis and edge. Shared gap presets preserve per-display overrides. In Automation → Rules, use Add Rule to start with app routing or floating, then review the draft before creating the rule.
+
+## Root key reference
+
+Every root key the parser accepts, in one place. A parity test keeps this
+table in sync with the parser, so a new key cannot ship undocumented. Table
+keys link to their sections above and in the linked guides; defaults are the
+canonical struct defaults mirrored by the starter config.
+
+| Key | Purpose |
+|---|---|
+| `config-version` | Config format version; absent reads as version 1, starter seeds 2. |
+| `appearance` | `system`, `light` or `dark` for all WinMuxX chrome, HUDs included. |
+| `accent-color` | `#RRGGBB` replacing the macOS accent for accent borders, active tab, hover bar and mode indicators. |
+| `after-startup-command` | Command(s) run after startup. |
+| `on-display-changed` | Command(s) after a settled display topology change. |
+| `on-focus-changed` | Command(s) after the focused window changes. |
+| `on-mode-changed` | Command(s) after the active mode changes. |
+| `on-focused-monitor-changed` | Command(s) after the focused monitor changes; starter seeds mouse warp. |
+| `enable-normalization-flatten-containers` | Flatten nested containers with a single child during normalization. |
+| `enable-normalization-opposite-orientation-for-nested-containers` | Force nested containers to alternate orientation. |
+| `default-root-container-layout` | Layout for new workspaces: dwindle, master, tiles, tabbed or scrolling (Labs). |
+| `default-root-container-orientation` | How new tiled containers split: automatic, horizontal or vertical. |
+| `start-workspaces-on-main-monitor` | Start workspaces on the main display. |
+| `start-at-login` | Launch WinMuxX at login. |
+| `noop-beep` | Beep when a command does nothing. |
+| `auto-reload-config` | Watch the config file and reload on change. |
+| `automatically-unhide-macos-hidden-apps` | Restore macOS-hidden apps when they receive focus. |
+| `automatically-tile-new-windows` | Tile new windows instead of floating them. |
+| `enable-shake-to-toggle-tiling` | Shake a window to toggle floating/tiling. |
+| `window-actions-hold` | Modifier hold that shows the hover bar: off, option-shift, control-shift or command-shift. |
+| `window-actions-delay-ms` | Pointer rest before the hover bar appears, 0–5000 ms. |
+| `scratchpad-enabled` | Enable the scratchpad. |
+| `focus-follows-mouse` | Focus the tiled window under the resting pointer. |
+| `master` | Master layout options, such as main-pane size. |
+| `follow-app-activation` | Follow app activation to its workspace; `exclude-apps` opts apps out. |
+| `persistent-workspaces` | Fixed workspaces that stay available when empty, in sidebar order. |
+| `exec-on-workspace-change` | Executable plus arguments run on workspace change. |
+| `exec` | Environment for commands; `[exec.env-vars]` sets variables with `${NAME}` interpolation. |
+| `auto-add-new-windows-to-tab-group` | Add new windows to the focused tab group. |
+| `single-window-aspect-ratio` | Legacy lone-window sizing, read when no fullscreen width is set. |
+| `fullscreen-height` | Share of usable height for lone windows and WinMuxX fullscreen, 0.1–1.0. |
+| `fullscreen-width` | Share of usable width for lone windows and WinMuxX fullscreen, 0.1–1.0, with display/workspace overrides. |
+| `display` | Per-display overrides. |
+| `gaps` | Inner/outer spacing in points, per-display values allowed. |
+| `labs` | Experimental opt-ins: `scrolling-minimap` enables the Scrolling strip, strip map and workspace swipes. Off by default; absent, existing Scrolling bindings/layouts keep it on. |
+| `workspace-swipe` | Three-finger workspace switching (Labs; needs `labs.scrolling-minimap`). |
+| `scrolling` | Scrolling layout options (Labs): column width, presets, edge preview, minimap. |
+| `workspace-sidebar` | Sidebar visibility, width, position, height, chrome style and clock. |
+| `menu-bar` | Menu bar indicator and icon appearance. |
+| `window-tabs` | Tab strips: enabled, height. |
+| `borders` | Window borders: enabled, width, colors, order, excluded apps. |
+| `modifiers` | Which side of each modifier chords use: both, left or right. |
+| `animations` | Window animations: enabled and duration-ms, 0–2000. |
+| `workspace` | Per-workspace arrangement and orientation, with display overrides. |
+| `workspace-to-monitor-force-assignment` | Pin internal workspace names to displays. |
+| `on-window-detected` | Rules matched when a window is detected; placement rules belong on persistent workspaces. |
+| `mode` | Shortcut modes: bindings, sequences, taps, timeout and indicator. |
+| `key-mapping` | Keyboard layout preset and custom key notation mapping. |
