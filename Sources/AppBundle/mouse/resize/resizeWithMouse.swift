@@ -1,10 +1,16 @@
 import AppKit
 import Common
 
-func resizedObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutableRawPointer?) {
+func resizedObs(_: AXObserver, ax: AXUIElement, notif: CFString, context: UnsafeMutableRawPointer?) {
     let notif = notif as String
-    let windowId = ax.containingWindowId()
+    // Subscriptions carry the windowId as context; see movedObs.
+    let windowId = context?.assumingMemoryBound(to: UInt32.self).pointee ?? ax.containingWindowId()
     Task { @MainActor in
+        if let windowId, runtime.windowMotion.isAnimating(windowId), NSEvent.pressedMouseButtons & 1 == 0 {
+            Window.get(byId: windowId)?.invalidateLastKnownNativeState()
+            return
+        }
+        if let windowId { WindowBorderController.shared.windowGeometryChanged(windowId) }
         if WindowMouseInteractionOpacityController.shared.shouldSuppressObserverEvent(windowId: windowId) {
             return
         }
@@ -22,9 +28,15 @@ func resizedObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutabl
             scheduleRefreshSession(.ax(notif))
             return
         }
+        guard !(window.parent is MacosPopupWindowsContainer) else { return }
         if isContinuingManagedDragSessionForResizedEvent(windowId) { return }
-        guard try await isManipulatedWithMouse(window) else {
-            scheduleRefreshSession(.ax(notif))
+        // An unanswered read says neither that this is a drag nor that the app resized itself.
+        guard let manipulated = try? await isManipulatedWithMouse(window) else { return }
+        guard manipulated else {
+            if window.nodeWorkspace?.arrangement == .scrolling, isLeftMouseButtonDown {
+                lastScrollingMouseResize = "window \(windowId) resized with the mouse down but not taken as a drag (not the focused window?)"
+            }
+            runtime.frameRecovery.windowChanged(window) { scheduleRefreshSession(.ax(notif)) }
             return
         }
         guard window.parent is TilingContainer else {
@@ -36,7 +48,7 @@ func resizedObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutabl
 }
 
 @MainActor
-func resetManipulatedWithMouseIfPossible() async throws {
+func resetManipulatedWithMouseIfPossible() async {
     await WindowMouseInteractionDriver.shared.flushBeforeMouseUp()
     let didApplyPendingDragIntent = applyPendingWindowDragIntentIfPossible()
     clearPendingWindowDragIntent()
@@ -56,6 +68,24 @@ func updateCompositedResizePreview(_ window: Window, rect: Rect) {
     // The actively resized content stays real. Hide all tab chrome, including the active
     // group, so every inactive group can be represented by one uninterrupted glass pane.
     WindowTabStripPanelController.shared.hideChromeDuringMouseInteraction(showFrameOnly: false)
+    if let (workspace, layout) = proposedTabbedMouseResize(window, rect: rect) {
+        guard workspace.isVisible else {
+            WindowResizePreviewPanel.shared.endStableFrame()
+            WindowResizePreviewPanel.shared.hide(reason: "resizePreview.tabbed-hidden")
+            return
+        }
+        WindowResizePreviewPanel.shared.beginStableFrame(workspace.workspaceMonitor.rect.toAppKitScreenRect)
+        beginMouseResizeManipulation(windowId: window.windowId)
+        WindowResizePreviewPanel.shared.show(tabbedResizePreviewItems(in: workspace, layout: layout, excluding: window),
+                                             presentation: .resizeOverlay)
+        return
+    }
+    if let (workspace, items) = scrollingResizePreviewItems(window, rect: rect) {
+        WindowResizePreviewPanel.shared.beginStableFrame(workspace.workspaceMonitor.rect.toAppKitScreenRect)
+        beginMouseResizeManipulation(windowId: window.windowId)
+        WindowResizePreviewPanel.shared.show(items, presentation: .resizeOverlay)
+        return
+    }
     guard let workspace = window.nodeWorkspace,
           workspace.isVisible,
           let weightMap = proposedResizeWeightMap(window, rect: rect)
@@ -78,20 +108,122 @@ func updateCompositedResizePreview(_ window: Window, rect: Rect) {
         WindowResizePreviewPanel.shared.hide(reason: "resizePreview.no-items")
         return
     }
-    currentlyManipulatedWithMouseWindowId = window.windowId
-    setCurrentMouseManipulationKind(.resize)
+    beginMouseResizeManipulation(windowId: window.windowId)
     WindowResizePreviewPanel.shared.show(items, presentation: .resizeOverlay)
 }
+
+/// The tab groups of a Tabbed workspace after dragging `window`'s edges to `rect`: the group is
+/// resized against the one beside each moved edge. Nil outside a Tabbed workspace's groups.
+@MainActor
+func proposedTabbedMouseResize(_ window: Window, rect: Rect) -> (Workspace, TabbedLayout)? {
+    guard let workspace = window.nodeWorkspace, workspace.arrangement == .tabbed, window.parent is TilingContainer,
+          let previous = window.lastAppliedLayoutPhysicalRect, var layout = workspace.tabbedState.layout else { return nil }
+    func resize(_ axis: Orientation, by delta: CGFloat, againstNext: Bool) {
+        layout = workspace.tabbedLayout(layout, resizingGroupOf: window, along: axis, by: delta,
+                                        againstNext: againstNext, strictSide: true) ?? layout
+    }
+    if abs(rect.minX - previous.minX) > 1 {
+        resize(.h, by: previous.minX - rect.minX, againstNext: false)
+    } else if abs(rect.maxX - previous.maxX) > 1 {
+        resize(.h, by: rect.maxX - previous.maxX, againstNext: true)
+    }
+    if abs(rect.minY - previous.minY) > 1 {
+        resize(.v, by: previous.minY - rect.minY, againstNext: false)
+    } else if abs(rect.maxY - previous.maxY) > 1 {
+        resize(.v, by: rect.maxY - previous.maxY, againstNext: true)
+    }
+    return (workspace, layout)
+}
+
+/// The other windows of a Scrolling strip where they would sit with `window`'s column dragged
+/// to `rect`'s width: only that column's width changes, so the others keep their size and move.
+@MainActor
+func scrollingResizePreviewItems(_ window: Window, rect: Rect) -> (Workspace, [WindowResizePreviewItem])? {
+    guard let workspace = window.nodeWorkspace, workspace.arrangement == .scrolling, workspace.isVisible,
+          window.parent is TilingContainer, let column = workspace.scrollingColumn(of: window),
+          let previous = window.lastAppliedLayoutPhysicalRect else { return nil }
+    // Laid out as the release will lay it out, then put back as it was.
+    let savedWidth = column.scrollingColumnWidth, savedState = workspace.scrollingState
+    workspace.resizeScrollingColumnWithMouse(window, from: previous, to: rect)
+    let gaps = ResolvedGaps(gaps: config.gaps, monitor: workspace.workspaceMonitor)
+    let frames = workspace.arrangementGroupFrames(in: workspaceTilingRect(workspace), gaps: gaps)
+    column.scrollingColumnWidth = savedWidth
+    workspace.scrollingState = savedState
+    let items = frames.filter { $0.node !== column }.flatMap { frame -> [WindowResizePreviewItem] in
+        let shift = frame.physical.minX - (frame.node.lastAppliedLayoutPhysicalRect?.minX ?? frame.physical.minX)
+        if let group = frame.node as? TilingContainer, group.layout == .tabGroup {
+            return [WindowResizePreviewItem(tabGroup: group, rect: frame.physical)]
+        }
+        return frame.node.allLeafWindowsRecursive.compactMap { leaf in
+            guard let shown = leaf.lastAppliedLayoutPhysicalRect else { return nil }
+            return WindowResizePreviewItem(window: leaf, rect: Rect(topLeftX: shown.minX + shift, topLeftY: shown.minY,
+                                                                   width: shown.width, height: shown.height))
+        }
+    }
+    return (workspace, items)
+}
+
+/// Each other tab group of the proposed layout, drawn as its shown window over the group's area.
+@MainActor
+func tabbedResizePreviewItems(in workspace: Workspace, layout: TabbedLayout, excluding window: Window) -> [WindowResizePreviewItem] {
+    let gaps = ResolvedGaps(gaps: config.gaps, monitor: workspace.workspaceMonitor).inner
+    let gap = CGSize(width: gaps.horizontal, height: gaps.vertical), rect = workspaceTilingRect(workspace)
+    let frames = workspace.foldedTabbedLayout(layout, in: rect, gap: gap)?.frames(in: rect, gap: gap) ?? []
+    return frames.compactMap { group, frame in
+        guard let shown = group.displayedWindow, shown !== window else { return nil }
+        return WindowResizePreviewItem(window: shown, rect: frame)
+    }
+}
+
+/// What the last edge drag in a Scrolling workspace did, for `winmuxx doctor`.
+@MainActor var lastScrollingMouseResize = "none"
 
 @MainActor
 func applyResizeWithMouse(_ window: Window, rect: Rect) {
     syncClosedWindowsCacheToCurrentWorld()
+    // In a Tabbed workspace dragging a window's edge resizes its tab group against the one beside
+    // that edge; the tree kept for other arrangements stays as it was.
+    if let (workspace, layout) = proposedTabbedMouseResize(window, rect: rect) {
+        workspace.tabbedState.layout = layout
+        beginMouseResizeManipulation(windowId: window.windowId)
+        clearPendingWindowDragIntent()
+        return
+    }
+    // In a Scrolling workspace dragging a window's side edge sets its column's width; columns
+    // are always full height.
+    if let workspace = window.nodeWorkspace, workspace.arrangement == .scrolling, window.parent is TilingContainer {
+        if let previous = window.lastAppliedLayoutPhysicalRect,
+           let group = workspace.resizeScrollingColumnWithMouse(window, from: previous, to: rect) {
+            lastScrollingMouseResize = "window \(window.windowId) width \(Int(previous.width)) -> \(Int(rect.width)), share \(group.scrollingColumnWidth.map { String(format: "%.3f", $0) } ?? "default")"
+        } else {
+            lastScrollingMouseResize = "window \(window.windowId) released without a width change (laid out \(window.lastAppliedLayoutPhysicalRect.map { "\(Int($0.width))" } ?? "never"), dropped at \(Int(rect.width)))"
+        }
+        beginMouseResizeManipulation(windowId: window.windowId)
+        clearPendingWindowDragIntent()
+        return
+    }
+    if floatSingleWindowAfterHeightResize(window, rect: rect) {
+        beginMouseResizeManipulation(windowId: window.windowId)
+        clearPendingWindowDragIntent()
+        return
+    }
+    // Only explicit user gestures set the override; AX events from our own layout
+    // and application minimum-size corrections must never become user preferences.
+    if let previous = window.lastAppliedLayoutPhysicalRect,
+       abs(rect.width - previous.width) > 1,
+       applySingleWindowManualResize(window, width: rect.width) {
+        beginMouseResizeManipulation(windowId: window.windowId)
+        clearPendingWindowDragIntent()
+        return
+    }
     guard let weightMap = proposedResizeWeightMap(window, rect: rect) else { return }
     for change in weightMap.changes {
         change.node.setWeight(change.orientation, change.weight)
     }
-    currentlyManipulatedWithMouseWindowId = window.windowId
-    setCurrentMouseManipulationKind(.resize)
+    for change in weightMap.dwindleChanges {
+        change.container.setDwindleSplitRatio(change.ratio, at: change.index)
+    }
+    beginMouseResizeManipulation(windowId: window.windowId)
     clearPendingWindowDragIntent()
 }
 
@@ -102,6 +234,21 @@ struct WindowResizeWeightChange {
 }
 
 struct WindowResizePreviewWeightMap {
+    struct DwindleChange {
+        let container: TilingContainer
+        let index: Int
+        let ratio: CGFloat
+    }
+    private(set) var dwindleChanges: [DwindleChange] = []
+
+    mutating func setDwindleRatio(_ ratio: CGFloat, for container: TilingContainer, at index: Int) {
+        dwindleChanges.removeAll { $0.container === container && $0.index == index }
+        dwindleChanges.append(DwindleChange(container: container, index: index, ratio: ratio))
+    }
+
+    func dwindleRatio(for container: TilingContainer, at index: Int) -> CGFloat {
+        dwindleChanges.first { $0.container === container && $0.index == index }?.ratio ?? container.dwindleSplitRatio(at: index)
+    }
     private var weights: [WindowResizeWeightKey: CGFloat] = [:]
     private var nodes: [ObjectIdentifier: TreeNode] = [:]
 
@@ -136,6 +283,55 @@ func proposedResizeWeightMap(_ window: Window, rect: Rect) -> WindowResizePrevie
     guard window.parent is TilingContainer else { return nil }
     guard let lastAppliedLayoutRect = window.lastAppliedLayoutPhysicalRect else { return nil }
     var weightMap = WindowResizePreviewWeightMap()
+    if let workspace = window.nodeWorkspace {
+        // Recompute after each axis, so an automatic split that changes shape is never
+        // resized using the other axis's stale length. Adjacency is checked at mouse-down.
+        let originalTargets = window.parentsWithSelf.flatMap { $0.dwindleResizeTargets() }
+        for axis in [Orientation.h, .v] {
+            for node in window.parentsWithSelf.reversed() {
+                let geometry = dwindleGeometry(in: workspace, weightMap: weightMap, physical: true)
+                for split in node.dwindleResizeTargets(geometry: geometry) where split.orientation == axis {
+                    guard let original = originalTargets.first(where: {
+                        $0.container === split.container && $0.splitIndex == split.splitIndex && $0.orientation == axis
+                    }) else { continue }
+                    let oldEdge: CGFloat
+                    let newEdge: CGFloat
+                    switch (axis, split.resizesLeadingChild) {
+                        case (.h, true): (oldEdge, newEdge) = (lastAppliedLayoutRect.maxX, rect.maxX)
+                        case (.h, false): (oldEdge, newEdge) = (lastAppliedLayoutRect.minX, rect.minX)
+                        case (.v, true): (oldEdge, newEdge) = (lastAppliedLayoutRect.maxY, rect.maxY)
+                        case (.v, false): (oldEdge, newEdge) = (lastAppliedLayoutRect.minY, rect.minY)
+                    }
+                    guard abs(oldEdge - original.resizeEdge) < 1, abs(newEdge - oldEdge) > 5 else { continue }
+                    let current = split.resizesLeadingChild ? split.leadingLength : split.availableLength - split.leadingLength
+                    let delta = (newEdge - oldEdge) * (split.resizesLeadingChild ? 1 : -1)
+                    weightMap.setDwindleRatio(split.ratio(forLength: current + delta), for: split.container, at: split.splitIndex)
+                }
+            }
+        }
+    }
+    if let root = window.nodeWorkspace?.rootTilingContainer, root.layout == .master,
+       root.children.count == 2, let pane = window.directChild(in: root),
+       let paneRect = pane.lastAppliedLayoutPhysicalRect, let index = pane.ownIndex {
+        let axis = root.orientation
+        let leading = (index == 0) != config.master.side.isReversed
+        let oldEdge = axis == .h ? (leading ? lastAppliedLayoutRect.maxX : lastAppliedLayoutRect.minX)
+            : (leading ? lastAppliedLayoutRect.maxY : lastAppliedLayoutRect.minY)
+        let paneEdge = axis == .h ? (leading ? paneRect.maxX : paneRect.minX)
+            : (leading ? paneRect.maxY : paneRect.minY)
+        let newEdge = axis == .h ? (leading ? rect.maxX : rect.minX) : (leading ? rect.maxY : rect.minY)
+        if abs(oldEdge - paneEdge) < 1, abs(newEdge - oldEdge) > 5 {
+            let sibling = root.children[1 - index]
+            let ownWeight = pane.getWeightBeforeResize(axis)
+            let otherWeight = sibling.getWeightBeforeResize(axis)
+            let diff = constrainedTiledResizeDiff((newEdge - oldEdge) * (leading ? 1 : -1), adjustments: [
+                TiledResizeAdjustment(weight: ownWeight, multiplier: 1),
+                TiledResizeAdjustment(weight: otherWeight, multiplier: -1),
+            ])
+            weightMap.set(ownWeight + diff, for: pane, orientation: axis)
+            weightMap.set(otherWeight - diff, for: sibling, orientation: axis)
+        }
+    }
     let (lParent, lOwnIndex) = window.closestParent(hasChildrenInDirection: .left, withLayout: .tiles) ?? (nil, nil)
     let (dParent, dOwnIndex) = window.closestParent(hasChildrenInDirection: .down, withLayout: .tiles) ?? (nil, nil)
     let (uParent, uOwnIndex) = window.closestParent(hasChildrenInDirection: .up, withLayout: .tiles) ?? (nil, nil)

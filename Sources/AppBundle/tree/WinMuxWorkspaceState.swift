@@ -1,4 +1,5 @@
 import AppKit
+import Common
 
 @MainActor
 struct MonitorViewport {
@@ -6,6 +7,8 @@ struct MonitorViewport {
     var activeWorkspaceId: WorkspaceId?
     var previousWorkspaceId: WorkspaceId?
     var lastActiveWorkspaceByProject: [WorkspaceProjectId: WorkspaceId] = [:]
+    /// The physical display, recorded while connected; coordinates change with arrangement.
+    var displayUUID: String? = nil
 }
 
 @MainActor
@@ -30,38 +33,12 @@ struct WinMuxWorkspaceState {
         workspaceProjectDefaultId: WorkspaceProject(id: workspaceProjectDefaultId, name: "Default", order: 0),
     ]
     var monitorViewportsById: [MonitorViewportId: MonitorViewport] = [:]
+    /// Viewports of disconnected displays by display UUID, so a reconnected display shows its
+    /// workspace again instead of a fallback.
+    var disconnectedViewportsByDisplay: [String: MonitorViewport] = [:]
 
     private var nextWorkspaceCounter = 1
-    private var nextProjectCounter = 1
     private var nextProjectOrderCounter = 1
-
-    mutating func resetProjects(defaultProjectName: String) {
-        projectsById = [
-            workspaceProjectDefaultId: WorkspaceProject(id: workspaceProjectDefaultId, name: defaultProjectName, order: 0),
-        ]
-        nextProjectCounter = 1
-        nextProjectOrderCounter = 1
-        for workspace in workspaceById.values {
-            workspace.projectId = workspaceProjectDefaultId
-        }
-        rebuildProjectWorkspaceIndexes()
-    }
-
-    mutating func resetDisplayAssignments() {
-        monitorViewportsById = [:]
-    }
-
-    mutating func resetWorkspaceRegistryForTests(defaultProjectName: String) {
-        workspaceById = [:]
-        workspaceIdByName = [:]
-        monitorViewportsById = [:]
-        projectsById = [
-            workspaceProjectDefaultId: WorkspaceProject(id: workspaceProjectDefaultId, name: defaultProjectName, order: 0),
-        ]
-        nextWorkspaceCounter = 1
-        nextProjectCounter = 1
-        nextProjectOrderCounter = 1
-    }
 
     mutating func nextWorkspaceId() -> WorkspaceId {
         while workspaceById[WorkspaceId("workspace-\(nextWorkspaceCounter)")] != nil {
@@ -71,26 +48,16 @@ struct WinMuxWorkspaceState {
         return WorkspaceId("workspace-\(nextWorkspaceCounter)")
     }
 
-    mutating func nextProjectOrder() -> Int {
-        while projectsById.values.contains(where: { $0.order == nextProjectOrderCounter }) {
-            nextProjectOrderCounter += 1
-        }
-        defer { nextProjectOrderCounter += 1 }
-        return nextProjectOrderCounter
-    }
-
+    /// Projects were removed as a user-facing concept (ADR-018). One implicit
+    /// container remains internally to hold the flat workspace order; any
+    /// other project id arriving from frozen state or legacy config is
+    /// folded into it and never registered.
     mutating func registerProject(_ project: WorkspaceProject) {
+        guard project.id == workspaceProjectDefaultId else { return }
         projectsById[project.id] = project
         nextProjectOrderCounter = max(nextProjectOrderCounter, project.order + 1)
     }
 
-    mutating func nextGeneratedProjectIdentity() -> (id: WorkspaceProjectId, name: String) {
-        while projectsById[WorkspaceProjectId("project-\(nextProjectCounter)")] != nil {
-            nextProjectCounter += 1
-        }
-        defer { nextProjectCounter += 1 }
-        return (WorkspaceProjectId("project-\(nextProjectCounter)"), "Project \(nextProjectCounter)")
-    }
 
     func workspace(named name: String) -> Workspace? {
         workspaceIdByName[name].flatMap { workspaceById[$0] }
@@ -127,9 +94,9 @@ struct WinMuxWorkspaceState {
     }
 
     mutating func ensureProjectExists(_ projectId: WorkspaceProjectId) {
-        if projectsById[projectId] == nil {
-            let order = nextProjectOrder()
-            registerProject(WorkspaceProject(id: projectId, name: "Project", order: order))
+        // Only the implicit container exists; other ids fold into it.
+        if projectsById[workspaceProjectDefaultId] == nil {
+            registerProject(WorkspaceProject(id: workspaceProjectDefaultId, name: "Default", order: 0))
         }
     }
 
@@ -137,12 +104,6 @@ struct WinMuxWorkspaceState {
         if monitorViewportsById[viewportId] == nil {
             monitorViewportsById[viewportId] = MonitorViewport(id: viewportId)
         }
-    }
-
-    mutating func activeProjectId(for monitor: Monitor) -> WorkspaceProjectId {
-        let viewportId = MonitorViewportId(monitor)
-        ensureMonitorViewportExists(viewportId)
-        return monitorViewportsById[viewportId]?.activeWorkspaceId.flatMap { workspaceById[$0]?.projectId } ?? workspaceProjectDefaultId
     }
 
     mutating func visibleWorkspace(for monitor: Monitor) -> Workspace? {
@@ -157,14 +118,18 @@ struct WinMuxWorkspaceState {
         }
     }
 
-    mutating func setActiveWorkspace(_ workspace: Workspace, on viewportId: MonitorViewportId) -> Bool {
+    mutating func setActiveWorkspace(_ workspace: Workspace, on viewportId: MonitorViewportId, diagnosticContext: String? = nil) -> Bool {
         ensureMonitorViewportExists(viewportId)
         ensureProjectExists(workspace.projectId)
 
         var viewport = monitorViewportsById[viewportId] ?? MonitorViewport(id: viewportId)
         if viewport.activeWorkspaceId != workspace.id {
+            viewport.activeWorkspaceId.flatMap { workspaceById[$0] }?.preferredMonitorPoint = viewportId.topLeftCorner
             viewport.previousWorkspaceId = viewport.activeWorkspaceId
         }
+        runtime.events.record(.workspaceActivated, source: .model, generation: runtime.refresh.activeScheduledRefreshGeneration, workspaceID: workspace.id, viewport: viewportId,
+                              reason: diagnosticContext)
+        workspace.preferredMonitorPoint = viewportId.topLeftCorner
         viewport.activeWorkspaceId = workspace.id
         viewport.lastActiveWorkspaceByProject[workspace.projectId] = workspace.id
         monitorViewportsById[viewportId] = viewport
@@ -172,15 +137,36 @@ struct WinMuxWorkspaceState {
     }
 
     mutating func assignWorkspace(_ workspace: Workspace, to projectId: WorkspaceProjectId) {
-        ensureProjectExists(projectId)
+        // Legacy/frozen project ids fold into the single implicit container.
+        ensureProjectExists(workspaceProjectDefaultId)
         removeWorkspaceFromProjectIndexes(workspace.id)
-        workspace.projectId = projectId
-        insertWorkspace(workspace.id, intoProject: projectId)
+        workspace.projectId = workspaceProjectDefaultId
+        insertWorkspace(workspace.id, intoProject: workspaceProjectDefaultId)
     }
 
     mutating func pruneProjectWorkspaceIndexes() {
-        for workspace in workspaceById.values {
-            ensureProjectExists(workspace.projectId)
+        ensureProjectExists(workspaceProjectDefaultId)
+        // Fold any non-default project (frozen state, legacy config, direct
+        // test setup) into the flat list: the implicit container's order
+        // first, then each folded project's order, preserving relative
+        // workspace order and names. No workspace or window is dropped.
+        let foldedProjects = projectsById.values
+            .filter { $0.id != workspaceProjectDefaultId }
+            .sorted { ($0.order, $0.id.rawValue) < ($1.order, $1.id.rawValue) }
+        if !foldedProjects.isEmpty || workspaceById.values.contains(where: { $0.projectId != workspaceProjectDefaultId }) {
+            var foldedOrder = projectsById[workspaceProjectDefaultId]?.workspaceOrder ?? []
+            for project in foldedProjects {
+                for workspaceId in project.workspaceOrder where !foldedOrder.contains(workspaceId) {
+                    foldedOrder.append(workspaceId)
+                }
+            }
+            for workspace in workspaceById.values where workspace.projectId != workspaceProjectDefaultId {
+                workspace.projectId = workspaceProjectDefaultId
+                if !foldedOrder.contains(workspace.id) { foldedOrder.append(workspace.id) }
+            }
+            projectsById = [workspaceProjectDefaultId: WorkspaceProject(
+                id: workspaceProjectDefaultId, name: "Default", order: 0, workspaceOrder: foldedOrder,
+            )]
         }
         for (viewportId, viewport) in monitorViewportsById {
             var viewport = viewport
@@ -190,8 +176,8 @@ struct WinMuxWorkspaceState {
             if viewport.previousWorkspaceId.flatMap({ workspaceById[$0] }) == nil {
                 viewport.previousWorkspaceId = nil
             }
-            viewport.lastActiveWorkspaceByProject = viewport.lastActiveWorkspaceByProject.filter { projectId, workspaceId in
-                workspaceById[workspaceId]?.projectId == projectId
+            viewport.lastActiveWorkspaceByProject = viewport.lastActiveWorkspaceByProject.filter { _, workspaceId in
+                workspaceById[workspaceId] != nil
             }
             monitorViewportsById[viewportId] = viewport
         }
@@ -218,24 +204,24 @@ struct WinMuxWorkspaceState {
         }
     }
 
-    private mutating func rebuildProjectWorkspaceIndexes() {
-        for (projectId, project) in projectsById {
-            var project = project
-            project.workspaceOrder = []
-            projectsById[projectId] = project
+    /// Puts `leading` first in the project's order; workspaces it leaves out keep their relative order after it.
+    mutating func reorderProjectWorkspaces(_ projectId: WorkspaceProjectId, leading: [WorkspaceId]) {
+        // A folded project's saved order appends after the existing flat
+        // order instead of replacing it (see frozen-state restore).
+        if projectId != workspaceProjectDefaultId {
+            guard var project = projectsById[workspaceProjectDefaultId] else { return }
+            for workspaceId in leading where !project.workspaceOrder.contains(workspaceId) {
+                project.workspaceOrder.append(workspaceId)
+            }
+            projectsById[workspaceProjectDefaultId] = project
+            return
         }
-        for workspace in sortedWorkspaces() {
-            ensureProjectExists(workspace.projectId)
-            insertWorkspace(workspace.id, intoProject: workspace.projectId)
-        }
-        for (viewportId, viewport) in monitorViewportsById {
-            guard let workspaceId = viewport.activeWorkspaceId,
-                  let workspace = workspaceById[workspaceId]
-            else { continue }
-            var viewport = viewport
-            viewport.lastActiveWorkspaceByProject[workspace.projectId] = workspaceId
-            monitorViewportsById[viewportId] = viewport
-        }
+        guard var project = projectsById[projectId] else { return }
+        let leadingSet = Set(leading)
+        let newOrder = leading.filter { project.workspaceOrder.contains($0) }
+            + project.workspaceOrder.filter { !leadingSet.contains($0) }
+        project.workspaceOrder = newOrder
+        projectsById[projectId] = project
     }
 
     private mutating func insertWorkspace(_ workspaceId: WorkspaceId, intoProject projectId: WorkspaceProjectId) {
@@ -254,5 +240,3 @@ struct WinMuxWorkspaceState {
         }
     }
 }
-
-@MainActor var winMuxWorkspaceState = WinMuxWorkspaceState()

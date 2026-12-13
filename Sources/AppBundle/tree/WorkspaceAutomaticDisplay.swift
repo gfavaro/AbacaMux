@@ -1,15 +1,83 @@
+import Foundation
 @MainActor
 func automaticWorkspaceDisplayIndex(_ workspace: Workspace, focusedWorkspace: Workspace?) -> Int? {
-    orderedWorkspacesForPresentation()
-        .filter { $0.projectId == workspace.projectId }
-        .filter { userFacingWorkspaces([$0], focusedWorkspace: focusedWorkspace).contains($0) }
-        .filter(\.usesAutomaticDisplayName)
-        .firstIndex(of: workspace)
-        .map { $0 + 1 }
+    if workspace.explicitWorkspaceLetter != nil { return nil }
+    guard workspace.usesAutomaticDisplayName else { return nil }
+    let indices = automaticWorkspaceDisplayIndices(in: workspace.projectId, focusedWorkspace: focusedWorkspace)
+    // A newly created transient slot may not enter retention until a window is
+    // moved into it. Its provisional name still uses the next unreserved number.
+    return indices[workspace.id] ?? parsePositiveWorkspaceDisplayIndex(workspace.name)
 }
 
-func automaticWorkspaceDisplayIndexFallback(_ workspaceName: String) -> Int? {
-    sidebarDraftWorkspaceIndex(workspaceName) ?? automaticWorkspaceIndex(workspaceName)
+/// Allocation memo: this runs inside per-row label computation during every
+/// sidebar re-render (including every drag event), so recomputing it per
+/// call made drags lag. Keyed by project+focused; validated by a cheap
+/// signature over the allocation's inputs (registry order, naming flags,
+/// persistent config) plus a short TTL covering the one input the
+/// signature cannot see cheaply (visibility/window counts).
+@MainActor
+private var automaticDisplayIndicesCache: [String: (signature: Int, computedAt: Date, indices: [WorkspaceId: Int])] = [:]
+
+/// Test-fixture reset hook: caches are process-global, fixtures are not.
+@MainActor
+func invalidateAutomaticDisplayIndicesCache() {
+    automaticDisplayIndicesCache.removeAll()
+    clearWorkspaceNavigationShortcutCache()
+}
+
+@MainActor
+func automaticWorkspaceDisplayIndicesSignature(in projectId: WorkspaceProjectId, focusedWorkspace: Workspace?) -> Int {
+    var hasher = Hasher()
+    hasher.combine(projectId.rawValue)
+    hasher.combine(focusedWorkspace?.id.rawValue ?? "")
+    hasher.combine(config.persistentWorkspaces)
+    let workspaces = runtime.workspaces.projectsById[projectId].map {
+        $0.workspaceOrder.compactMap { runtime.workspaces.workspaceById[$0] }.filter { $0.projectId == projectId }
+    } ?? []
+    for workspace in (workspaces.isEmpty ? projectWorkspaces(projectId: projectId) : workspaces) {
+        hasher.combine(workspace.id.rawValue)
+        hasher.combine(workspace.name)
+        hasher.combine(workspace.isArchived)
+        hasher.combine(workspace.usesAutomaticDisplayName)
+        hasher.combine(workspace.explicitWorkspaceLetter)
+        // Cheap visibility proxies: allocation's visible-set step depends on
+        // them, and they change exactly when windows attach/detach at root.
+        hasher.combine(workspace.rootTilingContainer.children.count)
+        hasher.combine(workspace.floatingWindows.count)
+        hasher.combine(workspace.isVisible)
+    }
+    return hasher.finalize()
+}
+
+/// Live automatic numbers for a project (memoized; see signature above).
+@MainActor
+func automaticWorkspaceDisplayIndices(in projectId: WorkspaceProjectId, focusedWorkspace: Workspace? = nil) -> [WorkspaceId: Int] {
+    let cacheKey = "\(projectId.rawValue)|\(focusedWorkspace?.id.rawValue ?? "")"
+    let signature = automaticWorkspaceDisplayIndicesSignature(in: projectId, focusedWorkspace: focusedWorkspace)
+    if let cached = automaticDisplayIndicesCache[cacheKey],
+       cached.signature == signature,
+       Date().timeIntervalSince(cached.computedAt) < 0.5
+    {
+        return cached.indices
+    }
+    let indices = computeAutomaticWorkspaceDisplayIndices(in: projectId, focusedWorkspace: focusedWorkspace)
+    automaticDisplayIndicesCache[cacheKey] = (signature: signature, computedAt: Date(), indices: indices)
+    return indices
+}
+
+@MainActor
+private func computeAutomaticWorkspaceDisplayIndices(in projectId: WorkspaceProjectId, focusedWorkspace: Workspace? = nil) -> [WorkspaceId: Int] {
+    // Upstream numbering: automatic workspaces are numbered 1..N by their
+    // place among automatic user-facing workspaces in presentation order.
+    // Persistent/explicit workspaces keep their own names and are not
+    // numbered here; `alt-2` targets the second *automatic* space exactly
+    // as upstream resolves it. Persisted stable/restored numbers remain
+    // read-compatible but no longer feed this allocation.
+    let visible = userFacingWorkspaces(
+        orderedWorkspacesForPresentation().filter { $0.projectId == projectId && !$0.isArchived },
+        focusedWorkspace: focusedWorkspace,
+    ).filter(\.usesAutomaticDisplayName)
+    return Dictionary(uniqueKeysWithValues: visible.enumerated().map { ($0.element.id, $0.offset + 1) })
 }
 
 @MainActor
@@ -26,15 +94,42 @@ func createAdjacentTransientBlankWorkspaceIfAllowed(named workspaceName: String,
         return nil
     }
     let automaticDisplayWorkspaces = scopedAutomaticDisplayWorkspaces(current: current)
-    guard targetIndex == automaticDisplayWorkspaces.count + 1 else { return nil }
+    guard targetIndex == nextAdjacentWorkspaceDisplayIndex(current: current) else { return nil }
     if let lastWorkspace = automaticDisplayWorkspaces.last,
-       automaticDisplayWorkspaces.count > 1,
+       orderedUserFacingWorkspaces(in: current.projectId, focusedWorkspace: current).count > 1,
        lastWorkspace.isOrdinaryEmptySlot {
         return nil
     }
 
-    let workspace = Workspace.get(byName: nextSidebarCreatedWorkspaceName(projectId: current.projectId, monitor: current.workspaceMonitor))
+    let workspace = Workspace.get(byName: nextAutomaticWorkspaceName(for: current.workspaceMonitor))
     workspace.markAsTransientBlank()
     workspace.assignProject(current.projectId)
+    workspace.stableWorkspaceNumber = targetIndex
+    workspace.seedMonitorIfNeeded(current.workspaceMonitor)
     return workspace
 }
+
+@MainActor
+func nextAdjacentWorkspaceDisplayIndex(current: Workspace) -> Int {
+    let indices = orderedUserFacingWorkspaces(in: current.projectId, focusedWorkspace: current).compactMap {
+        automaticWorkspaceDisplayIndex($0, focusedWorkspace: current) ?? parsePositiveWorkspaceDisplayIndex($0.name)
+    }
+    let reserved = Set(automaticWorkspaceDisplayIndices(in: current.projectId).values).union(indices)
+    return lowestUnusedPositiveIndex(reserved)
+}
+
+/// `next` past the last workspace, without wrapping or a list from stdin, may open a new blank
+/// workspace after it, for `workspace` and `move-node-to-workspace` alike.
+@MainActor
+func createNextTransientBlankWorkspaceIfAllowed(
+    from current: Workspace,
+    isNext: Bool,
+    wrapAround: Bool,
+    usesStdin: Bool,
+) -> Workspace? {
+    guard isNext, !wrapAround, !usesStdin else { return nil }
+    let nextWorkspaceIndex = nextAdjacentWorkspaceDisplayIndex(current: current)
+    return createAdjacentTransientBlankWorkspaceIfAllowed(named: String(nextWorkspaceIndex), from: current)
+}
+
+

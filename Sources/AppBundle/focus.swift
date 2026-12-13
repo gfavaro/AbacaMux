@@ -21,6 +21,7 @@ struct LiveFocus: WinMuxAny, Equatable {
         return FrozenFocus(
             windowId: windowOrNil?.windowId,
             workspaceName: workspace.name,
+            workspaceId: workspace.id,
             monitorId_oneBased: workspace.workspaceMonitor.monitorId_oneBased ?? 0,
         )
     }
@@ -33,12 +34,14 @@ struct LiveFocus: WinMuxAny, Equatable {
 struct FrozenFocus: WinMuxAny, Equatable, Sendable {
     let windowId: UInt32?
     let workspaceName: String
+    /// Names are reused when a workspace is recreated; the ID tells the incarnations apart.
+    let workspaceId: WorkspaceId
     // monitorId is not part of the focus. We keep it here only for 'on-focused-monitor-changed' to work
     let monitorId_oneBased: Int
 
     @MainActor var liveOrNil: LiveFocus? { // Important: don't access focus.monitorId here. monitorId is not part of the focus. Always prefer workspace
         let window: Window? = windowId.flatMap { Window.get(byId: $0) }
-        guard let workspace = Workspace.existing(byName: workspaceName) else { return nil }
+        guard let workspace = Workspace.existing(byName: workspaceName), workspace.id == workspaceId else { return nil }
 
         let workspaceFocus = workspace.toLiveFocus()
         let windowFocus = window?.takeIf(\.participatesInWorkspaceFocus)?.toLiveFocusOrNil() ?? workspaceFocus
@@ -49,12 +52,6 @@ struct FrozenFocus: WinMuxAny, Equatable, Sendable {
     }
 
     @MainActor var live: LiveFocus { liveOrNil ?? mainMonitor.activeWorkspace.toLiveFocus() }
-
-    func replacingWorkspaceName(_ oldName: String, with newName: String) -> FrozenFocus {
-        workspaceName == oldName
-            ? FrozenFocus(windowId: windowId, workspaceName: newName, monitorId_oneBased: monitorId_oneBased)
-            : self
-    }
 }
 
 struct RefreshSessionFocusSnapshot: Sendable {
@@ -72,9 +69,9 @@ var refreshSessionFocusSnapshot: RefreshSessionFocusSnapshot? { _refreshSessionF
 func captureRefreshSessionFocusSnapshot() -> RefreshSessionFocusSnapshot {
     let currentFocus = focus
     return RefreshSessionFocusSnapshot(
-        focus: _focus,
-        prevFocus: _prevFocus,
-        prevPrevFocus: _prevPrevFocus,
+        focus: runtime.focus.requested,
+        prevFocus: runtime.focus.previous,
+        prevPrevFocus: runtime.focus.previousPrevious,
         fallbackWhenFocusedWindowCloses: currentFocus.windowOrNil.map { currentFocus.workspace.toLiveFocus(excluding: $0).frozen },
     )
 }
@@ -95,33 +92,43 @@ func debugDescribe(_ snapshot: RefreshSessionFocusSnapshot?) -> String {
     return "focus[\(debugDescribe(snapshot.focus.liveOrNil))] prev[\(debugDescribe(snapshot.prevFocus?.liveOrNil))] prevPrev[\(debugDescribe(snapshot.prevPrevFocus?.liveOrNil))] closeFallback[\(debugDescribe(snapshot.fallbackWhenFocusedWindowCloses?.liveOrNil))]"
 }
 
-@MainActor private var _focus: FrozenFocus = {
-    let monitor = mainMonitor
-    return FrozenFocus(windowId: nil, workspaceName: monitor.activeWorkspace.name, monitorId_oneBased: monitor.monitorId_oneBased ?? 0)
-}()
-
 @MainActor
-func replaceWorkspaceNameInFocusState(oldName: String, newName: String) {
-    _focus = _focus.replacingWorkspaceName(oldName, with: newName)
-    _lastKnownFocus = _lastKnownFocus.replacingWorkspaceName(oldName, with: newName)
-    _prevFocus = _prevFocus?.replacingWorkspaceName(oldName, with: newName)
-    _prevPrevFocus = _prevPrevFocus?.replacingWorkspaceName(oldName, with: newName)
-    if _prevFocusedWorkspaceName == oldName {
-        _prevFocusedWorkspaceName = newName
+final class WorkspaceFocusState {
+    lazy var requested: FrozenFocus = {
+        let monitor = mainMonitor
+        return FrozenFocus(windowId: nil, workspaceName: monitor.activeWorkspace.name, workspaceId: monitor.activeWorkspace.id,
+                           monitorId_oneBased: monitor.monitorId_oneBased ?? 0)
+    }()
+    lazy var lastKnown: FrozenFocus = requested
+    var previous: FrozenFocus?
+    var previousPrevious: FrozenFocus?
+    var previousWorkspaceName: String? {
+        didSet { previousWorkspaceDate = .now }
     }
+    var previousWorkspaceDate: Date = .distantPast
+    var directionalFocusCounter: UInt64 = 0
+    var runningCallbacks = false
 }
 
 /// Global focus.
 /// Commands must be cautious about accessing this property directly. There are legitimate cases.
 /// But, in general, commands must firstly check --window-id, --workspace, WINMUX_WINDOW_ID env and
 /// WINMUX_WORKSPACE env before accessing the global focus.
-@MainActor var focus: LiveFocus { _focus.live }
+@MainActor var focus: LiveFocus { runtime.focus.requested.live }
 
-@MainActor func setFocus(to newFocus: LiveFocus) -> Bool {
-    if _focus == newFocus.frozen {
+/// Unlike derived live focus, this changes only when focus is explicitly assigned.
+@MainActor func captureRequestedFocus() -> FrozenFocus { runtime.focus.requested }
+
+enum FocusChangeOrigin: Equatable { case explicit, native }
+
+@MainActor func setFocus(to newFocus: LiveFocus, origin: FocusChangeOrigin = .explicit) -> Bool {
+    // By identity, before resolving: a deleted workspace may already resolve to its fallback.
+    let leavingWorkspace = runtime.focus.requested.workspaceId != newFocus.workspace.id
+    if runtime.focus.requested == newFocus.frozen {
         return newFocus.workspace.isVisible || newFocus.workspace.workspaceMonitor.setActiveWorkspace(newFocus.workspace)
     }
     let oldFocus = focus
+    if oldFocus.workspace !== newFocus.workspace { WorkspaceScrollingMinimap.shared.dismiss() }
     let status = newFocus.workspace.workspaceMonitor.setActiveWorkspace(newFocus.workspace)
     guard status else { return false }
 
@@ -130,8 +137,14 @@ func replaceWorkspaceNameInFocusState(oldName: String, newName: String) {
         oldFocus.windowOrNil?.markAsMostRecentChild()
     }
 
-    _focus = newFocus.frozen
+    runtime.focus.requested = newFocus.frozen
+    if let window = newFocus.windowOrNil {
+        runtime.focus.directionalFocusCounter &+= 1
+        window.directionalFocusOrder = runtime.focus.directionalFocusCounter
+    }
+    if leavingWorkspace { runtime.refresh.workspaceSelectionGeneration &+= 1 }
     newFocus.windowOrNil?.markAsMostRecentChild()
+    newFocus.windowOrNil?.noteTabbedFocus()
     return true
 }
 extension Window {
@@ -145,7 +158,7 @@ extension Window {
         }
     }
 
-    @MainActor func toLiveFocusOrNil() -> LiveFocus? { visualWorkspace.map { LiveFocus(windowOrNil: self, workspace: $0) } }
+    @MainActor func toLiveFocusOrNil() -> LiveFocus? { WindowPresentation(self).focusWorkspace.map { LiveFocus(windowOrNil: self, workspace: $0) } }
 }
 extension Workspace {
     @MainActor func focusWorkspace() -> Bool {
@@ -155,12 +168,14 @@ extension Workspace {
         return setFocus(to: toLiveFocus())
     }
 
-    func toLiveFocus() -> LiveFocus {
+    @MainActor func toLiveFocus() -> LiveFocus {
         toLiveFocus(excluding: nil)
     }
 
-    func toLiveFocus(excluding excludedWindow: Window?) -> LiveFocus {
-        if let wd = mostRecentWorkspaceFocusableWindowRecursive(excluding: excludedWindow) {
+    @MainActor func toLiveFocus(excluding excludedWindow: Window?) -> LiveFocus {
+        if let wd = mostRecentWorkspaceFocusableWindowRecursive(
+            excluding: excludedWindow, including: { !runtime.scratchpad.contains($0) }
+        ) {
             LiveFocus(windowOrNil: wd, workspace: self)
         } else {
             LiveFocus(windowOrNil: nil, workspace: self) // emptyWorkspace
@@ -168,30 +183,26 @@ extension Workspace {
     }
 }
 
-@MainActor private var _lastKnownFocus: FrozenFocus = _focus
-
-// Used by workspace-back-and-forth
-@MainActor var _prevFocusedWorkspaceName: String? = nil {
-    didSet {
-        prevFocusedWorkspaceDate = .now
-    }
+// Used by workspace-back-and-forth and focus-back-and-forth.
+@MainActor var _prevFocusedWorkspaceName: String? {
+    get { runtime.focus.previousWorkspaceName }
+    set { runtime.focus.previousWorkspaceName = newValue }
 }
-@MainActor var prevFocusedWorkspaceDate: Date = .distantPast
+@MainActor var prevFocusedWorkspaceDate: Date {
+    get { runtime.focus.previousWorkspaceDate }
+    set { runtime.focus.previousWorkspaceDate = newValue }
+}
 @MainActor var prevFocusedWorkspace: Workspace? { _prevFocusedWorkspaceName.flatMap(Workspace.existing(byName:)) }
 
-// Used by focus-back-and-forth
-@MainActor private var _prevFocus: FrozenFocus? = nil
 @MainActor var prevFocus: LiveFocus? {
-    guard let prevFocus = _prevFocus?.liveOrNil, prevFocus != focus else { return nil }
-    return prevFocus
+    guard let previous = runtime.focus.previous?.liveOrNil, previous != focus else { return nil }
+    return previous
 }
-@MainActor private var _prevPrevFocus: FrozenFocus? = nil
 @MainActor var prevPrevFocus: LiveFocus? {
-    guard let prevPrevFocus = _prevPrevFocus?.liveOrNil, prevPrevFocus != focus else { return nil }
-    return prevPrevFocus
+    guard let previous = runtime.focus.previousPrevious?.liveOrNil, previous != focus else { return nil }
+    return previous
 }
 
-@MainActor private var onFocusChangedRecursionGuard = false
 // Should be called in refreshSession
 @MainActor func checkOnFocusChangedCallbacks() {
     if refreshSessionEvent?.isStartup == true {
@@ -199,29 +210,29 @@ extension Workspace {
     }
     let focus = focus
     let frozenFocus = focus.frozen
-    let lastKnownFocusBefore = _lastKnownFocus
-    let prevFocusBefore = _prevFocus
-    let prevPrevFocusBefore = _prevPrevFocus
+    let lastKnownFocusBefore = runtime.focus.lastKnown
+    let prevFocusBefore = runtime.focus.previous
+    let prevPrevFocusBefore = runtime.focus.previousPrevious
     var hasFocusChanged = false
     var hasFocusedWorkspaceChanged = false
     var hasFocusedMonitorChanged = false
-    if frozenFocus != _lastKnownFocus {
-        _prevPrevFocus = _prevFocus
-        _prevFocus = _lastKnownFocus
+    if frozenFocus != runtime.focus.lastKnown {
+        runtime.focus.previousPrevious = runtime.focus.previous
+        runtime.focus.previous = runtime.focus.lastKnown
         hasFocusChanged = true
     }
-    if frozenFocus.workspaceName != _lastKnownFocus.workspaceName {
-        _prevFocusedWorkspaceName = _lastKnownFocus.workspaceName
+    if frozenFocus.workspaceName != runtime.focus.lastKnown.workspaceName {
+        _prevFocusedWorkspaceName = runtime.focus.lastKnown.workspaceName
         hasFocusedWorkspaceChanged = true
     }
-    if frozenFocus.monitorId_oneBased != _lastKnownFocus.monitorId_oneBased {
+    if frozenFocus.monitorId_oneBased != runtime.focus.lastKnown.monitorId_oneBased {
         hasFocusedMonitorChanged = true
     }
-    _lastKnownFocus = frozenFocus
+    runtime.focus.lastKnown = frozenFocus
 
-    if onFocusChangedRecursionGuard { return }
-    onFocusChangedRecursionGuard = true
-    defer { onFocusChangedRecursionGuard = false }
+    if runtime.focus.runningCallbacks { return }
+    runtime.focus.runningCallbacks = true
+    defer { runtime.focus.runningCallbacks = false }
     if hasFocusChanged {
         onFocusChanged(focus)
     }
@@ -232,8 +243,7 @@ extension Workspace {
         onFocusedMonitorChanged(focus)
     }
     if hasFocusChanged {
-        debugFocusLog(
-            "checkOnFocusChangedCallbacks event=\(refreshSessionEvent.prettyDescription) lastKnown=\(debugDescribe(lastKnownFocusBefore.liveOrNil)) -> focus=\(debugDescribe(focus)) prev=\(debugDescribe(prevFocusBefore?.liveOrNil)) -> \(debugDescribe(_prevFocus?.liveOrNil)) prevPrev=\(debugDescribe(prevPrevFocusBefore?.liveOrNil)) -> \(debugDescribe(_prevPrevFocus?.liveOrNil))"
+        debugLog(.focus, "checkOnFocusChangedCallbacks event=\(refreshSessionEvent.prettyDescription) lastKnown=\(debugDescribe(lastKnownFocusBefore.liveOrNil)) -> focus=\(debugDescribe(focus)) prev=\(debugDescribe(prevFocusBefore?.liveOrNil)) -> \(debugDescribe(runtime.focus.previous?.liveOrNil)) prevPrev=\(debugDescribe(prevPrevFocusBefore?.liveOrNil)) -> \(debugDescribe(runtime.focus.previousPrevious?.liveOrNil))"
         )
     }
 }
@@ -246,9 +256,13 @@ extension Workspace {
     if config.onFocusedMonitorChanged.isEmpty { return }
     guard let token: RunSessionGuard = .isServerEnabled else { return }
     // todo potential optimization: don't run runSession if we are already in runSession
+    let owner = runtime
+    let context = hookEnvironment(event: "focused-monitor-changed").withFocus(focus)
     Task {
-        try await runLightSession(.onFocusedMonitorChanged, token) {
-            _ = try await config.onFocusedMonitorChanged.runCmdSeq(.defaultEnv.withFocus(focus), .emptyStdin)
+        await owner.withValue {
+            await runUnattendedLightSession(.onFocusedMonitorChanged, token) {
+                _ = try await config.onFocusedMonitorChanged.runCmdSeq(context, .emptyStdin)
+            }
         }
     }
 }
@@ -260,9 +274,13 @@ extension Workspace {
     if config.onFocusChanged.isEmpty { return }
     guard let token: RunSessionGuard = .isServerEnabled else { return }
     // todo potential optimization: don't run runSession if we are already in runSession
+    let owner = runtime
+    let context = hookEnvironment(event: "focus-changed").withFocus(focus)
     Task {
-        try await runLightSession(.onFocusChanged, token) {
-            _ = try await config.onFocusChanged.runCmdSeq(.defaultEnv.withFocus(focus), .emptyStdin)
+        await owner.withValue {
+            await runUnattendedLightSession(.onFocusChanged, token) {
+                _ = try await config.onFocusChanged.runCmdSeq(context, .emptyStdin)
+            }
         }
     }
 }
@@ -272,15 +290,19 @@ extension Workspace {
         workspace: newWorkspace,
         prevWorkspace: oldWorkspace,
     ))
-    if let exec = config.execOnWorkspaceChange.first {
-        let process = Process()
-        process.executableURL = URL(filePath: exec)
-        process.arguments = Array(config.execOnWorkspaceChange.dropFirst())
-        var environment = config.execConfig.envVariables
-        environment[WINMUX_FOCUSED_WORKSPACE] = newWorkspace
-        environment[WINMUX_PREV_WORKSPACE] = oldWorkspace
-        environment[WINMUX_WORKSPACE] = newWorkspace
-        process.environment = environment
-        _ = Result { try process.run() }
-    }
+    runExecOnWorkspaceChange(new: newWorkspace, previous: oldWorkspace)
+}
+
+/// `exec-on-workspace-change`.
+@MainActor func runExecOnWorkspaceChange(new newWorkspace: String, previous oldWorkspace: String) {
+    guard let exec = config.execOnWorkspaceChange.first else { return }
+    let process = Process()
+    process.executableURL = URL(filePath: exec)
+    process.arguments = Array(config.execOnWorkspaceChange.dropFirst())
+    var environment = config.execConfig.envVariables + hookEnvironment(event: "focused-workspace-changed").asMap
+    environment[WINMUX_FOCUSED_WORKSPACE] = newWorkspace
+    environment[WINMUX_PREV_WORKSPACE] = oldWorkspace
+    environment[WINMUX_WORKSPACE] = newWorkspace
+    process.environment = environment
+    _ = Result { try process.run() }
 }

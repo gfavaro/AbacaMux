@@ -2,22 +2,12 @@ import AppKit
 import Common
 import PrivateApi
 
+/// Ask once per launch. Without the grant the app stays running but cannot
+/// manage windows; the Setup Check (and tray warning) explains the fix —
+/// terminating here made that guidance unreachable on first launch.
 @MainActor
 func checkAccessibilityPermissions() {
-    let options = [axTrustedCheckOptionPrompt: true]
-    if !AXIsProcessTrustedWithOptions(options as CFDictionary) {
-        resetAccessibility() // Because macOS doesn't reset it for us when the app signature changes...
-        terminateApp()
-    }
-}
-
-func requestScreenRecordingPermissionsIfNeeded() {
-    guard !CGPreflightScreenCaptureAccess() else { return }
-    _ = CGRequestScreenCaptureAccess()
-}
-
-private func resetAccessibility() {
-    _ = try? Process.run(URL(filePath: "/usr/bin/tccutil"), arguments: ["reset", "Accessibility", winMuxAppId])
+    _ = AXIsProcessTrustedWithOptions([axTrustedCheckOptionPrompt: true] as CFDictionary)
 }
 
 protocol ReadableAttr: Sendable {
@@ -200,10 +190,10 @@ enum Ax {
         key: kAXIdentifierAttribute,
         getter: { $0 as? String },
     )
-    // static let modalAttr = ReadableAttrImpl<Bool>(
-    //     key: kAXModalAttribute,
-    //     getter: { $0 as? Bool },
-    // )
+    static let documentAttr = ReadableAttrImpl<String>(
+        key: kAXDocumentAttribute,
+        getter: { $0 as? String },
+    )
     static let enabledAttr = ReadableAttrImpl<Bool>(
         key: kAXEnabledAttribute,
         getter: { $0 as? Bool },
@@ -231,6 +221,8 @@ enum Ax {
         key: kAXFocusedAttribute,
         getter: { $0 as? Bool },
     )
+    static let isModalAttr = ReadableAttrImpl<Bool>(key: kAXModalAttribute, getter: { $0 as? Bool })
+
     static let isMainAttr = WritableAttrImpl<Bool>(
         key: kAXMainAttribute,
         getter: { $0 as? Bool },
@@ -238,11 +230,7 @@ enum Ax {
     )
     static let sizeAttr = WritableAttrImpl<CGSize>(
         key: kAXSizeAttribute,
-        getter: {
-            var raw: CGSize = .zero
-            check(AXValueGetValue($0 as! AXValue, .cgSize, &raw))
-            return raw
-        },
+        getter: { axGeometryValue($0, .cgSize, CGSize.zero) },
         setter: {
             var size = $0
             return AXValueCreate(.cgSize, &size) as CFTypeRef
@@ -250,30 +238,25 @@ enum Ax {
     )
     static let topLeftCornerAttr = WritableAttrImpl<CGPoint>(
         key: kAXPositionAttribute,
-        getter: {
-            var raw: CGPoint = .zero
-            AXValueGetValue($0 as! AXValue, .cgPoint, &raw)
-            return raw
-        },
+        getter: { axGeometryValue($0, .cgPoint, CGPoint.zero) },
         setter: {
             var size = $0
             return AXValueCreate(.cgPoint, &size) as CFTypeRef
         },
     )
-    /// Returns windows visible on all monitors
-    /// If some windows are located on not active macOS Spaces then they won't be returned
-    static let windowsAttr = ReadableAttrImpl<[WindowIdAndAxUiElement]>(
-        key: kAXWindowsAttribute,
-        getter: { ($0 as? NSArray)?.compactMap(windowOrNil).map { ($0.windowId, $0.ax.cast) } ?? [] },
-    )
     static let focusedWindowAttr = ReadableAttrImpl<WindowIdAndAxUiElementMock>(
         key: kAXFocusedWindowAttribute,
         getter: windowOrNil,
     )
-    //static let mainWindowAttr = ReadableAttrImpl<AXUIElement>(
-    //    key: kAXMainWindowAttribute,
-    //    getter: tryGetWindow
-    //)
+    static let mainWindowAttr = ReadableAttrImpl<WindowIdAndAxUiElementMock>(
+        key: kAXMainWindowAttribute,
+        getter: windowOrNil,
+    )
+    /// Windows exposed in the app list; Electron can omit live main/focused windows.
+    static let windowsAttr = ReadableAttrImpl<[WindowIdAndAxUiElementMock]>(
+        key: kAXWindowsAttribute,
+        getter: { ($0 as? NSArray)?.compactMap(windowOrNil) ?? [] },
+    )
     static let closeButtonAttr = ReadableAttrImpl<any AxUiElementMock>(
         key: kAXCloseButtonAttribute,
         getter: castToAxUiElementMock,
@@ -300,7 +283,15 @@ enum Ax {
 
 let kAXWinMuxSynthetic = "WinMux.synthetic"
 
-private func castToAxUiElementMock(_ a: AnyObject) -> AxUiElementMock {
+/// The app chooses what it answers with. A value of another type is no answer: read as geometry
+/// it would report an origin or size the window does not have.
+func axGeometryValue<T: BitwiseCopyable>(_ raw: AnyObject, _ type: AXValueType, _ empty: T) -> T? {
+    guard CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
+    var value = empty
+    return AXValueGetValue(raw as! AXValue, type, &value) ? value : nil
+}
+
+private func castToAxUiElementMock(_ a: AnyObject) -> AxUiElementMock? {
     if isUnitTest {
         if let str = a as? String, let commaIndex = str.firstIndex(of: ",") {
             let windowId = UInt32.init(String(str.prefix(upTo: commaIndex)).removePrefix("AXUIElement(AxWindowId="))
@@ -316,18 +307,20 @@ private func castToAxUiElementMock(_ a: AnyObject) -> AxUiElementMock {
         }
         die("Can't convert \(a) to AxUiElementMock")
     }
-    return a as! AXUIElement
+    guard CFGetTypeID(a) == AXUIElementGetTypeID() else { return nil }
+    let element = a as! AXUIElement
+    // Messaging timeouts belong to each element, including returned controls.
+    AXUIElementSetMessagingTimeout(element, 1.0)
+    return element
 }
 
-typealias WindowIdAndAxUiElement = (windowId: UInt32, ax: AXUIElement)
 typealias WindowIdAndAxUiElementMock = (windowId: UInt32, ax: AxUiElementMock)
 
 private func windowOrNil(_ any: Any?) -> WindowIdAndAxUiElementMock? {
-    guard let any else { return nil }
-    let potentialWindow = castToAxUiElementMock(any as AnyObject)
+    guard let any, let potentialWindow = castToAxUiElementMock(any as AnyObject) else { return nil }
     // Filter out non-window objects (e.g. Finder's desktop)
     let windowId = potentialWindow.containingWindowId()
-    if let windowId {
+    if let windowId, windowId != 0 {
         return (windowId, potentialWindow)
     } else {
         return nil
@@ -335,38 +328,76 @@ private func windowOrNil(_ any: Any?) -> WindowIdAndAxUiElementMock? {
 }
 
 extension AXUIElement: AxUiElementMock {
-    func get<Attr: ReadableAttr>(_ attr: Attr) -> Attr.T? {
-        let state = signposter.beginInterval(#function, "attr: \(attr.key) axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
-        defer { signposter.endInterval(#function, state) }
-        var raw: AnyObject?
-        return AXUIElementCopyAttributeValue(self, attr.key as CFString, &raw) == .success
-            ? raw.flatMap(attr.getter)
-            : nil
+    func get<Attr: ReadableAttr>(_ attr: Attr) -> Attr.T? { try? read(attr).get() }
+
+    func read<Attr: ReadableAttr>(_ attr: Attr) -> Result<Attr.T?, AXReadFailure> {
+        func perform() -> Result<Attr.T?, AXReadFailure> {
+            guard RunLoopJob.current?.isCancelled != true else {
+                return .failure(AXReadFailure(code: .cannotComplete))
+            }
+            let metrics = RuntimeWorkMetrics.shared
+            let metricsGeneration = metrics.generationIfRecording()
+            let started = metricsGeneration.map { _ in DispatchTime.now().uptimeNanoseconds }
+            let state = signposter.beginInterval(#function, "attr: \(attr.key) axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
+            defer { signposter.endInterval(#function, state) }
+            var raw: AnyObject?
+            let error = AXUIElementCopyAttributeValue(self, attr.key as CFString, &raw)
+            if let metricsGeneration, let started {
+                metrics.record(.axRead, failed: error != .success && error != .noValue && error != .attributeUnsupported,
+                               duration: Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000,
+                               generation: metricsGeneration)
+            }
+            switch error {
+                case .success: return .success(raw.flatMap(attr.getter))
+                case .noValue, .attributeUnsupported: return .success(nil)
+                case let error:
+                    AXWindowOperation.current?.record(error, from: ObjectIdentifier(self))
+                    return .failure(AXReadFailure(code: error))
+            }
+        }
+        if let budget = AXReadBudget.current, let pid = axTaskLocalAppThreadToken?.pid { return budget.read(pid: pid, perform) }
+        return perform()
     }
 
     @discardableResult func set<Attr: WritableAttr>(_ attr: Attr, _ value: Attr.T) -> Bool {
-        if serverArgs.isReadOnly { return false }
+        let pid = axTaskLocalAppThreadToken?.pid
+        if let pid, AXReadBudget.current?.permits(pid) == false { return false }
+        let metrics = RuntimeWorkMetrics.shared
+        let metricsGeneration = metrics.generationIfRecording()
+        let started = metricsGeneration.map { _ in DispatchTime.now().uptimeNanoseconds }
         let state = signposter.beginInterval(#function, "attr: \(attr.key) axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
         defer { signposter.endInterval(#function, state) }
         guard let value = attr.setter(value) else { return false }
-        return AXUIElementSetAttributeValue(self, attr.key as CFString, value) == .success
+        let error = AXUIElementSetAttributeValue(self, attr.key as CFString, value)
+        if let metricsGeneration, let started {
+            metrics.record(.axWrite, failed: error != .success,
+                           duration: Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000,
+                           generation: metricsGeneration)
+        }
+        AXWindowOperation.current?.record(error, from: ObjectIdentifier(self))
+        if let pid { AXReadBudget.current?.record(error, pid: pid) }
+        return error == .success
     }
 
     func containingWindowId() -> CGWindowID? {
-        let state = signposter.beginInterval(#function, "axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
-        defer { signposter.endInterval(#function, state) }
-        var cgWindowId = CGWindowID()
-        return _AXUIElementGetWindow(self, &cgWindowId) == .success ? cgWindowId : nil
+        containingWindowIdWithError().windowId
     }
 
     /// Like containingWindowId, but surfaces the AXError so callers can distinguish "the window
     /// is gone" (.invalidUIElement) from "the app didn't answer" (.cannotComplete — busy app or
     /// timed-out round-trip). Window liveness decisions must not treat the latter as death.
-    func containingWindowIdWithError() -> (windowId: CGWindowID?, error: AXError) {
+    func containingWindowIdWithError(timeout: Float = 1.0) -> (windowId: CGWindowID?, error: AXError) {
         let state = signposter.beginInterval(#function, "axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
         defer { signposter.endInterval(#function, state) }
+        let pid = axTaskLocalAppThreadToken?.pid
+        guard RunLoopJob.current?.isCancelled != true else { return (nil, .cannotComplete) }
+        if let pid, AXReadBudget.current?.permits(pid) == false { return (nil, .cannotComplete) }
+        // Fresh results and observer callback elements may compare equal to a
+        // registered element without inheriting its messaging timeout.
+        AXUIElementSetMessagingTimeout(self, timeout)
         var cgWindowId = CGWindowID()
         let error = _AXUIElementGetWindow(self, &cgWindowId)
+        if let pid { AXReadBudget.current?.record(error, pid: pid) }
         return error == .success ? (cgWindowId, error) : (nil, error)
     }
 }

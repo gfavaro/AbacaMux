@@ -1,13 +1,14 @@
 import Common
 
+/// Puts `sourceWindow` in a tab group with `targetWindow`: the one it is in, or a new one in its place.
 @MainActor
 func createOrAppendWindowTabStack(sourceWindow: Window, onto targetWindow: Window) {
     guard sourceWindow != targetWindow else { return }
-    let targetRect = normalizeTabStackSourceWindowFrame(sourceWindow: sourceWindow, targetWindow: targetWindow)
+    let targetRect: Rect? = normalizeTabStackSourceWindowFrame(sourceWindow: sourceWindow, targetWindow: targetWindow)
     if let targetParent = targetWindow.parent as? TilingContainer,
        targetParent.layout == .tabGroup
     {
-        appendWindowToExistingTabGroup(
+        appendWindowToExistingStack(
             sourceWindow: sourceWindow,
             targetWindow: targetWindow,
             targetParent: targetParent,
@@ -52,7 +53,7 @@ func reorderWindowTabInCurrentGroup(_ sourceWindow: Window, toIndex targetIndex:
 }
 
 @MainActor
-private func appendWindowToExistingTabGroup(
+private func appendWindowToExistingStack(
     sourceWindow: Window,
     targetWindow: Window,
     targetParent: TilingContainer,

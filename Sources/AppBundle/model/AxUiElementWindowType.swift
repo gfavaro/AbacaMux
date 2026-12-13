@@ -3,6 +3,9 @@ import AppKit
 enum AxUiElementWindowType: String {
     case window
     case dialog
+    /// An explicit app-modal dialog (AXDialog subrole + AXModal): its app is
+    /// blocked on it, so it must never be parked or ignored like a popup.
+    case modalDialog
     /// Not even a real window
     case popup
 
@@ -15,13 +18,22 @@ enum AxUiElementWindowType: String {
     }
 }
 
+/// An unavailable AX window must be rechecked before it can take layout space.
+func classifiedWindowType(_ result: AxUiElementWindowType?) -> AxUiElementWindowType {
+    result ?? .popup
+}
+
 // Covered by tests in ./axDumps in the repo root
 extension AxUiElementMock {
     // 'isDialogHeuristic' function name is referenced in the guide
     func isDialogHeuristic(
         _ id: KnownBundleId?,
         _ windowLevel: MacOsWindowLevel?,
+        accessory: Bool,
     ) -> Bool {
+        // Windows App declares LSUIElement but presents regular remote desktop windows.
+        // Let its window controls distinguish sessions from dialogs below.
+        if accessory && id != .windowsApp { return true }
         // Note: a lot of windows don't have title on startup. So please don't rely on the title
 
         if id == ._1password && windowLevel != .normalWindow {
@@ -65,8 +77,8 @@ extension AxUiElementMock {
         // Fullscreen button is presented but disabled:
         // - Safari -> Pinterest -> Log in with Google
         // - Kap screen recorder https://github.com/wulkano/Kap
-        // - flameshot? https://github.com/nikitabobko/WinMux/issues/112
-        // - Drata Agent https://github.com/nikitabobko/WinMux/issues/134
+        // - flameshot? https://github.com/nikitabobko/AeroSpace/issues/112
+        // - Drata Agent https://github.com/nikitabobko/AeroSpace/issues/134
         if get(Ax.fullscreenButtonAttr)?.get(Ax.enabledAttr) != true &&
             id != .gimp && // Gimp doesn't show fullscreen button
 
@@ -104,6 +116,9 @@ extension AxUiElementMock {
         _ activationPolicy: NSApplication.ActivationPolicy,
         _ windowLevel: MacOsWindowLevel?,
     ) -> Bool {
+        if isBrowserFocusOverlay(app: id, level: windowLevel) { return false }
+        // A workspace-owned prompt would be parked whenever its workspace is hidden.
+        if id?.isSystemAuthenticationAgent == true { return false }
         if windowLevel != .normalWindow &&
             // Slowly roll out windowLevel for applications for which we have the appropriate dumps
             (id == .slack || id == .chrome || id?.isFirefox == true || id == .braveBrowser || id == .screenstudio || id == .cleanshotx || id == .iterm2)
@@ -113,7 +128,7 @@ extension AxUiElementMock {
 
         // Just don't do anything with "Ghostty Quick Terminal" windows.
         // Its position and size are managed by the Ghostty itself
-        // https://github.com/nikitabobko/WinMux/issues/103
+        // https://github.com/nikitabobko/AeroSpace/issues/103
         // https://github.com/ghostty-org/ghostty/discussions/3512
         if id == .ghostty && get(Ax.identifierAttr) == "com.mitchellh.ghostty.quickTerminal" {
             return false
@@ -142,7 +157,7 @@ extension AxUiElementMock {
         // - Sonoma (macOS 14) keyboard layout switch (AXSubrole == AXDialog)
         // - IntelliJ context menu (right mouse click)
         // - Telegram context menu (right mouse click)
-        // - Share window purple "pill" indicator https://github.com/nikitabobko/WinMux/issues/1101. Title is not empty
+        // - Share window purple "pill" indicator https://github.com/nikitabobko/AeroSpace/issues/1101. Title is not empty
         // - Tooltips on links mouse hover in browsers (Chrome, Firefox)
         // - Tooltips on buttons (e.g. new tab, Extensions) mouse hover in browsers (Chrome, Firefox). Title is not empty
         // Make sure that the following AXWindow remain windows:
@@ -181,7 +196,7 @@ extension AxUiElementMock {
             axApp.get(Ax.focusedWindowAttr)?.windowId != containingWindowId() &&
 
             subrole != kAXStandardWindowSubrole &&
-            // Share window purple "pill" indicator has "Window" title https://github.com/nikitabobko/WinMux/issues/1101
+            // Share window purple "pill" indicator has "Window" title https://github.com/nikitabobko/AeroSpace/issues/1101
             (title.isEmpty || title == "Window") // Maybe it doesn't work in non-English locale
         {
             return false
@@ -197,10 +212,26 @@ extension AxUiElementMock {
         _ id: KnownBundleId?,
         _ activationPolicy: NSApplication.ActivationPolicy,
         _ windowLevel: MacOsWindowLevel?,
+        accessory: Bool,
     ) -> AxUiElementWindowType {
-        .new(
+        // Native modal dialogs follow their app's placement and block their app,
+        // so they get their own type: binding/parking treat them as dialogs that
+        // must stay visible. Some regular windows also advertise AXDialog, so
+        // only an explicit modal flag qualifies.
+        if get(Ax.subroleAttr) == kAXDialogSubrole, get(Ax.isModalAttr) == true { return .modalDialog }
+        return .new(
             isWindow: isWindowHeuristic(axApp: axApp, id, activationPolicy, windowLevel),
-            isDialog: { isDialogHeuristic(id, windowLevel) },
+            isDialog: { isDialogHeuristic(id, windowLevel, accessory: accessory) },
         )
+    }
+}
+
+/// Browser document tags alone also describe always-on-top video surfaces.
+func isBrowserFocusOverlay(app: KnownBundleId?, level: MacOsWindowLevel?) -> Bool {
+    guard app?.isBrowser == true, let level else { return false }
+    switch level {
+        case .normalWindow: return false
+        case .alwaysOnTopWindow: return true
+        case .unknown(let value): return value > 0
     }
 }

@@ -1,9 +1,19 @@
+import Common
+
 @MainActor
 func tryOnWindowDetected(_ window: Window) async throws {
     guard let parent = window.parent else { return }
     switch parent.cases {
-        case .tilingContainer, .workspace, .macosMinimizedWindowsContainer,
-             .macosFullscreenWindowsContainer, .macosHiddenAppsWindowsContainer:
+        case .tilingContainer, .workspace:
+            // Consume before any suspension so another detected window cannot take it.
+            let layout = layoutForNextDetectedWindow
+            layoutForNextDetectedWindow = nil
+            if let layout { try await applyDetectedWindowLayout(layout, to: window) }
+            try await onWindowDetected(window)
+            // Rules may move the window to another workspace or change its layout.
+            if let layout { try await applyDetectedWindowLayout(layout, to: window) }
+            if window.axClassification == .modalDialog { revealWorkspaceForBlockingDialog(window) }
+        case .macosMinimizedWindowsContainer, .macosFullscreenWindowsContainer, .macosHiddenAppsWindowsContainer:
             try await onWindowDetected(window)
         case .macosPopupWindowsContainer:
             break
@@ -11,7 +21,60 @@ func tryOnWindowDetected(_ window: Window) async throws {
 }
 
 @MainActor
+private func applyDetectedWindowLayout(_ layout: LayoutCmdArgs.LayoutDescription, to window: Window) async throws {
+    guard let parent = window.parent else { return }
+    switch parent.cases {
+        case .tilingContainer, .workspace:
+            _ = try await LayoutCommand(args: LayoutCmdArgs(rawArgs: [], toggleBetween: [layout]))
+                .run(.defaultEnv.copy(\.windowId, window.windowId), .emptyStdin)
+        case .macosPopupWindowsContainer, .macosMinimizedWindowsContainer,
+             .macosFullscreenWindowsContainer, .macosHiddenAppsWindowsContainer: break
+    }
+}
+
+/// Commands that send a window to another workspace, display or project.
+@MainActor
+func isWindowRelocation(_ command: any Command) -> Bool {
+    command is MoveNodeToWorkspaceCommand || command is MoveNodeToMonitorCommand || command is MoveNodeToProjectCommand
+}
+
+/// A rule's commands for this window. An app-wide routing rule is for the app's ordinary
+/// windows: sending its dialog (a save panel, a print or format sheet) to another
+/// workspace left the app stuck behind a modal no one could see (WinMux issue #23).
+/// Floating and tiling still apply to dialogs.
+@MainActor
+func windowRuleCommands(_ commands: [any Command], isDialog: Bool) -> [any Command] {
+    isDialog ? commands.filter { !isWindowRelocation($0) } : commands
+}
+
+/// A sheet or modal dialog blocks its app until answered. If it appears on a
+/// hidden workspace, surface that workspace (ordinary selection semantics:
+/// display ownership is preserved) so the dialog is visible where macOS put
+/// it — we never move the dialog itself.
+@MainActor
+func revealWorkspaceForBlockingDialog(_ window: Window) {
+    guard let workspace = window.nodeWorkspace, !workspace.isVisible else { return }
+    _ = activateWorkspaceForUser(workspace, on: workspace.workspaceMonitor)
+}
+
+/// Asked only when a matching rule would relocate the window, and at most once.
+@MainActor
+private final class WindowRuleDialogCheck {
+    private let window: Window
+    private var answer: Bool?
+    init(_ window: Window) { self.window = window }
+    func isDialog(for commands: [any Command]) async -> Bool {
+        guard commands.contains(where: isWindowRelocation) else { return false }
+        if let answer { return answer }
+        let result = (try? await (window as? MacWindow)?.isDialogHeuristic(getWindowLevel(for: window.windowId))) ?? false
+        answer = result
+        return result
+    }
+}
+
+@MainActor
 private func onWindowDetected(_ window: Window) async throws {
+    let dialog = WindowRuleDialogCheck(window)
     broadcastEvent(.windowDetected(
         windowId: window.windowId,
         workspace: window.nodeWorkspace?.name,
@@ -19,7 +82,11 @@ private func onWindowDetected(_ window: Window) async throws {
         appName: window.app.name,
     ))
     for callback in config.onWindowDetected where try await callback.matches(window) {
-        _ = try await callback.run.runCmdSeq(.defaultEnv.copy(\.windowId, window.windowId), .emptyStdin)
+        var context = hookEnvironment(event: "window-detected").copy(\.windowId, window.windowId)
+        context.extraEnvironment["WINMUX_WORKSPACE"] = window.nodeWorkspace?.name ?? ""
+        context.extraEnvironment["WINMUX_MONITOR_UUID"] = window.nodeWorkspace?.workspaceMonitor.displayUUID ?? ""
+        let commands = windowRuleCommands(callback.run, isDialog: await dialog.isDialog(for: callback.run))
+        _ = try await commands.runCmdSeq(context, .emptyStdin)
         if !callback.checkFurtherCallbacks {
             return
         }
@@ -32,18 +99,36 @@ extension WindowDetectedCallback {
         if let startupMatcher = matcher.duringWinMuxStartup, startupMatcher != isStartup {
             return false
         }
-        if let regex = matcher.windowTitleRegexSubstring, !(try await window.title).contains(regex) {
+        if let regex = matcher.windowTitleRegexSubstring, !(try await window.title).contains(regex.regex) {
             return false
         }
         if let appId = matcher.appId, appId != window.app.rawAppBundleId {
             return false
         }
-        if let regex = matcher.appNameRegexSubstring, !(window.app.name ?? "").contains(regex) {
+        if let regex = matcher.appIdRegex, !(window.app.rawAppBundleId ?? "").contains(regex.regex) {
+            return false
+        }
+        if let regex = matcher.appNameRegexSubstring, !(window.app.name ?? "").contains(regex.regex) {
             return false
         }
         if let workspace = matcher.workspace, workspace != window.nodeWorkspace?.name {
             return false
         }
+        if let wanted = matcher.appHasOtherWindows, wanted != appHasOtherWindows(window) {
+            return false
+        }
         return true
     }
+}
+
+/// Whether WinMux manages another window of the window's app, on any workspace or minimized.
+/// A launching app's first window has none; a login or dialog window opened later has its main
+/// window, even while that window is minimized (minimized windows sit outside every workspace).
+@MainActor
+func appHasOtherWindows(_ window: Window) -> Bool {
+    func isOther(_ candidate: Window) -> Bool { candidate !== window && candidate.app.pid == window.app.pid }
+    return macosMinimizedWindowsContainer.children.contains { ($0 as? Window).map(isOther) ?? false }
+        || Workspace.all.contains { workspace in
+            workspace.allLeafWindowsRecursive.contains(where: isOther) || workspace.floatingWindows.contains(where: isOther)
+        }
 }

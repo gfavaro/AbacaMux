@@ -1,15 +1,5 @@
 import Common
 
-func automaticWorkspaceIndex(_ name: String) -> Int? {
-    Int(name)
-}
-
-func internalAutomaticWorkspaceIndex(_ name: String) -> Int? {
-    guard name.hasPrefix(internalAutomaticWorkspacePrefix) else { return nil }
-    let suffix = name.replacingOccurrences(of: internalAutomaticWorkspacePrefix, with: "")
-    return Int(suffix)
-}
-
 func lowestUnusedPositiveIndex(_ usedIndices: Set<Int>) -> Int {
     var candidate = 1
     while usedIndices.contains(candidate) {
@@ -18,34 +8,14 @@ func lowestUnusedPositiveIndex(_ usedIndices: Set<Int>) -> Int {
     return candidate
 }
 
+/// Skips names configuration assigns to another display, which could not show on `monitor`.
 @MainActor
-func nextInternalAutomaticWorkspaceName() -> String {
-    let usedIndices = Set(winMuxWorkspaceState.workspaceIdByName.keys.compactMap(internalAutomaticWorkspaceIndex))
-    return "\(internalAutomaticWorkspacePrefix)\(lowestUnusedPositiveIndex(usedIndices))"
-}
-
-@MainActor
-func nextAutomaticWorkspaceDisplayIndex(projectId: WorkspaceProjectId, monitor: Monitor) -> Int {
-    let usedIndices = orderedWorkspacesForPresentation()
-        .filter { $0.projectId == projectId }
-        .filter(\.usesAutomaticDisplayName)
-        .compactMap { automaticWorkspaceDisplayIndex($0, focusedWorkspace: nil) }
-        .toSet()
-    return lowestUnusedPositiveIndex(usedIndices)
-}
-
-@MainActor
-func nextAutomaticWorkspaceName(projectId _: WorkspaceProjectId = workspaceProjectDefaultId, monitor: Monitor = mainMonitor) -> String {
+func nextAutomaticWorkspaceName(for monitor: Monitor) -> String {
     var candidate = 1
-    while true {
-        let name = String(candidate)
-        if winMuxWorkspaceState.workspaceIdByName[name] == nil,
-           isValidAssignment(workspaceName: name, screen: monitor.rect.topLeftCorner)
-        {
-            return name
-        }
+    while runtime.workspaces.workspaceIdByName[String(candidate)] != nil || isAssignedElsewhere(String(candidate), than: monitor) {
         candidate += 1
     }
+    return String(candidate)
 }
 
 func parsePositiveWorkspaceDisplayIndex(_ workspaceName: String) -> Int? {
@@ -56,4 +26,15 @@ func parsePositiveWorkspaceDisplayIndex(_ workspaceName: String) -> Int? {
         return nil
     }
     return targetIndex
+}
+
+
+extension Workspace {
+    /// A named letter is a workspace identity, independent of numbered slots.
+    @MainActor var explicitWorkspaceLetter: String? {
+        guard !usesAutomaticDisplayName || isConfiguredPersistent,
+              name.utf8.count == 1, let byte = name.lowercased().utf8.first,
+              (97...122).contains(byte) else { return nil }
+        return name.uppercased()
+    }
 }

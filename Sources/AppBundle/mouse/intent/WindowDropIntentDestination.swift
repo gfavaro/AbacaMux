@@ -1,3 +1,4 @@
+import Common
 import CoreGraphics
 
 @MainActor
@@ -9,102 +10,31 @@ func destinationFromWindowDropIntent(
     subject: WindowDragSubject,
     detachOrigin: TabDetachOrigin,
 ) -> WindowDragIntentDestination? {
-    func intentOverlayDestination(_ destination: WindowDragIntentDestination) -> WindowDragIntentDestination {
-        var result = destination
-        result.previewRect = windowDropIntentActivePreviewRect(for: resolution)
-        result.interactionRect = resolution.targetFrame
-        result.dropIntentOverlay = WindowDropIntentOverlayModel(
-            targetFrame: resolution.targetFrame,
-            activeZone: resolution.intent.zone,
-            cornerRadius: resolution.targetCornerRadius.map(CGFloat.init)
-        )
-        return result
-    }
-
-    switch resolution.intent.zone {
-        case .tab:
-            if let destination = sameTabGroupReturnDestination(
-                resolution: resolution,
-                sourceWindow: sourceWindow,
-                targetWindow: targetWindow,
-                subject: subject,
-                detachOrigin: detachOrigin
-            ) {
-                return intentOverlayDestination(destination)
-            }
-            guard config.windowTabs.enabled,
-                  isWindowDragIntentKindEnabled(.tabStack(targetWindowId: targetWindow.windowId)),
-                  !shouldSuppressSameTabGroupTabDestination(
-                      sourceWindow: sourceWindow,
-                      targetWindow: targetWindow,
-                      detachOrigin: detachOrigin
-                  )
-            else { return nil }
-            return intentOverlayDestination(WindowDragIntentDestination(
-                kind: .tabStack(targetWindowId: targetWindow.windowId),
-                previewRect: windowDropIntentActivePreviewRect(for: resolution),
-                interactionRect: resolution.targetFrame,
-                title: "Insert Into Tabs",
-                subtitle: "Drop in the top zone to add this window",
-                previewStyle: .tabInsert,
-                previewGeometry: .tabStrip,
-                isGroup: false,
-            ))
-        case .middle:
-            if let destination = sameTabGroupReturnDestination(
-                resolution: resolution,
-                sourceWindow: sourceWindow,
-                targetWindow: targetWindow,
-                subject: subject,
-                detachOrigin: detachOrigin
-            ) {
-                return intentOverlayDestination(destination)
-            }
-            guard let destination = swapDestination(
-                sourceWindow: sourceWindow,
-                targetWindow: targetWindow,
-                subject: subject,
-                detachOrigin: detachOrigin,
-            ) else { return nil }
-            return intentOverlayDestination(destination)
-        case .left, .right, .top, .bottom:
-            guard let position = resolution.intent.zone.stackSplitPosition else { return nil }
-            guard let destination = stackSplitDestination(
-                sourceWindow: sourceWindow,
-                targetWindow: targetWindow,
-                subject: subject,
-                position: position,
-                detachOrigin: detachOrigin,
-            ) else { return nil }
-            return intentOverlayDestination(destination)
-    }
+    windowDragArrangement(for: targetWindow.nodeWorkspace)
+        .dropIntentDestination(resolution: resolution, sourceWindow: sourceWindow, targetWindow: targetWindow,
+                               mouseLocation: mouseLocation, subject: subject, detachOrigin: detachOrigin)
+        .map { windowDropIntentOverlayDestination($0, resolution: resolution) }
 }
 
+/// A destination's overlay for the drop zone it came from: the active zone's frame, and the
+/// zones the target says are unavailable.
 @MainActor
-private func sameTabGroupReturnDestination(
+func windowDropIntentOverlayDestination(
+    _ destination: WindowDragIntentDestination,
     resolution: WindowDropIntentResolution,
-    sourceWindow: Window,
-    targetWindow: Window,
-    subject: WindowDragSubject,
-    detachOrigin: TabDetachOrigin,
-) -> WindowDragIntentDestination? {
-    guard subject == .window,
-          detachOrigin == .tabStrip,
-          config.windowTabs.enabled,
-          let sourceParent = sourceWindow.parent as? TilingContainer,
-          sourceParent.layout == .tabGroup,
-          targetWindow.parent === sourceParent
-    else { return nil }
-    return WindowDragIntentDestination(
-        kind: .reorderTab(windowId: sourceWindow.windowId, targetIndex: sourceWindow.ownIndex ?? 0),
-        previewRect: windowDropIntentActivePreviewRect(for: resolution),
-        interactionRect: resolution.targetFrame,
-        title: "Return To Tabs",
-        subtitle: "Drop to keep this tab in the current group",
-        previewStyle: .tabInsert,
-        previewGeometry: .tabStrip,
-        isGroup: false,
+) -> WindowDragIntentDestination {
+    var result = destination
+    result.previewRect = windowDropIntentActivePreviewRect(for: resolution)
+    result.interactionRect = resolution.targetFrame
+    result.dropIntentOverlay = WindowDropIntentOverlayModel(
+        targetFrame: resolution.targetFrame,
+        activeZone: resolution.intent.zone,
+        cornerRadius: resolution.targetCornerRadius.map(CGFloat.init),
+        unavailableZones: destination.dropIntentOverlay?.unavailableZones ?? [],
+        unavailableReason: destination.dropIntentOverlay?.unavailableReason,
+        landingFrame: result.previewRect,
     )
+    return result
 }
 
 func windowDropIntentActivePreviewRect(for resolution: WindowDropIntentResolution) -> Rect {

@@ -7,33 +7,72 @@ final class Workspace: TreeNode, NonLeafTreeNodeObject, Hashable, Comparable {
     nonisolated private var nameLogicalSegments: StringLogicalSegments
     private(set) var namingStyle: WorkspaceNamingStyle = .explicit
     var projectId: WorkspaceProjectId = workspaceProjectDefaultId
-    var preferredMonitorPoint: CGPoint?
+    var restoredDisplayIndex: Int?
+    var stableWorkspaceNumber: Int?
+    var preferredMonitorPoint: CGPoint? {
+        didSet { if oldValue != preferredMonitorPoint { scrollingState.sessionEpoch &+= 1 } }
+    }
     var lifecycle: WorkspaceLifecycle = .durable
+    var lastConfiguredLayout: WorkspaceLayoutSettings?
+    // Once workspace arrangements are used, returning to Dwindle must retain
+    // the same group boundaries rather than turn their Tiles splits into Dwindle ones.
+    var preservesTopLevelGroups = false
+    /// What the Tabbed arrangement keeps for this workspace, kept while other arrangements show.
+    @MainActor var tabbedState = TabbedWorkspaceState()
+    var arrangement: WorkspaceLayoutName = .dwindle {
+        didSet {
+            if arrangement != .dwindle { preservesTopLevelGroups = true }
+            if oldValue != arrangement { scrollingState.sessionEpoch &+= 1 }
+        }
+    }
+    /// What the Scrolling arrangement keeps for this workspace.
+    var scrollingState = ScrollingWorkspaceState()
+    /// What the Master arrangement keeps for this workspace.
+    var masterState = MasterWorkspaceState()
+    /// The main group's place among the groups. The group itself is followed, so the main window
+    /// stays main when groups before it come and go.
+    @MainActor var masterGroupIndex: Int {
+        get {
+            let groups = workspaceLayoutUnits
+            let index = masterState.mainGroup.flatMap { selected in groups.firstIndex { $0 === selected } }
+                ?? min(max(masterState.savedGroupIndex, 0), max(groups.count - 1, 0))
+            masterState.savedGroupIndex = index
+            masterState.mainGroup = groups.indices.contains(index) ? groups[index] : nil
+            return index
+        }
+        set {
+            masterState.savedGroupIndex = newValue
+            let groups = workspaceLayoutUnits
+            masterState.mainGroup = groups.indices.contains(newValue) ? groups[newValue] : nil
+        }
+    }
 
     @MainActor
     private init(_ name: String) {
-        self.id = winMuxWorkspaceState.nextWorkspaceId()
+        self.id = runtime.workspaces.nextWorkspaceId()
         self.name = name
         self.nameLogicalSegments = name.toLogicalSegments()
         super.init(parent: NilTreeNode.instance, adaptiveWeight: 0, index: 0)
+        // Restored and configured workspaces set their own arrangement after this.
+        if config.defaultWorkspaceScrolling, config.labsScrollingMinimapEnabled { arrangement = .scrolling }
     }
 
     @MainActor static var all: [Workspace] {
-        winMuxWorkspaceState.sortedWorkspaces()
+        runtime.workspaces.sortedWorkspaces()
     }
 
     @MainActor static func get(byName name: String) -> Workspace {
-        if let existing = winMuxWorkspaceState.workspace(named: name) {
+        if let existing = runtime.workspaces.workspace(named: name) {
             return existing
         } else {
             let workspace = Workspace(name)
-            winMuxWorkspaceState.registerWorkspace(workspace)
+            runtime.workspaces.registerWorkspace(workspace)
             return workspace
         }
     }
 
     @MainActor static func existing(byName name: String) -> Workspace? {
-        winMuxWorkspaceState.workspace(named: name)
+        runtime.workspaces.workspace(named: name)
     }
 
     nonisolated static func < (lhs: Workspace, rhs: Workspace) -> Bool {
@@ -64,20 +103,23 @@ final class Workspace: TreeNode, NonLeafTreeNodeObject, Hashable, Comparable {
 
     @MainActor
     static func reconcileWorkspaceState() {
-        for workspace in winMuxWorkspaceState.workspaceById.values {
+        materializePersistedWorkspaces()
+        for workspace in runtime.workspaces.workspaceById.values {
             workspace.refreshEmptyLifecycle()
         }
-        winMuxWorkspaceState.pruneProjectWorkspaceIndexes()
-        repairInvalidVisibleWorkspaceAssignments()
+        runtime.workspaces.pruneProjectWorkspaceIndexes()
         rearrangeWorkspacesOnMonitors()
+        showAssignedWorkspacesOnTheirDisplays()
+        reconcileSecondaryWorkspaceAssignments()
+        ensureMinimumWorkspace()
         pruneEmptyWorkspaces()
         clearOrphanedWorkspaceSidebarLabels()
-        ensureVisibleActiveProjectWorkspaces()
+        ensureVisibleWorkspaces()
+        adoptPresentedWorkspaceOrder(workspaceProjectDefaultId)
         checkWorkspaceHierarchyInvariants(requireActiveMonitorViewports: true)
     }
 
     nonisolated static func == (lhs: Workspace, rhs: Workspace) -> Bool {
-        check((lhs === rhs) == (lhs.id == rhs.id), "lhs: \(lhs) rhs: \(rhs)")
         return lhs === rhs
     }
 
@@ -89,14 +131,20 @@ extension Workspace {
     @MainActor
     func seedMonitorIfNeeded(_ monitor: Monitor) {
         if preferredMonitorPoint == nil {
-            preferredMonitorPoint = (forceAssignedMonitor ?? monitor).rect.topLeftCorner
+            preferredMonitorPoint = monitor.rect.topLeftCorner
         }
     }
 
     @MainActor
     func assignProject(_ projectId: WorkspaceProjectId) {
-        guard self.projectId != projectId else { return }
-        winMuxWorkspaceState.assignWorkspace(self, to: projectId)
+        // Projects are gone (ADR-018): every workspace lives in the single
+        // implicit container, so a legacy/frozen project id is a no-op here
+        // and restored numbering/order survive untouched.
+        guard self.projectId != workspaceProjectDefaultId else { return }
+        let projectId = workspaceProjectDefaultId
+        restoredDisplayIndex = nil
+        stableWorkspaceNumber = nil
+        runtime.workspaces.assignWorkspace(self, to: projectId)
     }
 
     @MainActor
@@ -144,27 +192,28 @@ extension Workspace {
 
     @MainActor
     var isVisible: Bool {
-        winMuxWorkspaceState.monitorViewportsById.values.contains { $0.activeWorkspaceId == id }
+        runtime.workspaces.monitorViewportsById.values.contains { $0.activeWorkspaceId == id }
     }
     @MainActor
+    var assignedMonitor: Monitor? {
+        visibleMonitor ?? forceAssignedMonitor ?? preferredMonitorPoint?.monitorApproximation
+    }
+
+    @MainActor
     var workspaceMonitor: Monitor {
-        visibleMonitor ??
-            forceAssignedMonitor ??
-            preferredMonitorPoint?.monitorApproximation ??
-            focus.workspace.visibleMonitor ??
-            mainMonitor
+        assignedMonitor ?? focus.workspace.visibleMonitor ?? mainMonitor
     }
 
     @MainActor
     var visibleMonitor: Monitor? {
-        winMuxWorkspaceState.monitorViewportsById.first { _, viewport in
+        runtime.workspaces.monitorViewportsById.first { _, viewport in
             viewport.activeWorkspaceId == id
         }?.key.topLeftCorner.monitorApproximation
     }
 
     @MainActor
     var preferredMonitorPointForTesting: CGPoint? {
-        visibleMonitor?.rect.topLeftCorner ?? forceAssignedMonitor?.rect.topLeftCorner ?? preferredMonitorPoint
+        visibleMonitor?.rect.topLeftCorner ?? preferredMonitorPoint
     }
 
     var isArchived: Bool {

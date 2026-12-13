@@ -6,6 +6,35 @@ enum MouseManipulationKind: Equatable {
     case resize
 }
 
+/// What the pointer is doing to a window: nothing, moving it (what it carries, and where the
+/// drag began), or resizing it. One value, so the window, the kind and a move's details can never
+/// disagree, and ending a manipulation is one assignment.
+enum MouseManipulation: Equatable {
+    case none
+    case move(WindowMouseInteractionDriver.MoveSession)
+    case resize(windowId: UInt32)
+
+    var windowId: UInt32? {
+        switch self {
+            case .none: nil
+            case .move(let session): session.windowId
+            case .resize(let windowId): windowId
+        }
+    }
+
+    var kind: MouseManipulationKind {
+        switch self {
+            case .none: .none
+            case .move: .move
+            case .resize: .resize
+        }
+    }
+
+    var moveSession: WindowMouseInteractionDriver.MoveSession? {
+        if case .move(let session) = self { session } else { nil }
+    }
+}
+
 private let postDragAxObserverSuppressionDuration: Duration = .seconds(2)
 
 struct MousePointerSample: Equatable {
@@ -46,12 +75,10 @@ final class MousePointerTracker {
     }
 }
 
-@MainActor var currentlyManipulatedWithMouseWindowId: UInt32? = nil
+@MainActor var currentMouseManipulation: MouseManipulation = .none
+@MainActor var currentlyManipulatedWithMouseWindowId: UInt32? { currentMouseManipulation.windowId }
 @MainActor private var pinnedDraggedWindowId: UInt32? = nil
-@MainActor private var currentMouseDragSubject: WindowDragSubject = .window
-@MainActor private var currentMouseTabDetachOrigin: TabDetachOrigin = .window
-@MainActor private var currentMouseDragStartedInSidebar: Bool = false
-@MainActor private var currentMouseManipulationKind: MouseManipulationKind = .none
+@MainActor var isMouseManipulationActive: Bool { currentMouseManipulation != .none }
 @MainActor private var draggedWindowAnchorRectById: [UInt32: Rect] = [:]
 @MainActor private var suppressedPostDragAxObserverEventsUntil: ContinuousClock.Instant? = nil
 @MainActor private var suppressedPostDragAxObserverEventsByWindowId: [UInt32: ContinuousClock.Instant] = [:]
@@ -78,43 +105,29 @@ func hasPinnedDraggedWindow() -> Bool {
 }
 
 @MainActor
-func setCurrentMouseDragSubject(_ subject: WindowDragSubject) {
-    currentMouseDragSubject = subject
-}
-
-@MainActor
 func getCurrentMouseDragSubject() -> WindowDragSubject {
-    currentMouseDragSubject
-}
-
-@MainActor
-func setCurrentMouseTabDetachOrigin(_ origin: TabDetachOrigin) {
-    currentMouseTabDetachOrigin = origin
+    currentMouseManipulation.moveSession?.subject ?? .window
 }
 
 @MainActor
 func getCurrentMouseTabDetachOrigin() -> TabDetachOrigin {
-    currentMouseTabDetachOrigin
-}
-
-@MainActor
-func setCurrentMouseDragStartedInSidebar(_ startedInSidebar: Bool) {
-    currentMouseDragStartedInSidebar = startedInSidebar
+    currentMouseManipulation.moveSession?.detachOrigin ?? .window
 }
 
 @MainActor
 func getCurrentMouseDragStartedInSidebar() -> Bool {
-    currentMouseDragStartedInSidebar
-}
-
-@MainActor
-func setCurrentMouseManipulationKind(_ kind: MouseManipulationKind) {
-    currentMouseManipulationKind = kind
+    currentMouseManipulation.moveSession?.startedInSidebar ?? false
 }
 
 @MainActor
 func getCurrentMouseManipulationKind() -> MouseManipulationKind {
-    currentMouseManipulationKind
+    currentMouseManipulation.kind
+}
+
+/// The pointer is resizing `windowId`, whatever it was doing before.
+@MainActor
+func beginMouseResizeManipulation(windowId: UInt32) {
+    currentMouseManipulation = .resize(windowId: windowId)
 }
 
 @MainActor
@@ -202,17 +215,10 @@ func beginWindowMoveWithMouseSessionIfNeeded(
     refreshActualRects: Bool = true,
 ) -> Bool {
     let previousWindowId = currentlyManipulatedWithMouseWindowId
-    let previousKind = getCurrentMouseManipulationKind()
-    let previousSubject = getCurrentMouseDragSubject()
-    let previousDetachOrigin = getCurrentMouseTabDetachOrigin()
-    let previousStartedInSidebar = getCurrentMouseDragStartedInSidebar()
+    let move = MouseManipulation.move(WindowMouseInteractionDriver.MoveSession(
+        windowId: windowId, subject: subject, detachOrigin: detachOrigin, startedInSidebar: startedInSidebar))
 
-    if previousKind == .move,
-       previousWindowId == windowId,
-       previousSubject == subject,
-       previousDetachOrigin == detachOrigin,
-       previousStartedInSidebar == startedInSidebar
-    {
+    if currentMouseManipulation == move {
         return false
     }
 
@@ -223,11 +229,7 @@ func beginWindowMoveWithMouseSessionIfNeeded(
         }
     }
 
-    currentlyManipulatedWithMouseWindowId = windowId
-    setCurrentMouseManipulationKind(.move)
-    setCurrentMouseDragSubject(subject)
-    setCurrentMouseTabDetachOrigin(detachOrigin)
-    setCurrentMouseDragStartedInSidebar(startedInSidebar)
+    currentMouseManipulation = move
     setDraggedWindowAnchorRect(anchorRect, for: windowId)
     WindowTabStripPanelController.shared.setIgnoresMouseEvents(
         shouldIgnoreWindowTabStripMouseEventsDuringDrag(detachOrigin: detachOrigin)
@@ -246,11 +248,7 @@ func cancelManipulatedWithMouseState() {
     cancelWindowDragActualRectRefresh()
     clearDraggedWindowAnchorRect(for: currentlyManipulatedWithMouseWindowId)
     WindowDragFrameGate.shared.resetAll()
-    setCurrentMouseManipulationKind(.none)
-    setCurrentMouseDragSubject(.window)
-    setCurrentMouseTabDetachOrigin(.window)
-    setCurrentMouseDragStartedInSidebar(false)
-    currentlyManipulatedWithMouseWindowId = nil
+    currentMouseManipulation = .none
     WindowTabStripPanelController.shared.setIgnoresMouseEvents(false)
     for workspace in Workspace.all {
         workspace.resetResizeWeightBeforeResizeRecursive()
@@ -291,19 +289,24 @@ private func hasActivePostDragAxObserverSuppression(for windowId: UInt32) -> Boo
 }
 
 @MainActor
-func shouldIgnoreAxObserverEventForPostDragSuppression(windowId: UInt32?, notif: String) -> Bool {
+func shouldIgnoreAxObserverEventForPostDragSuppression(windowId: UInt32?, notif: String,
+                                                       liveFrame: (UInt32) -> CGRect? = windowServerFrame) -> Bool {
     guard notif == kAXMovedNotification as String || notif == kAXResizedNotification as String else { return false }
     guard !isLeftMouseButtonDown else { return false }
-    if hasActiveGlobalPostDragAxObserverSuppression() {
-        debugFocusLog("axObserver.suppressed.global notif=\(notif) window=\(String(describing: windowId))")
-        return true
+    let global = hasActiveGlobalPostDragAxObserverSuppression()
+    guard global || windowId.map(hasActivePostDragAxObserverSuppression(for:)) == true else { return false }
+    // Within the window after a drop, only our own settling is ignored: an event that leaves the
+    // window somewhere else than where WinMuxX put it is the app's own change, and counts.
+    // Where WinMuxX last measured it and where layout last put it: right after a drop either may
+    // lag the other, so matching one is ours.
+    if let windowId, let window = Window.get(byId: windowId),
+       case let ours = [window.lastKnownActualRect, window.lastAppliedLayoutPhysicalRect].compactMap({ $0 }), !ours.isEmpty,
+       let frame = liveFrame(windowId), !ours.contains(where: { windowRestsOnTile(frame, tile: $0) }) {
+        debugLog(.focus, "axObserver.postDrag.appChange window=\(windowId) notif=\(notif) frame=\(frame) ours=\(ours)")
+        return false
     }
-    guard let windowId else { return false }
-    let shouldSuppress = hasActivePostDragAxObserverSuppression(for: windowId)
-    if shouldSuppress {
-        debugFocusLog("axObserver.suppressed window=\(windowId) notif=\(notif)")
-    }
-    return shouldSuppress
+    debugLog(.focus, "axObserver.suppressed\(global ? ".global" : "") window=\(String(describing: windowId)) notif=\(notif)")
+    return true
 }
 
 @MainActor

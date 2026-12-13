@@ -12,16 +12,9 @@ func stackSplitDestination(
     if shouldSuppressSwapDestination(sourceWindow: sourceWindow, subject: subject) {
         return nil
     }
-    let sourceNode = dragSubjectNode(for: sourceWindow, subject: subject)
-    let targetNode = dragIntentTargetNode(
-        sourceWindow: sourceWindow,
-        targetWindow: targetWindow,
-        subject: subject,
-        detachOrigin: detachOrigin,
-    )
-    guard !isBlockedByDragTargetContainment(sourceNode: sourceNode, targetNode: targetNode),
-          !isInvalidGroupSelfTarget(sourceNode: sourceNode, targetNode: targetNode, subject: subject),
-          canOfferWindowStackSplit(sourceNode: sourceNode, targetNode: targetNode, position: position),
+    // No preview means the split cannot be made there.
+    guard case let (_, targetNode)? = validatedDragNodePair(
+        sourceWindow: sourceWindow, targetWindow: targetWindow, subject: subject, detachOrigin: detachOrigin),
           let preview = resolvedWindowStackSplitPreview(targetNode: targetNode, position: position),
           let interactionRect = targetNode.stackSplitDropZoneRect(position: position)?
           .expanded(left: subject == .group ? 4 : 10, right: subject == .group ? 4 : 10, top: 0, bottom: 0)

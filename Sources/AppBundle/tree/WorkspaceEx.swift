@@ -8,7 +8,19 @@ func resolvedForceAssignedMonitor(forWorkspaceName name: String) -> Monitor? {
         .first
 }
 
+@MainActor
+func isAssignedElsewhere(_ workspaceName: String, than monitor: Monitor) -> Bool {
+    guard let assigned = resolvedForceAssignedMonitor(forWorkspaceName: workspaceName) else { return false }
+    return assigned.rect.topLeftCorner != monitor.rect.topLeftCorner
+}
+
 extension Workspace {
+    /// The connected display configuration assigns this workspace to. As in AeroSpace, the
+    /// workspace shows only there.
+    @MainActor var forceAssignedMonitor: Monitor? {
+        resolvedForceAssignedMonitor(forWorkspaceName: name)
+    }
+
     private func existingContainer<T: TreeNode>(_ type: T.Type) -> T? {
         let containers = children.filterIsInstance(of: T.self)
         return switch containers.count {
@@ -53,9 +65,5 @@ extension Workspace {
 
     @MainActor var macOsNativeHiddenAppsWindowsContainer: MacosHiddenAppsWindowsContainer {
         existingMacOsNativeHiddenAppsWindowsContainer ?? MacosHiddenAppsWindowsContainer(parent: self)
-    }
-
-    @MainActor var forceAssignedMonitor: Monitor? {
-        resolvedForceAssignedMonitor(forWorkspaceName: name)
     }
 }

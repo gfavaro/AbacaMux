@@ -1,7 +1,11 @@
 import AppKit
 import Common
 
+private let traceTreeBindings = ProcessInfo.processInfo.environment["WINMUXX_TRACE_TREE_BINDINGS"] == "1"
+
 open class TreeNode: Equatable, WinMuxAny {
+    private var bindingCounter = GenerationCounter()
+    var bindingGeneration: UInt64 { bindingCounter.current.raw }
     private var _children: [TreeNode] = []
     var children: [TreeNode] { _children }
     fileprivate final weak var _parent: NonLeafTreeNodeObject? = nil
@@ -17,8 +21,10 @@ open class TreeNode: Equatable, WinMuxAny {
     // - drag window with mouse
     // - move-mouse command
     var lastAppliedLayoutPhysicalRect: Rect? = nil // with real inner gaps
+    /// The share of the display this node takes as a Scrolling column; nil uses `scrolling.column-width`.
+    var scrollingColumnWidth: CGFloat? = nil
     final var unboundStacktrace: String? = nil
-    var isBound: Bool { parent != nil } // todo drop, once https://github.com/nikitabobko/WinMux/issues/1215 is fixed
+    var isBound: Bool { parent != nil } // todo drop, once https://github.com/nikitabobko/AeroSpace/issues/1215 is fixed
 
     @MainActor
     init(parent: NonLeafTreeNodeObject, adaptiveWeight: CGFloat, index: Int) {
@@ -38,7 +44,7 @@ open class TreeNode: Equatable, WinMuxAny {
                 if parent.orientation != targetOrientation {
                     die("You can't change \(targetOrientation) weight of nodes located in \(parent.orientation) container")
                 }
-                if parent.layout != .tiles {
+                if parent.layout != .tiles && parent.layout != .master {
                     die("Weight can be changed only for nodes whose parent has 'tiles' layout")
                 }
                 adaptiveWeight = newValue
@@ -66,6 +72,7 @@ open class TreeNode: Equatable, WinMuxAny {
     @MainActor
     @discardableResult
     func bind(to newParent: NonLeafTreeNodeObject, adaptiveWeight: CGFloat, index: Int) -> BindingData? {
+        bindingCounter.advance()
         let result = unbindIfBound()
 
         if newParent === NilTreeNode.instance {
@@ -84,12 +91,14 @@ open class TreeNode: Equatable, WinMuxAny {
         } else {
             self.adaptiveWeight = adaptiveWeight
         }
-        newParent._children.insert(self, at: index != INDEX_BIND_LAST ? index : newParent._children.count)
+        let insertionIndex = index != INDEX_BIND_LAST ? index : newParent._children.count
+        (newParent as? TilingContainer)?.dwindleChildWillInsert(at: insertionIndex)
+        newParent._children.insert(self, at: insertionIndex)
         _parent = newParent
         unboundStacktrace = nil
         // todo consider disabling automatic mru propogation
         // 1. "floating windows" in FocusCommand break the MRU because of that :(
-        // 2. Misbehaved apps that abuse real window as popups https://github.com/nikitabobko/WinMux/issues/106 (the
+        // 2. Misbehaved apps that abuse real window as popups https://github.com/nikitabobko/AeroSpace/issues/106 (the
         //    last appeared window, is not necessarily the one that has the focus)
         markAsMostRecentChild()
         if anyLeafWindowRecursive != nil {
@@ -101,10 +110,12 @@ open class TreeNode: Equatable, WinMuxAny {
     private func unbindIfBound() -> BindingData? {
         guard let _parent else { return nil }
 
-        let index = _parent._children.remove(element: self) ?? dieT("Can't find child in its parent")
+        let index = _parent._children.firstIndex(of: self) ?? dieT("Can't find child in its parent")
+        (_parent as? TilingContainer)?.dwindleChildWillRemove(at: index)
+        _parent._children.remove(at: index)
         check(_parent._mruChildren.remove(self))
         self._parent = nil
-        unboundStacktrace = getStringStacktrace()
+        unboundStacktrace = traceTreeBindings ? getStringStacktrace() : nil
 
         return BindingData(parent: _parent, adaptiveWeight: adaptiveWeight, index: index)
     }
@@ -135,12 +146,12 @@ open class TreeNode: Equatable, WinMuxAny {
     }
 
     private var userData: [String: Any] = [:]
-    func getUserData<T>(key: TreeNodeUserDataKey<T>) -> T? { userData[key.key] as! T? }
+    func getUserData<T>(key: TreeNodeUserDataKey<T>) -> T? { userData[key.key] as? T }
     func putUserData<T>(key: TreeNodeUserDataKey<T>, data: T) {
         userData[key.key] = data
     }
     @discardableResult
-    func cleanUserData<T>(key: TreeNodeUserDataKey<T>) -> T? { userData.removeValue(forKey: key.key) as! T? }
+    func cleanUserData<T>(key: TreeNodeUserDataKey<T>) -> T? { userData.removeValue(forKey: key.key) as? T }
 }
 
 // periphery:ignore - Generic T is used

@@ -5,8 +5,10 @@ import Common
 @MainActor private var moveWithMouseTrailingRerunWindowIds: Set<UInt32> = []
 @MainActor private var floatingWindowDragRebindTask: Task<Void, Never>? = nil
 
-func movedObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutableRawPointer?) {
-    let windowId = ax.containingWindowId()
+func movedObs(_: AXObserver, ax: AXUIElement, notif: CFString, context: UnsafeMutableRawPointer?) {
+    // Subscriptions carry the windowId as context; only fall back to a
+    // synchronous AX round-trip for context-less (app-level) observers.
+    let windowId = context?.assumingMemoryBound(to: UInt32.self).pointee ?? ax.containingWindowId()
     let notif = notif as String
     Task { @MainActor in
         await handleMovedEvent(windowId: windowId, notif: notif)
@@ -15,6 +17,11 @@ func movedObs(_: AXObserver, ax: AXUIElement, notif: CFString, _: UnsafeMutableR
 
 @MainActor
 private func handleMovedEvent(windowId: UInt32?, notif: String) async {
+    if let windowId, runtime.windowMotion.isAnimating(windowId), NSEvent.pressedMouseButtons & 1 == 0 {
+        Window.get(byId: windowId)?.invalidateLastKnownNativeState()
+        return
+    }
+    if let windowId { WindowBorderController.shared.windowGeometryChanged(windowId) }
     if shouldIgnoreMovedObsForCurrentDragSession(windowId: windowId) ||
         WindowMouseInteractionOpacityController.shared.shouldSuppressObserverEvent(windowId: windowId)
     {
@@ -41,6 +48,7 @@ private func handleMovedEvent(windowId: UInt32?, notif: String) async {
         scheduleRefreshSession(.ax(notif))
         return
     }
+    guard !(window.parent is MacosPopupWindowsContainer) else { return }
     if isContinuingManagedDragSessionForMovedEvent(window) { return }
     // Coalesce: kAXMoved arrives per frame during drags, and each session reads the mouse
     // and window state fresh when it runs, so events arriving while a session for this
@@ -58,7 +66,7 @@ private func handleMovedEvent(windowId: UInt32?, notif: String) async {
     guard (try? await isManipulatedWithMouse(window)) == true else {
         moveWithMouseSessionWindowIdsInFlight.remove(windowId)
         moveWithMouseTrailingRerunWindowIds.remove(windowId)
-        scheduleRefreshSession(.ax(notif))
+        runtime.frameRecovery.windowChanged(window) { scheduleRefreshSession(.ax(notif)) }
         return
     }
     Task {
@@ -78,13 +86,14 @@ private func handleMovedEvent(windowId: UInt32?, notif: String) async {
         } catch is CancellationError {
             // A newer interaction/session superseded this coalesced event.
         } catch {
-            debugFocusLog("moveWithMouse coalesced session failed windowId=\(windowId) error=\(error)")
+            debugLog(.focus, "moveWithMouse coalesced session failed windowId=\(windowId) error=\(error)")
         }
     }
 }
 
 @MainActor
 private func moveWithMouse(_ window: Window) async throws { // todo cover with tests
+    forgetPendingRestartWindow(window.windowId)
     syncClosedWindowsCacheToCurrentWorld()
     // handleMovedEvent checked for a running resize before suspending on AX (isManipulatedWithMouse,
     // then runLightSession's focused-window query). A left/top-edge resize emits kAXMoved and
@@ -174,6 +183,11 @@ func swapWindows(_ window1: Window, _ window2: Window) {
 @MainActor
 func swapNodes(_ node1: TreeNode, _ node2: TreeNode) {
     if node1 == node2 { return }
+    let containers = [node1.parent as? TilingContainer, node2.parent as? TilingContainer].compactMap { $0 }
+    let siblingRatios = containers.map(\.dwindleChildRatios)
+    defer {
+        for (container, ratios) in zip(containers, siblingRatios) { container.dwindleChildRatios = ratios }
+    }
     guard let index1 = node1.ownIndex else { return }
     guard let index2 = node2.ownIndex else { return }
 
@@ -197,8 +211,11 @@ extension CGPoint {
     @MainActor
     func findIn(tree: TilingContainer, virtual: Bool) -> Window? {
         let point = self
+        guard (virtual ? tree.lastAppliedLayoutVirtualRect : tree.lastAppliedLayoutPhysicalRect)?.contains(point) == true else {
+            return nil
+        }
         let target: TreeNode? = switch tree.layout {
-            case .tiles:
+            case .tiles, .master, .dwindle:
                 tree.children.first(where: {
                     (virtual ? $0.lastAppliedLayoutVirtualRect : $0.lastAppliedLayoutPhysicalRect)?.contains(point) == true
                 })

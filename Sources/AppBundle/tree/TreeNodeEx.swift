@@ -2,17 +2,17 @@ import AppKit
 import Common
 
 extension TreeNode {
-    private func visit(node: TreeNode, result: inout [Window]) {
-        if let node = node as? Window {
-            result.append(node)
-        }
-        for child in node.children {
-            visit(node: child, result: &result)
+    /// Preorder traversal of this node and its descendants. Traversals that
+    /// prune (skip a subtree) or key off `nodeCases` keep their own recursion.
+    func visitNodesRecursive(_ body: (TreeNode) -> Void) {
+        body(self)
+        for child in children {
+            child.visitNodesRecursive(body)
         }
     }
     var allLeafWindowsRecursive: [Window] {
         var result: [Window] = []
-        visit(node: self, result: &result)
+        visitNodesRecursive { if let window = $0 as? Window { result.append(window) } }
         return result
     }
 
@@ -20,10 +20,7 @@ extension TreeNode {
         if let window = self as? Window {
             return window.windowId == windowId
         }
-        for child in children where child.containsLeafWindow(withId: windowId) {
-            return true
-        }
-        return false
+        return children.contains { $0.containsLeafWindow(withId: windowId) }
     }
 
     var ownIndex: Int? {
@@ -47,10 +44,8 @@ extension TreeNode {
     var nodeMonitor: Monitor? {
         switch self.nodeCases {
             case .workspace(let ws): ws.workspaceMonitor
-            case .window: parent?.nodeMonitor
-            case .tilingContainer: parent?.nodeMonitor
-            case .macosFullscreenWindowsContainer: parent?.nodeMonitor
-            case .macosHiddenAppsWindowsContainer: parent?.nodeMonitor
+            case .window, .tilingContainer, .macosFullscreenWindowsContainer, .macosHiddenAppsWindowsContainer:
+                parent?.nodeMonitor
             case .macosMinimizedWindowsContainer, .macosPopupWindowsContainer: nil
         }
     }
@@ -63,12 +58,17 @@ extension TreeNode {
         mostRecentWorkspaceFocusableWindowRecursive(excluding: nil)
     }
 
-    func mostRecentWorkspaceFocusableWindowRecursive(excluding excludedWindow: Window?) -> Window? {
+    func mostRecentWorkspaceFocusableWindowRecursive(excluding excludedWindow: Window?, including: (Window) -> Bool = { _ in true }) -> Window? {
         switch nodeCases {
             case .window(let window):
-                return window != excludedWindow && window.participatesInWorkspaceFocus ? window : nil
+                return window != excludedWindow && including(window) && window.participatesInWorkspaceFocus ? window : nil
             case .tilingContainer, .workspace:
-                return childrenByMostRecentUse.lazy.compactMap { $0.mostRecentWorkspaceFocusableWindowRecursive(excluding: excludedWindow) }.first
+                for child in childrenByMostRecentUse {
+                    if let window = child.mostRecentWorkspaceFocusableWindowRecursive(excluding: excludedWindow, including: including) {
+                        return window
+                    }
+                }
+                return nil
             case .macosMinimizedWindowsContainer, .macosFullscreenWindowsContainer,
                  .macosHiddenAppsWindowsContainer, .macosPopupWindowsContainer:
                 return nil
@@ -162,5 +162,13 @@ extension Window {
 extension TilingContainer {
     var isWindowTabGroup: Bool {
         layout == .tabGroup && children.count > 1
+    }
+}
+
+extension Window {
+    /// A tab other than its group's active one.
+    @MainActor var isInactiveWindowTab: Bool {
+        guard let group = nearestWindowTabGroup, group.usesWindowTabBehavior else { return false }
+        return group.tabActiveWindow !== self
     }
 }

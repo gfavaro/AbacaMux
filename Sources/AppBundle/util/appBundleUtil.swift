@@ -7,51 +7,130 @@ let signposter = OSSignposter(subsystem: winMuxAppId, category: .pointsOfInteres
 
 let myPid = NSRunningApplication.current.processIdentifier
 let lockScreenAppBundleId = "com.apple.loginwindow"
+private let lockScreenExecutablePath = "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow"
 
-func interceptTermination(_ _signal: Int32) {
-    signal(_signal, { signal in
-        check(Thread.current.isMainThread)
-        Task {
-            defer { exit(signal) }
-            try await terminationHandler.beforeTermination()
+/// Answered from the process's executable path. `bundleIdentifier` is a synchronous
+/// LaunchServices request whenever AppKit has dropped its cached answer, which it does after
+/// every app activation, and these checks run on every refresh and app notification.
+/// The answer is kept on the app object: AppKit also fetches `processIdentifier` again
+/// after an activation, and the same objects are asked about on every refresh.
+func isLockScreenApp(_ app: NSRunningApplication?) -> Bool {
+    guard let app else { return false }
+    if let known = objc_getAssociatedObject(app, &lockScreenAnswerKey) as? Bool { return known }
+    guard let path = executablePath(ofProcess: app.processIdentifier) else { return false }
+    let answer = path == lockScreenExecutablePath
+    objc_setAssociatedObject(app, &lockScreenAnswerKey, answer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    return answer
+}
+nonisolated(unsafe) private var lockScreenAnswerKey: UInt8 = 0
+
+/// A system call, where asking the app object is a synchronous LaunchServices request.
+func executablePath(ofProcess pid: pid_t) -> String? {
+    var path = [UInt8](repeating: 0, count: Int(MAXPATHLEN))
+    let length = proc_pidpath(pid, &path, UInt32(path.count))
+    return length > 0 ? String(decoding: path.prefix(Int(length)), as: UTF8.self) : nil
+}
+
+@MainActor
+private let terminationCoordinator = WindowTerminationCoordinator()
+@MainActor
+private var terminationSignals: [DispatchSourceSignal] = []
+
+@MainActor
+func interceptTermination(_ number: Int32, deadline: DispatchTimeInterval = .seconds(10)) {
+    signal(number, SIG_IGN)
+    let source = DispatchSource.makeSignalSource(signal: number, queue: DispatchQueue(label: "\(winMuxAppId).termination"))
+    source.setEventHandler(handler: terminationSignalHandler(number, deadline: deadline))
+    terminationSignals.append(source)
+    source.resume()
+}
+
+// Construct outside MainActor: Dispatch invokes this on the independent signal queue.
+private func terminationSignalHandler(_ number: Int32, deadline: DispatchTimeInterval) -> @Sendable () -> Void {
+    return {
+        let completed = DispatchSemaphore(value: 0)
+        Task { @MainActor in
+            defer { completed.signal() }
+            do { try await terminationHandler.performTerminationCleanup() }
+            catch { NSLog("WinMuxX termination: %@", String(describing: error)) }
         }
-    } as sig_t)
+        if completed.wait(timeout: .now() + deadline) == .timedOut {
+            NSLog("WinMuxX: termination cleanup exceeded deadline; recovery will run at next launch")
+            _exit(number)
+        }
+        exit(number)
+    }
 }
 
 @MainActor
 func initTerminationHandler() {
     terminationHandler = AppServerTerminationHandler()
+    interceptTermination(SIGINT)
+    interceptTermination(SIGTERM)
 }
 
 private struct AppServerTerminationHandler: TerminationHandler {
     func beforeTermination() async throws {
-        persistFrozenWorldForRestartIfPossible()
-        try await makeAllWindowsVisibleAndRestoreSize()
-        await toggleReleaseServerIfDebug(.on)
+        await terminationCoordinator.run {
+            MacApp.registrationRetries.cancelAll()
+            WindowDetectionOperations.shared.cancelAll()
+            WindowRecoveryController.shared.beginTermination()
+            MacApp.cancelPendingFocus()
+            persistFrozenWorldForRestartIfPossible()
+            for app in MacApp.allAppsMap.values { app.cancelPendingFrameWrites() }
+            let pending = await WindowRecoveryController.shared.restoreManagedWindows()
+            WindowRecoveryController.shared.finishCleanly(preserving: pending)
+            if !pending.isEmpty {
+                NSLog("WinMux termination: %d windows could not be restored. Recovery entries were kept.", pending.count)
+            }
+            await toggleReleaseServerIfDebug(.on)
+        }
+    }
+}
+
+func terminationFrame(visibleFrame: CGRect, floatingSize: CGSize?) -> CGRect {
+    let proposed = floatingSize ?? visibleFrame.size
+    let size = CGSize(
+        width: proposed.width.isFinite && proposed.width > 0 ? min(proposed.width, visibleFrame.width) : visibleFrame.width,
+        height: proposed.height.isFinite && proposed.height > 0 ? min(proposed.height, visibleFrame.height) : visibleFrame.height
+    )
+    return CGRect(x: visibleFrame.minX + (visibleFrame.width - size.width) / 2,
+                  y: visibleFrame.minY + (visibleFrame.height - size.height) / 2,
+                  width: size.width, height: size.height)
+}
+
+@MainActor
+public final class WinMuxApplicationDelegate: NSObject, NSApplicationDelegate {
+    public func applicationShouldRestoreState(_ app: NSApplication) -> Bool {
+        false
+    }
+
+    /// `winmuxx://` URLs from Leader Key / Alfred / Raycast / scripts.
+    public func application(_ app: NSApplication, open urls: [URL]) {
+        WinMuxURLScheme.handle(urls)
+    }
+
+    /// Accessory app with a manual status item: stay alive when the last
+    /// window closes (Settings self-dismisses at launch). Without this,
+    /// SwiftUI terminates the app on last-window-close.
+    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        SideFilteredHotkeys.shared.stopRecovery()
+        Task { @MainActor in
+            do { try await terminationHandler.performTerminationCleanup() }
+            catch { NSLog("WinMuxX termination: %@", String(describing: error)) }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }
 
 @MainActor
-private func makeAllWindowsVisibleAndRestoreSize() async throws {
-    // Make all windows fullscreen before Quit
-    for (_, window) in MacWindow.allWindowsMap {
-        // makeAllWindowsVisibleAndRestoreSize may be invoked when something went wrong (e.g. some windows are unbound)
-        // that's why it's not allowed to use `.parent` call in here
-        let monitor = try await window.getCenter()?.monitorApproximation ?? mainMonitor
-        let monitorVisibleRect = monitor.visibleRect
-        let windowSize = window.lastFloatingSize ?? CGSize(width: monitorVisibleRect.width, height: monitorVisibleRect.height)
-        let point = CGPoint(
-            x: (monitorVisibleRect.width - windowSize.width) / 2,
-            y: (monitorVisibleRect.height - windowSize.height) / 2,
-        )
-        try await window.setAxFrameBlocking(point, windowSize)
-    }
-}
-
-@MainActor
-func terminateApp() -> Never {
+func terminateApp() {
     NSApplication.shared.terminate(nil)
-    die("Unreachable code")
 }
 
 extension String {
@@ -95,10 +174,6 @@ extension CGPoint {
         return CGPoint(x: x.coerce(in: xRange), y: y.coerce(in: yRange))
     }
 
-    func addingXOffset(_ offset: CGFloat) -> CGPoint { CGPoint(x: x + offset, y: y) }
-    func addingYOffset(_ offset: CGFloat) -> CGPoint { CGPoint(x: x, y: y + offset) }
-    func addingOffset(_ orientation: Orientation, _ offset: CGFloat) -> CGPoint { orientation == .h ? addingXOffset(offset) : addingYOffset(offset) }
-
     func getProjection(_ orientation: Orientation) -> Double { orientation == .h ? x : y }
 
     var vectorLength: CGFloat { sqrt(x * x + y * y) }
@@ -124,12 +199,6 @@ extension CGFloat {
     }
 }
 
-extension CGPoint: @retroactive Hashable { // todo migrate to self written Point
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(x)
-        hasher.combine(y)
-    }
-}
 
 #if DEBUG
     let isDebug = true
@@ -137,29 +206,16 @@ extension CGPoint: @retroactive Hashable { // todo migrate to self written Point
     let isDebug = false
 #endif
 
-func debugFocusLog(_ message: @autoclosure () -> String) {
+enum DebugLogCategory: String {
+    case focus, sidebarRename, sidebarHover, sidebarEdgeTrap
+}
+
+/// Debug builds only. `log stream --level debug --predicate 'subsystem == "com.gfavaro.winmuxx.debug"'`
+/// shows them; add `AND category == "focus"` for one category.
+func debugLog(_ category: DebugLogCategory, _ message: @autoclosure () -> String) {
     guard isDebug else { return }
-    fputs("[focus-debug] \(Date()) \(message())\n", stderr)
-}
-
-func debugWorkspaceSidebarRenameLog(_ message: @autoclosure () -> String) {
-    guard isDebug else { return }
-    fputs("[sidebar-rename-debug] \(Date()) \(message())\n", stderr)
-}
-
-func debugWorkspaceSidebarHoverLog(_ message: @autoclosure () -> String) {
-    guard isDebug, ProcessInfo.processInfo.environment["WINMUX_DEBUG_SIDEBAR_HOVER"] == "1" else { return }
-    fputs("[sidebar-hover-debug] \(Date()) \(message())\n", stderr)
-}
-
-func debugWorkspaceSidebarEdgeTrapLog(_ message: @autoclosure () -> String) {
-    guard isDebug, ProcessInfo.processInfo.environment["WINMUX_DEBUG_SIDEBAR_EDGE_TRAP"] == "1" else { return }
-    fputs("[sidebar-edge-trap-debug] \(Date()) \(message())\n", stderr)
-}
-
-func debugWorkspaceSidebarProjectLog(_ message: @autoclosure () -> String) {
-    guard isDebug, ProcessInfo.processInfo.environment["WINMUX_DEBUG_SIDEBAR_PROJECT"] == "1" else { return }
-    fputs("[sidebar-project-debug] \(Date()) \(message())\n", stderr)
+    let text = message()
+    Logger(subsystem: winMuxAppId, category: category.rawValue).debug("\(text, privacy: .public)")
 }
 
 @inlinable

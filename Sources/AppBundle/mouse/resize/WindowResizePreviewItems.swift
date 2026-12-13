@@ -8,7 +8,7 @@ func windowResizePreviewItems(
     excludingActiveWindowId activeWindowId: UInt32?,
 ) -> [WindowResizePreviewItem] {
     guard !workspace.isEffectivelyEmpty else { return [] }
-    let rect = workspace.workspaceMonitor.visibleRectPaddedByOuterGaps
+    let rect = workspaceTilingRect(workspace)
     let context = WindowResizePreviewLayoutContext(workspace: workspace, weightMap: weightMap)
     var items = windowResizePreviewItems(
         node: workspace.rootTilingContainer,
@@ -103,7 +103,17 @@ private func windowResizePreviewContainerItems(
         )]
     }
     switch container.layout {
-        case .tiles:
+        case .dwindle:
+            let frames = container.dwindleChildFrames(in: physicalRect, gaps: context.resolvedGaps) {
+                context.weightMap.dwindleRatio(for: container, at: $0)
+            }
+            return zip(container.children, frames).flatMap { child, frame in
+                windowResizePreviewItems(
+                    node: child, point: frame.topLeftCorner, width: frame.width, height: frame.height,
+                    virtual: frame, context: context, activeWindowId: activeWindowId,
+                )
+            }
+        case .tiles, .master:
             return windowResizePreviewTileItems(
                 container: container,
                 point: point,
@@ -152,7 +162,7 @@ func windowResizePreviewRenderedTabGroupRect(
         return windowResizePreviewRenderedRect(for: container, proposedRect: proposedGroupRect)
     }
 
-    let tabBarHeight = min(container.windowTabBarHeight, proposedGroupRect.height)
+    let tabBarHeight = min(container.windowTabReservedHeight, proposedGroupRect.height)
     let horizontalInset = windowTabGroupShellHorizontalInset()
     let topInset = tabBarHeight + windowTabGroupShellTopInset()
     let bottomInset = windowTabGroupShellBottomInset()

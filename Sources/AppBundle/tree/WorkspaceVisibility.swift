@@ -29,24 +29,45 @@ func workspaceHasLifecycleWindows(_ workspace: Workspace) -> Bool {
     !workspace.isEffectivelyEmpty || !workspaceOwnedMinimizedWindows(workspace).isEmpty
 }
 
+/// Names of workspaces that own a macOS-minimized window, from one scan of
+/// the minimized container. Checking each workspace against the container
+/// instead made a full sidebar build O(workspaces x minimized windows).
+@MainActor
+func minimizedWindowOwnerWorkspaceNames() -> Set<String> {
+    Set(macosMinimizedWindowsContainer.children.filterIsInstance(of: Window.self).compactMap { window in
+        switch window.layoutReason {
+            case .macos(_, let prevWorkspaceName): prevWorkspaceName
+            case .standard: nil
+        }
+    })
+}
+
+/// Visibility derives from workspace state alone (windows, visibility,
+/// persistence, restoration, retained slots). `focusedWorkspace` is accepted
+/// for call-site symmetry with upstream and is intentionally unused.
 @MainActor
 func isUserFacingWorkspace(_ workspace: Workspace, focusedWorkspace: Workspace? = nil) -> Bool {
-    !workspace.isArchived &&
+    isUserFacingWorkspace(workspace, minimizedOwnerNames: nil)
+}
+
+/// `minimizedOwnerNames` is the precomputed `minimizedWindowOwnerWorkspaceNames()`
+/// set for batch callers; nil scans the minimized container for this one
+/// workspace (preserving the short-circuit for single checks).
+@MainActor
+func isUserFacingWorkspace(_ workspace: Workspace, minimizedOwnerNames: Set<String>?) -> Bool {
+    return !workspace.isArchived &&
         (
             workspaceHasSidebarVisibleWindows(workspace) ||
                 workspace.isVisible ||
                 workspace.isConfiguredPersistent ||
-                !workspaceOwnedMinimizedWindows(workspace).isEmpty ||
+                workspaceIsAwaitingRestoredWindows(workspace.name) ||
+                (minimizedOwnerNames?.contains(workspace.name) ?? !workspaceOwnedMinimizedWindows(workspace).isEmpty) ||
                 workspaceIsRetainedEmptySlot(workspace)
         )
 }
 
 @MainActor
 func userFacingWorkspaces(_ workspaces: [Workspace], focusedWorkspace: Workspace? = nil) -> [Workspace] {
-    workspaces.filter { isUserFacingWorkspace($0, focusedWorkspace: focusedWorkspace) }
-}
-
-@MainActor
-func shouldShowWorkspaceInSidebar(_ workspace: Workspace, currentFocus: LiveFocus, isEditingWorkspace: Bool) -> Bool {
-    isEditingWorkspace || isUserFacingWorkspace(workspace, focusedWorkspace: currentFocus.workspace)
+    let minimizedOwnerNames = minimizedWindowOwnerWorkspaceNames()
+    return workspaces.filter { isUserFacingWorkspace($0, minimizedOwnerNames: minimizedOwnerNames) }
 }

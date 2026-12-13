@@ -46,7 +46,7 @@ func newWindowReturnWorkspace(appPid: Int32, now: Date = .now) -> Workspace? {
           target.appPid == appPid,
           // The user hasn't moved on from where the activation took them
           focus.workspace.id == target.jumpedToWorkspaceId,
-          let workspace = winMuxWorkspaceState.workspaceById[target.workspaceId],
+          let workspace = runtime.workspaces.workspaceById[target.workspaceId],
           !workspace.isArchived,
           workspace.isEffectivelyEmpty
     else { return nil }

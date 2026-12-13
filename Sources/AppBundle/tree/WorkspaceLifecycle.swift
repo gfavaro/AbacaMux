@@ -2,38 +2,8 @@ import AppKit
 import Common
 
 @MainActor
-func switchWorkspaceProject(_ projectId: WorkspaceProjectId, on monitor: Monitor) -> Workspace? {
-    materializePersistedWorkspaceProjects()
-    guard winMuxWorkspaceState.projectsById[projectId] != nil else {
-        debugWorkspaceSidebarProjectLog("switchProjectAbort unknownProject=\(projectId.rawValue)")
-        return nil
-    }
-    let viewportId = MonitorViewportId(monitor)
-    let rememberedWorkspace = winMuxWorkspaceState.monitorViewportsById[viewportId]?
-        .lastActiveWorkspaceByProject[projectId]
-        .flatMap { winMuxWorkspaceState.workspaceById[$0] }
-        .flatMap { workspaceIsAvailableForMonitor($0, monitor: monitor) ? $0 : nil }
-    let workspace = rememberedWorkspace
-        ?? availablePreferredWorkspace(projectId: projectId, monitor: monitor)
-        ?? createBlankWorkspace(projectId: projectId, monitor: monitor)
-    let didSetActive = monitor.setActiveWorkspace(workspace)
-    debugWorkspaceSidebarProjectLog(
-        "switchProject project=\(projectId.rawValue) viewport=\(viewportId.description) remembered=\(rememberedWorkspace?.name ?? "nil") chosen=\(workspace.name) chosenProject=\(workspace.projectId.rawValue) didSetActive=\(didSetActive)"
-    )
-    return didSetActive ? workspace : nil
-}
-
-@MainActor
-func preferredWorkspace(projectId: WorkspaceProjectId, monitor: Monitor) -> Workspace? {
-    projectWorkspaces(projectId: projectId)
-        .filter { !$0.isArchived }
-        .filter { isValidAssignment(workspace: $0, screen: monitor.rect.topLeftCorner) }
-        .first
-}
-
-@MainActor
 func createBlankWorkspace(projectId: WorkspaceProjectId, monitor: Monitor) -> Workspace {
-    let workspace = Workspace.get(byName: nextAutomaticWorkspaceName(projectId: projectId, monitor: monitor))
+    let workspace = Workspace.get(byName: nextAutomaticWorkspaceName(for: monitor))
     workspace.markAsTransientBlank()
     workspace.assignProject(projectId)
     workspace.seedMonitorIfNeeded(monitor)
@@ -44,8 +14,8 @@ func createBlankWorkspace(projectId: WorkspaceProjectId, monitor: Monitor) -> Wo
 func getOrCreateAdjacentBlankWorkspace(projectId: WorkspaceProjectId, monitor: Monitor) -> Workspace {
     let scope = WorkspaceScope(projectId: projectId)
     if let workspaceId = retainedEmptyWorkspaceId(in: scope),
-       let workspace = winMuxWorkspaceState.workspaceById[workspaceId],
-       isValidAssignment(workspace: workspace, screen: monitor.rect.topLeftCorner)
+       let workspace = runtime.workspaces.workspaceById[workspaceId],
+       workspaceIsAvailableForMonitor(workspace, monitor: monitor)
     {
         return workspace
     }
@@ -54,6 +24,7 @@ func getOrCreateAdjacentBlankWorkspace(projectId: WorkspaceProjectId, monitor: M
 
 @MainActor
 func deleteWorkspace(_ workspace: Workspace) throws {
+    adoptPresentedWorkspaceOrder(workspace.projectId)
     let fallback = workspaceFallbackForDeletion(
         excluding: workspace,
         projectId: workspace.projectId,
@@ -69,7 +40,7 @@ func deleteWorkspace(_ workspace: Workspace) throws {
     if focus.workspace == workspace {
         _ = setFocus(to: fallback.toLiveFocus())
     }
-    removeWorkspaceFromRegistry(workspace)
+    removeWorkspaceFromRegistry(workspace, forgetLabel: true)
     checkWorkspaceHierarchyInvariants()
 }
 
@@ -97,9 +68,10 @@ func closestWorkspaceForDeletion(
         orderedWorkspaces(in: projectId),
         focusedWorkspace: focus.workspace,
     )
-        // Project scope spans monitors: a workspace already shown on another display can't become
-        // this display's fallback (setActiveWorkspace refuses a workspace active elsewhere).
-        .filter { $0 === workspace || workspaceIsAvailableForMonitor($0, monitor: monitor) }
+        // A workspace showing on another display cannot take this one's place: activating
+        // it here is refused, which crashed deletion (WinMux issue #45). So is one assigned elsewhere.
+        .filter { $0 === workspace || !runtime.workspaces.isWorkspaceActive($0.id, outside: MonitorViewportId(monitor)) &&
+            !isAssignedElsewhere($0.name, than: monitor) }
     let automaticCandidates = scopedCandidates.filter(\.usesAutomaticDisplayName)
     let candidates = workspace.usesAutomaticDisplayName && automaticCandidates.contains(workspace)
         ? automaticCandidates
@@ -149,9 +121,86 @@ func moveWorkspaceContents(from source: Workspace, to target: Workspace) {
 }
 
 @MainActor
-func removeWorkspaceFromRegistry(_ workspace: Workspace) {
-    clearWorkspaceSidebarLabelIfNeeded(workspace.name)
-    _ = winMuxWorkspaceState.removeWorkspace(workspace)
+/// `forgetLabel` is for the user deleting the workspace; an automatic prune keeps a
+/// configured label for when the workspace comes back.
+func removeWorkspaceFromRegistry(_ workspace: Workspace, forgetLabel: Bool) {
+    if projectWorkspaces(projectId: workspace.projectId).contains(where: { $0.restoredDisplayIndex != nil }) {
+        adoptPresentedWorkspaceOrder(workspace.projectId)
+    }
+    discardPendingRestartWindows(forWorkspace: workspace.name)
+    if forgetLabel || isSidebarDraftWorkspaceName(workspace.name) { clearWorkspaceSidebarLabelIfNeeded(workspace.name) }
+    _ = runtime.workspaces.removeWorkspace(workspace)
+}
+
+/// Makes the live project order match the order shown, then drops the restored numbers.
+/// Numbering is positional, so adopting the presented order into the registry
+/// is all a reorder needs to renumber.
+@MainActor
+func adoptPresentedWorkspaceOrder(_ projectId: WorkspaceProjectId) {
+    guard projectWorkspaces(projectId: projectId).contains(where: { $0.restoredDisplayIndex != nil }) else { return }
+    runtime.workspaces.reorderProjectWorkspaces(projectId,
+        leading: orderedWorkspaces(in: projectId).map(\.id))
+    for survivor in projectWorkspaces(projectId: projectId)
+    where survivor.restoredDisplayIndex != nil {
+        survivor.restoredDisplayIndex = nil
+    }
+}
+
+/// Moves `workspace` to just before `target` in its project's order, or to the end when
+/// `target` is nil.
+///
+/// Persistent semantics (one rule for drag, keyboard, VoiceOver and CLI): a configured
+/// persistent workspace's slot is its index in the project's displayed order, and that
+/// index never changes as a side effect of reordering. Movable workspaces therefore
+/// reorder only within the contiguous movable run they already sit in; a move that
+/// would cross or displace a persistent workspace is refused (false), never partially
+/// applied. Landing immediately before a persistent workspace from above it is fine —
+/// the persistent index is preserved — landing there from below it is not.
+@MainActor
+@discardableResult
+func moveWorkspaceInOrder(_ workspace: Workspace, before target: Workspace?) -> Bool {
+    let projectId = workspace.projectId
+    guard target !== workspace, !workspace.isConfiguredPersistent,
+          target.map({ $0.projectId == projectId && !$0.isArchived }) ?? true
+    else { return false }
+    let displayed = orderedWorkspaces(in: projectId)
+    let before = displayed.map(\.id)
+    var order = before.filter { $0 != workspace.id }
+    let index = target.flatMap { order.firstIndex(of: $0.id) } ?? order.endIndex
+    order.insert(workspace.id, at: index)
+    // A move that changes nothing must not touch order or saved state.
+    guard order != before else { return false }
+    // Refuse any move that shifts a persistent workspace off its fixed index.
+    let persistentIds = Set(displayed.filter(\.isConfiguredPersistent).map(\.id))
+    guard before.enumerated().allSatisfy({ offset, id in
+        !persistentIds.contains(id) || order.firstIndex(of: id) == offset
+    }) else { return false }
+    adoptPresentedWorkspaceOrder(projectId)
+    runtime.workspaces.reorderProjectWorkspaces(projectId, leading: order)
+    schedulePersistedFrozenWorldSave()
+    return orderedWorkspaces(in: projectId).map(\.id) != before
+}
+
+/// Steps `workspace` by `offset` places in the order the sidebar displays (empty
+/// displayed workspaces included, so keyboard/VoiceOver steps match the cards).
+/// False for a zero offset, at either end of the movable run, and for persistent
+/// workspaces — the same fixed-slot rule the drag preview enforces.
+@MainActor
+@discardableResult
+func moveWorkspaceInOrder(_ workspace: Workspace, by offset: Int) -> Bool {
+    guard offset != 0, !workspace.isConfiguredPersistent else { return false }
+    // Steps run over the cards the sidebar actually shows: empty displayed
+    // workspaces count, hidden transient blanks do not.
+    let shown = orderedUserFacingWorkspaces(in: workspace.projectId, focusedWorkspace: focus.workspace)
+    guard let index = shown.firstIndex(of: workspace) else { return false }
+    let destination = index + offset
+    guard shown.indices.contains(destination) else { return false }
+    // The whole path must stay inside the movable run: stepping over (or onto) a
+    // persistent workspace would displace its fixed slot.
+    let crossed = offset < 0 ? shown[destination ... index] : shown[index ... destination]
+    guard crossed.allSatisfy({ !$0.isConfiguredPersistent }) else { return false }
+    let beforeIndex = offset < 0 ? destination : destination + 1
+    return moveWorkspaceInOrder(workspace, before: shown.indices.contains(beforeIndex) ? shown[beforeIndex] : nil)
 }
 
 @MainActor
@@ -177,7 +226,7 @@ func pruneEmptyWorkspaces() {
         if workspace == focusedWorkspaceBeforePrune {
             focusedReplacement = focusReplacementForPrunedWorkspace(workspace) ?? replacement
         }
-        removeWorkspaceFromRegistry(workspace)
+        removeWorkspaceFromRegistry(workspace, forgetLabel: false)
     }
 
     if let focusedReplacement, focus.workspace != focusedReplacement {
@@ -200,10 +249,9 @@ func workspaceShouldSurviveReconciliation(
     retainedEmptyWorkspaceIds: [WorkspaceScope: WorkspaceId],
 ) -> Bool {
     guard !workspace.isArchived else { return false }
-    return workspace.isVisible ||
-        workspaceHasLifecycleWindows(workspace) ||
-        workspace.isConfiguredPersistent ||
-        isPendingNewWindowReturnWorkspace(workspace) ||
+    return workspace.isVisible || workspaceHasLifecycleWindows(workspace) || workspace.isConfiguredPersistent ||
+        workspaceIsAwaitingRestoredWindows(workspace.name) || isPendingNewWindowReturnWorkspace(workspace) ||
+        macosMinimizedWindowsContainer.children.contains { ($0 as? Window)?.minimizedOriginWorkspace === workspace } ||
         projectWorkspaces(projectId: workspace.projectId).filter { !$0.isArchived }.count == 1 ||
         retainedEmptyWorkspaceIds[WorkspaceScope(projectId: workspace.projectId)] == workspace.id
 }
@@ -216,7 +264,7 @@ func replacementWorkspaceForPrunedWorkspace(
     let scope = WorkspaceScope(projectId: workspace.projectId)
     if let retainedWorkspaceId = retainedEmptyWorkspaceIds[scope],
        retainedWorkspaceId != workspace.id,
-       let retainedWorkspace = winMuxWorkspaceState.workspaceById[retainedWorkspaceId],
+       let retainedWorkspace = runtime.workspaces.workspaceById[retainedWorkspaceId],
        workspaceIsAvailableForMonitor(retainedWorkspace, monitor: workspace.workspaceMonitor)
     {
         return retainedWorkspace
@@ -236,79 +284,18 @@ func replacementWorkspaceForPrunedWorkspace(
 }
 
 @MainActor
-func ensureVisibleActiveProjectWorkspaces() {
-    for monitor in monitors where winMuxWorkspaceState.visibleWorkspace(for: monitor) == nil {
-        let viewportId = MonitorViewportId(monitor)
-        let projectId = fallbackProjectIdForMissingActiveWorkspace(on: viewportId)
-        let workspace = availablePreferredWorkspace(projectId: projectId, monitor: monitor)
-            ?? createBlankWorkspace(projectId: projectId, monitor: monitor)
+func ensureVisibleWorkspaces() {
+    for monitor in monitors where runtime.workspaces.visibleWorkspace(for: monitor) == nil {
+        let workspace = availablePreferredWorkspace(projectId: workspaceProjectDefaultId, monitor: monitor)
+            ?? createBlankWorkspace(projectId: workspaceProjectDefaultId, monitor: monitor)
         check(monitor.setActiveWorkspace(workspace))
     }
 }
 
 @MainActor
-private func fallbackProjectIdForMissingActiveWorkspace(on viewportId: MonitorViewportId) -> WorkspaceProjectId {
-    guard let viewport = winMuxWorkspaceState.monitorViewportsById[viewportId] else {
-        return workspaceProjectDefaultId
-    }
-    if let previousProjectId = viewport.previousWorkspaceId.flatMap({ winMuxWorkspaceState.workspaceById[$0]?.projectId }) {
-        return previousProjectId
-    }
-    if let rememberedProjectId = viewport.lastActiveWorkspaceByProject
-        .sorted(by: { $0.key < $1.key })
-        .first(where: { entry in winMuxWorkspaceState.workspaceById[entry.value] != nil })?
-        .key
-    {
-        return rememberedProjectId
-    }
-    return workspaceProjectDefaultId
-}
-
-@MainActor
 func availablePreferredWorkspace(projectId: WorkspaceProjectId, monitor: Monitor) -> Workspace? {
-    orderedWorkspacesForPresentation()
-        .filter { $0.projectId == projectId }
-        .filter { !$0.isArchived }
-        .filter { isValidAssignment(workspace: $0, screen: monitor.rect.topLeftCorner) }
-        .first { workspaceIsAvailableForMonitor($0, monitor: monitor) }
-}
-
-@MainActor
-func workspaceIsAvailableForMonitor(_ workspace: Workspace, monitor: Monitor) -> Bool {
-    isValidAssignment(workspace: workspace, screen: monitor.rect.topLeftCorner) &&
-        (!workspace.isVisible || workspace.workspaceMonitor.rect.topLeftCorner == monitor.rect.topLeftCorner)
-}
-
-@MainActor
-func repairInvalidVisibleWorkspaceAssignments() {
-    let invalidVisibleWorkspaces = winMuxWorkspaceState.monitorViewportsById.compactMap { viewportId, viewport -> Workspace? in
-        guard let workspaceId = viewport.activeWorkspaceId,
-              let workspace = winMuxWorkspaceState.workspaceById[workspaceId],
-              !isValidAssignment(workspace: workspace, screen: viewportId.topLeftCorner)
-        else {
-            return nil
-        }
-        return workspace
-    }
-
-    for workspace in invalidVisibleWorkspaces {
-        if let forceAssignedMonitor = workspace.forceAssignedMonitor {
-            _ = activateWorkspaceOnMonitorPreservingSourceViewport(workspace, targetMonitor: forceAssignedMonitor)
-        }
-    }
-
-    for (viewportId, viewport) in winMuxWorkspaceState.monitorViewportsById {
-        guard let workspaceId = viewport.activeWorkspaceId,
-              let workspace = winMuxWorkspaceState.workspaceById[workspaceId],
-              !isValidAssignment(workspace: workspace, screen: viewportId.topLeftCorner)
-        else {
-            continue
-        }
-        var viewport = viewport
-        viewport.activeWorkspaceId = nil
-        if viewport.previousWorkspaceId == workspaceId {
-            viewport.previousWorkspaceId = nil
-        }
-        winMuxWorkspaceState.monitorViewportsById[viewportId] = viewport
+    orderedWorkspacesForPresentation().first {
+        $0.projectId == projectId && !$0.isArchived && workspaceIsAvailableForMonitor($0, monitor: monitor)
     }
 }
+
