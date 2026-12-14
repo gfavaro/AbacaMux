@@ -1,4 +1,5 @@
 @testable import AppBundle
+import AppKit
 import XCTest
 
 @MainActor
@@ -506,5 +507,63 @@ final class MapaMonitorAssignmentTest: WorkspaceTestCase {
             return XCTFail("force-assigned workspace refuses other displays")
         }
         XCTAssertTrue(external.activeWorkspace === forced, "refusal changes nothing")
+    }
+}
+
+/// Cmd-Tab and friends: the Mapa must get out of the system switcher's
+/// way instead of staying fullscreen on top of the app switched to.
+@MainActor
+final class MapaSystemExitTest: WorkspaceTestCase {
+    func testSystemExitKeyClassification() {
+        // Cmd-Tab / Cmd-Shift-Tab, Cmd-`, Cmd-H, Ctrl+arrows, F3.
+        XCTAssertTrue(mapaSystemExitKey(keyCode: 48, modifierFlags: [.command], character: "\t"))
+        XCTAssertTrue(mapaSystemExitKey(keyCode: 48, modifierFlags: [.command, .shift], character: "\t"))
+        XCTAssertTrue(mapaSystemExitKey(keyCode: 50, modifierFlags: [.command], character: "`"))
+        XCTAssertTrue(mapaSystemExitKey(keyCode: 4, modifierFlags: [.command], character: "h"))
+        XCTAssertTrue(mapaSystemExitKey(keyCode: 4, modifierFlags: [.command, .option], character: "h"))
+        XCTAssertTrue(mapaSystemExitKey(keyCode: 126, modifierFlags: [.control], character: nil))
+        XCTAssertTrue(mapaSystemExitKey(keyCode: 99, modifierFlags: [], character: nil))
+        // Mapa's own keys stay: bare Tab cycles windows, arrows select,
+        // Cmd+R renames, Option+arrows reorganize, alt-cmd-tab is a
+        // workspace binding, not the system switcher.
+        XCTAssertFalse(mapaSystemExitKey(keyCode: 48, modifierFlags: [], character: "\t"))
+        XCTAssertFalse(mapaSystemExitKey(keyCode: 48, modifierFlags: [.shift], character: "\t"))
+        XCTAssertFalse(mapaSystemExitKey(keyCode: 48, modifierFlags: [.command, .option], character: "\t"))
+        XCTAssertFalse(mapaSystemExitKey(keyCode: 124, modifierFlags: [], character: nil))
+        XCTAssertFalse(mapaSystemExitKey(keyCode: 124, modifierFlags: [.option], character: nil))
+        XCTAssertFalse(mapaSystemExitKey(keyCode: 15, modifierFlags: [.command], character: "r"))
+        XCTAssertFalse(mapaSystemExitKey(keyCode: 4, modifierFlags: [], character: "h"))
+    }
+
+    func testExternalActivationClosesMapaButOwnActivationDoesNot() async {
+        let mapa = MapaPanel(loadCards: { [] }, nativePresentation: false)
+        await mapa.show()
+        XCTAssertTrue(mapa.isMapaActive)
+        // show() activates AbacaMux itself; that must not self-close.
+        mapa.handleExternalActivation(pid: NSRunningApplication.current.processIdentifier)
+        XCTAssertTrue(mapa.isMapaActive)
+        mapa.handleExternalActivation(pid: nil)
+        XCTAssertTrue(mapa.isMapaActive)
+        // Cmd-Tab landing on another app closes it, no focus restore.
+        mapa.handleExternalActivation(pid: NSRunningApplication.current.processIdentifier + 1)
+        XCTAssertFalse(mapa.isMapaActive)
+        // Reopening still works after an external close.
+        await mapa.show()
+        XCTAssertTrue(mapa.isMapaActive)
+        mapa.dismissForExternalActivation()
+        XCTAssertFalse(mapa.isMapaActive)
+    }
+
+    func testCmdTabKeyEventClosesMapa() async throws {
+        let mapa = MapaPanel(loadCards: { [] }, nativePresentation: false)
+        await mapa.show()
+        XCTAssertTrue(mapa.isMapaActive)
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command],
+            timestamp: 0, windowNumber: mapa.windowNumber, context: nil,
+            characters: "\t", charactersIgnoringModifiers: "\t",
+            isARepeat: false, keyCode: 48))
+        mapa.sendEvent(event)
+        XCTAssertFalse(mapa.isMapaActive, "Cmd-Tab closes the Mapa and falls through to macOS")
     }
 }

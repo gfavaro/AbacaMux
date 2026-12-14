@@ -8,7 +8,9 @@ private let mapaPanelId = "AbacaMux.mapa"
 /// Opens with the old palette shortcut (the palette fused into it):
 /// typing filters by workspace/app/title, arrows move over cards, Enter
 /// enters the space (or focuses the searched/Tab-selected window), Esc
-/// closes and restores focus. F2 or the pencil renames inline.
+/// closes and restores focus. F2 or the pencil renames inline. App
+/// switches (Cmd-Tab and friends) close it without restoring focus, so
+/// it never fights the system switcher.
 @MainActor
 final class MapaPanel: NSPanelHud {
     static let shared = MapaPanel()
@@ -18,8 +20,16 @@ final class MapaPanel: NSPanelHud {
     private var previousFocusedWindowId: UInt32?
     private let loadCards: @MainActor () async -> [MapaWorkspaceCard]
     var undoStack = MapaUndoStack<MapaUndoEntry>()
+    private var activationObserverTokens: [NSObjectProtocol] = []
 
     func loadCardsForReload() async -> [MapaWorkspaceCard] { await loadCards() }
+
+    isolated deinit {
+        activationObserverTokens.forEach { token in
+            NSWorkspace.shared.notificationCenter.removeObserver(token)
+            NotificationCenter.default.removeObserver(token)
+        }
+    }
     private let nativePresentation: Bool
 
     init(loadCards: (@MainActor () async -> [MapaWorkspaceCard])? = nil,
@@ -34,10 +44,56 @@ final class MapaPanel: NSPanelHud {
         animationBehavior = .none
         backgroundColor = .clear
         applyWinMuxLayer(.overlay)
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        // ignoresCycle keeps the panel out of Cmd-` window cycling; the
+        // activation observers below close it on app switches. Without
+        // them the fullscreen, status-bar-level panel (hidesOnDeactivate
+        // is false for HUD panels) stayed on top of the app Cmd-Tab had
+        // just switched to, which felt like the switcher was broken.
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        installActivationObservers()
         contentView = hostingView
         hostingView.frame = contentView?.bounds ?? .zero
         hostingView.autoresizingMask = [.width, .height]
+    }
+
+    /// Close when the user leaves for another app or Space. Focus is
+    /// deliberately not restored: the switcher/activation already chose
+    /// the next focus, and restoring the pre-Mapa window would fight it.
+    /// Esc keeps its restore-focus semantics; this path is only for
+    /// external activation changes.
+    private func installActivationObservers() {
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        activationObserverTokens.append(workspaceCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main,
+        ) { [weak self] notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let pid = app?.processIdentifier
+            Task { @MainActor in self?.handleExternalActivation(pid: pid) }
+        })
+        activationObserverTokens.append(workspaceCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main,
+        ) { [weak self] _ in
+            Task { @MainActor in self?.dismissForExternalActivation() }
+        })
+        activationObserverTokens.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main,
+        ) { [weak self] _ in
+            Task { @MainActor in self?.dismissForExternalActivation() }
+        })
+    }
+
+    /// Another app became active (Cmd-Tab, Dock click, Mission Control
+    /// pick): close. Our own activation — `show()` activates AbacaMux so
+    /// the search field can take keys — must not close the Mapa it just
+    /// opened.
+    func handleExternalActivation(pid: pid_t?) {
+        guard let pid, pid != NSRunningApplication.current.processIdentifier else { return }
+        dismissForExternalActivation()
+    }
+
+    func dismissForExternalActivation() {
+        guard isMapaActive else { return }
+        dismiss(restoreFocus: false)
     }
 
     func toggle() async {
@@ -214,7 +270,18 @@ final class MapaPanel: NSPanelHud {
                 beginRename(card)
                 return
             }
-            if handleReorganizeKey(event) { return }
+            // System exits (Cmd-Tab, Cmd-H, Mission Control keys) close
+            // the Mapa and fall through to super, so macOS still runs
+            // the switch/hide. Most never reach the app — WindowServer
+            // takes them first — which is why the activation observers
+            // above are the primary path; this covers the ones that do
+            // arrive, and keeps the search field from swallowing them
+            // as Tab cycling or text.
+            if mapaSystemExitKey(keyCode: event.keyCode, modifierFlags: event.modifierFlags,
+                                 character: event.charactersIgnoringModifiers) {
+                dismiss(restoreFocus: false)
+            }
+            if isMapaActive, handleReorganizeKey(event) { return }
         }
         super.sendEvent(event)
     }
@@ -334,6 +401,29 @@ private extension NSView {
             if let match = subview as? T ?? subview.firstDescendant(ofType: type) { return match }
         }
         return nil
+    }
+}
+
+/// Keys that hand control back to macOS: Cmd-Tab / Cmd-Shift-Tab (app
+/// switcher), Cmd-` (window cycling), Cmd-H / Cmd-Option-H (hide),
+/// Ctrl+arrows (Mission Control, App Exposé, Space switching) and F3
+/// (Mission Control). The Mapa closes and lets the event through
+/// instead of trapping it in the search field.
+func mapaSystemExitKey(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags,
+                       character: String?) -> Bool {
+    let flags = modifierFlags.intersection([.command, .option, .control, .shift])
+    switch keyCode {
+        case 48: // Tab
+            return flags == [.command] || flags == [.command, .shift]
+        case 50: // `
+            return flags == [.command] || flags == [.command, .shift]
+        case 123, 124, 125, 126: // arrows
+            return flags == [.control]
+        case 99: // F3
+            return flags.isEmpty
+        default:
+            return character?.lowercased() == "h" &&
+                (flags == [.command] || flags == [.command, .option])
     }
 }
 
