@@ -188,7 +188,7 @@ final class MapaPanel: NSPanelHud {
                 swapMonitor: { [weak self] cardId, targetCardId in
                     self?.swapMapaWorkspace(cardId: cardId, with: targetCardId)
                 },
-                create: { [weak self] monitorKey in self?.createMapaWorkspace(monitorKey: monitorKey) },
+                create: { [weak self] entry in self?.createMapaWorkspace(entry: entry) },
                 close: { [weak self] cardId in self?.closeMapaWorkspace(cardId: cardId) },
                 undo: { [weak self] in self?.undoLastMapaAction() },
             ),
@@ -346,7 +346,7 @@ final class MapaPanel: NSPanelHud {
             return true
         }
         if flags == [.command], key == "n" {
-            createMapaWorkspace()
+            createMapaWorkspace(entry: .keyboard)
             return true
         }
         if flags == [.command], event.keyCode == 51 || event.keyCode == 117 {

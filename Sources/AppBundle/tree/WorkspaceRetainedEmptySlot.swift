@@ -39,7 +39,8 @@ func retainedEmptyWorkspaceId(in scope: WorkspaceScope) -> WorkspaceId? {
 
 @MainActor
 func workspaceAnchorsEmptySlot(_ workspace: Workspace) -> Bool {
-    workspaceHasLifecycleWindows(workspace) || workspace.isConfiguredPersistent
+    workspaceHasLifecycleWindows(workspace) || workspace.isConfiguredPersistent ||
+        workspace.isUserCreatedEmpty
 }
 
 @MainActor

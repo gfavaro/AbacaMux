@@ -17,8 +17,9 @@ struct MapaActions {
     var reorder: @MainActor (String, String?) -> Void = { _, _ in }
     var assignMonitor: @MainActor (String, String) -> Void = { _, _ in }
     var swapMonitor: @MainActor (String, String) -> Void = { _, _ in }
-    /// Display key to create on; nil means the selected card's display.
-    var create: @MainActor (String?) -> Void = { _ in }
+    /// Create a new empty workspace; the entry point picks the display
+    /// (ghost/header button: main, Cmd+N: selected card's display).
+    var create: @MainActor (MapaCreateEntry) -> Void = { _ in }
     var close: @MainActor (String) -> Void = { _ in }
     var undo: @MainActor () -> Void = {}
 }

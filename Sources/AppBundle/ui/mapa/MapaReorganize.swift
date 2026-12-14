@@ -133,13 +133,6 @@ struct MapaUndoStack<Element> {
     mutating func clear() { entries.removeAll() }
 }
 
-/// Which display a Mapa create lands on: the ghost passes its own
-/// (main) display explicitly; Cmd+N and the header button pass nothing
-/// and create on the selected card's display.
-func mapaCreateTargetMonitorKey(explicit: String?, selectedCardMonitorKey: String?) -> String? {
-    explicit ?? selectedCardMonitorKey
-}
-
 // MARK: - Panel reorganize actions
 
 struct MapaUndoEntry {
@@ -321,40 +314,33 @@ extension MapaPanel {
         }
     }
 
-    /// Cmd+N / header button create on the selected card's display;
-    /// the ghost passes its own (main) display explicitly.
-    func createMapaWorkspace(monitorKey: String? = nil) {
-        let key = mapaCreateTargetMonitorKey(explicit: monitorKey,
-                                             selectedCardMonitorKey: model.selectedCard?.monitorKey)
-        let targetMonitor = key.flatMap { key in
-            sortedMonitors.first { mapaMonitorKey($0) == key }
-        } ?? focus.workspace.workspaceMonitor
-        let existingIds = Set(model.cards.map(\.id))
+    /// Ghost and header button create on the main display; Cmd+N
+    /// creates on the selected card's display (see MapaCreateEntry).
+    /// The new card is selected with its rename field open, so the
+    /// space can be named — or just left empty — right away.
+    func createMapaWorkspace(entry: MapaCreateEntry) {
+        let selectedCardMonitorKey = model.selectedCard?.monitorKey
+        let monitors = sortedMonitors
         var createdName: String?
         performMapaMutation(description: "Created workspace", onReloaded: { [weak self] in
-            // Select and rename the new space right away.
             guard let self, let createdName else { return }
             Task { @MainActor in
                 await self.reloadCards(selecting: createdName)
                 if let card = self.model.selectedCard, card.id == createdName {
                     self.beginRename(card)
+                } else {
+                    // Never claim success for a card that is not there:
+                    // that silent banner was the original bug's face.
+                    self.model.statusMessage =
+                        "Created workspace \(createdName), but it is not showing in the Mapa."
                 }
             }
         }) {
-            let workspace = getOrCreateAdjacentBlankWorkspace(
-                projectId: workspaceProjectDefaultId,
-                monitor: targetMonitor)
-            let name = workspace.name
-            createdName = name
-            let wasExisting = existingIds.contains(name)
-            guard !wasExisting else { return nil }
-            return MapaUndoEntry(description: "remove created workspace \(name)") {
-                guard let workspace = Workspace.existing(byName: name),
-                      workspace.allLeafWindowsRecursive.isEmpty
-                else { return false }
-                try? deleteWorkspace(workspace)
-                return Workspace.existing(byName: name) == nil
-            }
+            let created = mapaCreateWorkspace(entry: entry,
+                                              selectedCardMonitorKey: selectedCardMonitorKey,
+                                              monitors: monitors)
+            createdName = created.name
+            return created.undoEntry
         }
     }
 

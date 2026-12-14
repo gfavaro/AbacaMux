@@ -57,6 +57,10 @@ struct FrozenWorkspace: Codable, Equatable, Sendable {
     let masterRatio: CGFloat?
     let tabbedLayout: FrozenTabbedLayout?
     let scrollingOffset: CGFloat?
+    /// True only for an empty workspace the user created on purpose
+    /// (Mapa create): it must come back after a restart instead of
+    /// being collected as a stray blank. Absent in older snapshots.
+    let userCreatedEmpty: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case name
@@ -74,6 +78,7 @@ struct FrozenWorkspace: Codable, Equatable, Sendable {
         case masterRatio
         case tabbedLayout
         case scrollingOffset
+        case userCreatedEmpty
     }
 
     @MainActor init(_ workspace: Workspace, assignmentFor window: Window? = nil) {
@@ -89,6 +94,7 @@ struct FrozenWorkspace: Codable, Equatable, Sendable {
         masterRatio = workspace.masterState.ratio
         tabbedLayout = workspace.tabbedState.layout.map(FrozenTabbedLayout.init)
         scrollingOffset = workspace.scrollingState.offset
+        userCreatedEmpty = workspace.isUserCreatedEmpty ? true : nil
         if let window {
             let frozen = FrozenWindow(window)
             let floating = window.parent is Workspace
@@ -125,6 +131,7 @@ struct FrozenWorkspace: Codable, Equatable, Sendable {
         // Lenient, like the arrangement: an unreadable group layout restores as one group.
         tabbedLayout = (try? container.decodeIfPresent(FrozenTabbedLayout.self, forKey: .tabbedLayout)) ?? nil
         scrollingOffset = try container.decodeIfPresent(CGFloat.self, forKey: .scrollingOffset)
+        userCreatedEmpty = try container.decodeIfPresent(Bool.self, forKey: .userCreatedEmpty)
     }
 }
 
@@ -279,6 +286,10 @@ func restoreFrozenWorldIfNeeded(_ frozenWorld: FrozenWorld, newlyDetectedWindow:
                 applyFrozenWindowState(window, frozenWindow)
             }
             try await window.relayoutWindow(on: workspace, forceTile: true)
+        }
+        if frozenWorkspace.userCreatedEmpty == true,
+           workspace.allLeafWindowsRecursive.isEmpty {
+            workspace.lifecycle = .userCreated
         }
     }
 

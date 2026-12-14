@@ -299,14 +299,6 @@ final class MapaTest: XCTestCase {
         XCTAssertNil(mapaGhostMonitorKey(monitors: []))
     }
 
-    func testCreateTargetDisplaySelection() {
-        // Ghost click passes its (main) display explicitly and wins.
-        XCTAssertEqual(mapaCreateTargetMonitorKey(explicit: "0,0", selectedCardMonitorKey: "1512,0"), "0,0")
-        // Cmd+N / header button: selected card's display.
-        XCTAssertEqual(mapaCreateTargetMonitorKey(explicit: nil, selectedCardMonitorKey: "1512,0"), "1512,0")
-        XCTAssertNil(mapaCreateTargetMonitorKey(explicit: nil, selectedCardMonitorKey: nil))
-    }
-
     func testPluralizedCountSingularAtOne() {
         XCTAssertEqual(pluralizedCount(1, "window"), "1 window")
         XCTAssertEqual(pluralizedCount(0, "window"), "0 windows")

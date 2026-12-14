@@ -86,5 +86,12 @@ struct WorkspaceScope: Hashable, Sendable {
 enum WorkspaceLifecycle: String, Codable, Sendable {
     case durable
     case transient
+    /// Created empty on purpose by the user (Mapa ghost, header button,
+    /// Cmd+N). Unlike a transient blank slot, it is a real place in the
+    /// list: it stays user-facing and survives reconciliation while
+    /// empty, until the user closes it or a window joins (then it is an
+    /// ordinary durable workspace). Not a configured persistent
+    /// workspace: no fixed slot, nothing written to the config.
+    case userCreated
     case archived
 }

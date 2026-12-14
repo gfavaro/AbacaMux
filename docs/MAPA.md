@@ -73,9 +73,11 @@ The Mapa is also the reorganizer:
   dropping a window on it creates a brand-new workspace holding it on
   the main display (Option+arrows past the last card keeps the
   window's own display instead).
-- Drag a card header to reorder spaces; the ghost card creates an
-  empty space on the main display, Cmd+N on the selected card's
-  display. Dragging a card onto a card that lives on
+- Drag a card header to reorder spaces; the ghost card and the header
+  "New workspace" button create an empty space on the main display,
+  Cmd+N on the selected card's display. The new card is selected with
+  its rename field open and stays while empty (also across restarts);
+  Cmd+Z removes it while empty. Dragging a card onto a card that lives on
   another display swaps the two workspaces between displays (the
   preview says so before you drop; Cmd+Z swaps back, and a
   force-assigned workspace refuses).

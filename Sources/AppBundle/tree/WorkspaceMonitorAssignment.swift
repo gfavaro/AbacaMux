@@ -133,10 +133,14 @@ private func showWorkspacePreservingSourceViewport(_ workspace: Workspace, on ta
 
 /// Secondary displays retain only their visible slot, plus workspaces configuration assigns
 /// to them. Restoration, new slots and topology changes follow the same rule as explicit moves.
+/// One exception: an empty workspace the user created on a display (Cmd+N on a card there)
+/// keeps that display while it is empty, so its Mapa card stays in the group it was created
+/// in; once a window joins it is ordinary and parks on main when hidden, like the rest.
 @MainActor
 func reconcileSecondaryWorkspaceAssignments() {
     let mainPoint = mainMonitor.rect.topLeftCorner
-    for workspace in Workspace.all where !workspace.isVisible && workspace.forceAssignedMonitor == nil {
+    for workspace in Workspace.all
+    where !workspace.isVisible && workspace.forceAssignedMonitor == nil && !workspace.isUserCreatedEmpty {
         guard let assigned = workspace.assignedMonitor, assigned.rect.topLeftCorner != mainPoint else { continue }
         workspace.preferredMonitorPoint = mainPoint
     }

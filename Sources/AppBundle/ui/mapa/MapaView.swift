@@ -95,31 +95,44 @@ struct MapaView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                 } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: SpacingToken.l) {
-                            ForEach(mapaCardsByMonitor(filtered), id: \.monitorKey) { group in
-                                VStack(alignment: .leading, spacing: SpacingToken.s) {
-                                    if !group.monitorName.isEmpty {
-                                        monitorGroupHeader(group)
-                                    }
-                                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 300, maximum: 420), spacing: SpacingToken.m)],
-                                              alignment: .leading, spacing: SpacingToken.m) {
-                                        ForEach(group.cards) { card in
-                                            cardView(card, selected: model.selectedCard?.id == card.id)
+                    ScrollViewReader { scrollProxy in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: SpacingToken.l) {
+                                ForEach(mapaCardsByMonitor(filtered), id: \.monitorKey) { group in
+                                    VStack(alignment: .leading, spacing: SpacingToken.s) {
+                                        if !group.monitorName.isEmpty {
+                                            monitorGroupHeader(group)
                                         }
-                                        // One ghost, in the main display's
-                                        // group only — never under a non-main
-                                        // group, where it read as creating
-                                        // there while creating on the focused
-                                        // display. Hidden while filtering.
-                                        if model.query.isEmpty, group.monitorKey == ghostMonitorKey {
-                                            ghostCard(monitorKey: group.monitorKey)
+                                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 300, maximum: 420), spacing: SpacingToken.m)],
+                                                  alignment: .leading, spacing: SpacingToken.m) {
+                                            ForEach(group.cards) { card in
+                                                cardView(card, selected: model.selectedCard?.id == card.id)
+                                                    .id(card.id)
+                                            }
+                                            // One ghost, in the main display's
+                                            // group only — never under a non-main
+                                            // group, where it read as creating
+                                            // there while creating on the focused
+                                            // display. Hidden while filtering.
+                                            if model.query.isEmpty, group.monitorKey == ghostMonitorKey {
+                                                ghostCard(monitorKey: group.monitorKey)
+                                            }
                                         }
                                     }
                                 }
                             }
+                            .padding(.bottom, SpacingToken.m)
                         }
-                        .padding(.bottom, SpacingToken.m)
+                        // Keep the selected card on screen: keyboard
+                        // navigation and a just-created card (selected,
+                        // rename open) must never land below the fold.
+                        // No anchor means the smallest scroll that shows it.
+                        .onChange(of: model.selectedCard?.id) { _, cardId in
+                            if let cardId { scrollProxy.scrollTo(cardId) }
+                        }
+                        .onChange(of: model.renamingCardId) { _, cardId in
+                            if let cardId { scrollProxy.scrollTo(cardId) }
+                        }
                     }
                 }
             }
@@ -164,11 +177,11 @@ struct MapaView: View {
             }
             .frame(maxWidth: 520)
             Button {
-                actions.create(model.selectedCard?.monitorKey)
+                actions.create(.headerButton)
             } label: {
                 Label("New workspace", systemImage: "plus")
             }
-            .help("Create a workspace (⌘N)")
+            .help("Create a workspace on the main display")
             if let undoDescription = model.undoDescription {
                 Button {
                     actions.undo()
@@ -283,13 +296,13 @@ struct MapaView: View {
 
     private func ghostCard(monitorKey: String) -> some View {
         Button {
-            actions.create(monitorKey)
+            actions.create(.ghost(monitorKey: monitorKey))
         } label: {
             VStack(spacing: SpacingToken.s) {
                 Image(systemName: "plus").font(.title2)
                 Text(isNewWorkspaceDropTarget ? "Drop to create workspace" : "New workspace")
                     .font(.callout.weight(.semibold))
-                Text(isNewWorkspaceDropTarget ? "The dragged window moves into it" : "⌘N · or drop a window here")
+                Text(isNewWorkspaceDropTarget ? "The dragged window moves into it" : "On the main display · or drop a window here")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .frame(width: 300, height: 120)
@@ -315,7 +328,7 @@ struct MapaView: View {
                                        value: proxy.frame(in: .named("mapa")))
             }
         }
-        .help("Create a workspace (\u{2318}N), or drop a dragged window here to create one holding it")
+        .help("Create a workspace on the main display, or drop a dragged window here to create one holding it")
         .accessibilityLabel("Create a new workspace, or drop a window here to create one holding it")
     }
 

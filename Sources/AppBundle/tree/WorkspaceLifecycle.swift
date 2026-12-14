@@ -10,6 +10,22 @@ func createBlankWorkspace(projectId: WorkspaceProjectId, monitor: Monitor) -> Wo
     return workspace
 }
 
+/// A brand-new empty workspace the user asked for by name (Mapa create).
+/// Never the retained empty slot — that slot is navigation plumbing, may
+/// be showing on another display, and reusing it made "New workspace"
+/// select an old space instead of creating one. Marked user-created so
+/// the light session's post-mutation reconciliation keeps it: a plain
+/// transient blank is pruned there before the Mapa reloads its cards,
+/// which is why creation used to show the banner and no new card.
+@MainActor
+func createExplicitBlankWorkspace(projectId: WorkspaceProjectId, monitor: Monitor) -> Workspace {
+    let workspace = Workspace.get(byName: nextAutomaticWorkspaceName(for: monitor))
+    workspace.markAsUserCreatedEmpty()
+    workspace.assignProject(projectId)
+    workspace.seedMonitorIfNeeded(monitor)
+    return workspace
+}
+
 @MainActor
 func getOrCreateAdjacentBlankWorkspace(projectId: WorkspaceProjectId, monitor: Monitor) -> Workspace {
     let scope = WorkspaceScope(projectId: projectId)
@@ -250,6 +266,7 @@ func workspaceShouldSurviveReconciliation(
 ) -> Bool {
     guard !workspace.isArchived else { return false }
     return workspace.isVisible || workspaceHasLifecycleWindows(workspace) || workspace.isConfiguredPersistent ||
+        workspace.isUserCreatedEmpty ||
         workspaceIsAwaitingRestoredWindows(workspace.name) || isPendingNewWindowReturnWorkspace(workspace) ||
         macosMinimizedWindowsContainer.children.contains { ($0 as? Window)?.minimizedOriginWorkspace === workspace } ||
         projectWorkspaces(projectId: workspace.projectId).filter { !$0.isArchived }.count == 1 ||

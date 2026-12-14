@@ -104,10 +104,10 @@ The Mapa is also the reorganizer: drag a window rectangle onto another
 card — the miniature shows the same intent zones as a real drag (split
 left/right/above/below, swap in the middle, join as tab on top; dropping
 on the card itself appends) — or onto the dashed "+" ghost card, which
-creates a brand-new workspace holding that window (on the window's own
-monitor and project, so it never jumps displays; a tab group moves
-whole). Drag a card header to reorder spaces, use the ghost card or
-Cmd+N to create an empty space, and the × or Cmd+Backspace
+creates a brand-new workspace holding that window on the main display
+(a tab group moves whole). Drag a card header to reorder spaces, use
+the ghost card or the header button to create an empty space on the
+main display, or Cmd+N to create one on the selected card's display, and the × or Cmd+Backspace
 to close one (empty spaces close at once; with windows it asks first and
 the windows move to the neighboring workspace). Keyboard equivalents:
 Tab selects a window, Option+arrows move it to the adjacent card —

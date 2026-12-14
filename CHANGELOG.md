@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Creating a workspace in the Mapa works again. The "+" ghost, the
+  header button and Cmd+N all showed "Created workspace" and then no
+  new card: creation used the transient blank slot, which the
+  post-mutation reconciliation pruned before the Mapa reloaded, so
+  selection and rename had nothing to land on. A workspace created on
+  purpose is now a real empty place in the list — selected, rename
+  open, scrolled into view, kept while empty (also across restarts),
+  never reusing the retained navigation slot. The ghost and the
+  header button create on the main display; Cmd+N creates on the
+  selected card's display and the card stays in that group while
+  empty. Cmd+Z still removes it while empty, and once a window joins
+  it behaves like any other workspace. No config key changed; the
+  header button's tooltip now says it creates on the main display
+  instead of claiming to be Cmd+N.
+
 - Compact chrome, sized for mouse and keyboard rather than touch. The tab
   bar's default height drops from 36 to 30 and its floor from 28 to 24
   (an explicit `height` in the config still wins), pills cap at 22pt tall

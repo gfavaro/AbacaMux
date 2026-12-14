@@ -396,6 +396,9 @@ func preparePersistedFrozenWorldForStartup(_ envelope: PersistedFrozenWorldEnvel
             let workspace = Workspace.get(byName: saved.name)
             workspace.assignProject(saved.projectId)
             workspace.restoreNamingStyle(saved.namingStyle)
+            if saved.userCreatedEmpty == true {
+                workspace.lifecycle = .userCreated
+            }
             // Folded (non-Default) projects keep names/order/windows, but
             // their saved numbers could collide in the flat list; numbering
             // is positional there. Default workspaces restore exactly.

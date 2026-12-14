@@ -160,6 +160,16 @@ extension Workspace {
     }
 
     @MainActor
+    func markAsUserCreatedEmpty() {
+        markAsAutomaticallyNamed()
+        lifecycle = .userCreated
+    }
+
+    var isUserCreatedEmpty: Bool {
+        lifecycle == .userCreated
+    }
+
+    @MainActor
     func markAsAutomaticallyNamed() {
         namingStyle = .automatic
     }
@@ -171,7 +181,10 @@ extension Workspace {
 
     @MainActor
     func refreshEmptyLifecycle() {
-        if workspaceHasLifecycleWindows(self), lifecycle == .transient {
+        // Once a window joins, a blank slot — transient or explicitly
+        // created — is an ordinary workspace; emptying and hiding it
+        // later collects it like any other.
+        if workspaceHasLifecycleWindows(self), lifecycle == .transient || lifecycle == .userCreated {
             lifecycle = .durable
         }
     }
@@ -183,7 +196,9 @@ extension Workspace {
 
     @MainActor
     var isOrdinaryEmptySlot: Bool {
-        !workspaceHasLifecycleWindows(self) && !isConfiguredPersistent
+        // A user-created empty workspace is not the retained navigation
+        // slot: it must never be reused as a fallback/adjacent blank.
+        !workspaceHasLifecycleWindows(self) && !isConfiguredPersistent && !isUserCreatedEmpty
     }
 
     var usesAutomaticDisplayName: Bool {
