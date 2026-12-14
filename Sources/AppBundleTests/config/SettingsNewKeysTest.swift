@@ -26,6 +26,11 @@ final class SettingsNewKeysTest: XCTestCase {
         XCTAssertEqual(config.followAppActivation.excludeApps, ["com.apple.finder"])
     }
 
+    func testLabsShakeSettingsWriteParsesBack() {
+        let config = write("", [("labs", "shake-to-toggle-tiling", "true")])
+        XCTAssertTrue(config.labsShakeToToggleTilingEnabled)
+    }
+
     func testMapaSettingsWritesParseBack() {
         let config = write("", [
             ("mapa", "rename-shortcut", "'cmd-shift-r'"),
