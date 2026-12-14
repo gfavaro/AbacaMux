@@ -138,11 +138,6 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
                 }
                 }
             }
-            SettingsSection("Mouse and trackpad") {
-                ForEach(windowMouseGestures(shakeEnabled: config.labsShakeToToggleTilingEnabled, labsEnabled: labsScrollingMinimap), id: \.gesture) { item in
-                    LabeledContent(item.gesture) { Text(item.effect).multilineTextAlignment(.trailing) }
-                }
-            }
             SettingsSection("Window tabs") {
                 SettingsTabGroupPreview(enabled: tabEnabled)
                 SettingsToggle(.tabEnabled, isOn: $tabEnabled, help: "Display browser-like tabs for stacked windows. A Tabbed workspace always shows its bar, since that is how you switch windows there, even with this off.") { persistConfig(section: "window-tabs", key: "enabled", value: tabEnabled ? "true" : "false") }
@@ -305,7 +300,7 @@ private func minimumSizeDescription(_ size: CGSize) -> String {
     return "\(width) × \(height)"
 }
 
-/// The pointer and trackpad gestures AbacaMux responds to, listed on Settings → Windows.
+/// The pointer and trackpad gestures AbacaMux responds to, listed on Settings → Gestures.
 /// They have no controls of their own, so they were only discoverable from the README.
 func windowMouseGestures(shakeEnabled: Bool, labsEnabled: Bool = true) -> [(gesture: String, effect: String)] {
     var gestures: [(gesture: String, effect: String)] = [

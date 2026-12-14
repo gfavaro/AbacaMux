@@ -54,7 +54,7 @@ struct ShortcutGeneralSettingsView: View, SettingsPersisting {
                     } onChange: { persistRootString("switch-pill-size", switchPillSize.rawValue) }
                 }
             }
-            DisclosureGroup("Advanced and diagnostics", isExpanded: $showsAdvanced) {
+            DisclosureGroup("Advanced", isExpanded: $showsAdvanced) {
                 SettingsToggle(.noopBeep, isOn: $noopBeep, help: "Beep when a shortcut finds nothing to do, like focus with no neighbouring window.") {
                     persistRootBool("noop-beep", noopBeep)
                 }
@@ -66,18 +66,6 @@ struct ShortcutGeneralSettingsView: View, SettingsPersisting {
                         persistRootBool("auto-reload-config", autoReloadConfig)
                     }
                 }
-                SettingsSection("Troubleshooting") {
-                    HStack {
-                        VStack(alignment: .leading, spacing: SpacingToken.xxs) {
-                            Text("Diagnostics")
-                            Text("Permissions, displays and tiling state, with a button to copy the report for a bug report.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("Diagnostics…") { DiagnosticsWindowController.shared.show() }
-                    }
-                }
-                SettingsActivitySection()
             }
             SettingsDisplaysView(model: model, displays: displays, onGeneral: {}, embedded: true)
         }

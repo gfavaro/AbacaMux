@@ -95,3 +95,47 @@ final class SettingsReorganizationTest: XCTestCase {
         XCTAssertTrue(SettingsSidebarItem.configuration.isAdvanced)
     }
 }
+
+/// Settings phase 2: About & Doctor pane (Diagnostics/Activity out of
+/// General), Mouse and trackpad reference moved Windows → Gestures.
+/// Old and new search terms must both find them; no TOML key changed.
+@MainActor
+final class SettingsPhaseTwoTest: XCTestCase {
+    func testAboutDoctorPaneSearchableByOldAndNewTerms() {
+        func pages(_ query: String) -> [SettingsSidebarItem] {
+            settingsPageSearchResults(query, pages: SettingsSidebarItem.allCases)
+        }
+        for query in ["about", "doctor", "diagnostics", "version", "troubleshooting", "activity"] {
+            XCTAssertTrue(pages(query).contains(.about), "\(query) finds About & Doctor")
+        }
+        // Doctor/about also matched Config & Reference before; that
+        // old route keeps working.
+        XCTAssertTrue(pages("doctor").contains(.configuration))
+        XCTAssertEqual(SettingsSidebarItem.about.label, "About & Doctor")
+        XCTAssertFalse(SettingsSidebarItem.about.isAdvanced)
+        XCTAssertEqual(SettingsSidebarItem.restored("about"), .about)
+        // Persisted selections from before phase 2 still restore.
+        XCTAssertEqual(SettingsSidebarItem.restored("general"), .general)
+        XCTAssertEqual(SettingsSidebarItem.restored("gestures"), .gestures)
+    }
+
+    func testMouseAndTrackpadFindableInGesturesAndByOldHome() {
+        func pages(_ query: String) -> [SettingsSidebarItem] {
+            settingsPageSearchResults(query, pages: SettingsSidebarItem.allCases)
+        }
+        for query in ["mouse", "trackpad", "drag"] {
+            XCTAssertTrue(pages(query).contains(.gestures), "\(query) finds Gestures (new home)")
+            XCTAssertTrue(pages(query).contains(.windows), "\(query) still finds Windows & Layout (old home)")
+        }
+        XCTAssertFalse(windowMouseGestures(shakeEnabled: false).isEmpty)
+    }
+
+    func testAboutVersionLine() {
+        XCTAssertEqual(aboutVersionLine(version: "0.7.0", build: "2026121408", commit: "abc1234"),
+                       "Version 0.7.0 (2026121408) · abc1234")
+        XCTAssertEqual(aboutVersionLine(version: "0.0.0-SNAPSHOT", build: nil, commit: "SNAPSHOT"),
+                       "Version 0.0.0-SNAPSHOT")
+        XCTAssertEqual(aboutVersionLine(version: "0.7.0", build: "", commit: "abc1234"),
+                       "Version 0.7.0 · abc1234")
+    }
+}

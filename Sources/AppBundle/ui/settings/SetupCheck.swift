@@ -106,11 +106,6 @@ enum FirstRunOnboarding {
         pending && !dismissed
     }
 
-    @MainActor static var shouldShow: Bool {
-        shouldShow(pending: UserDefaults.standard.bool(forKey: pendingKey),
-                   dismissed: UserDefaults.standard.bool(forKey: dismissedKey))
-    }
-
     @MainActor static func markPending() {
         guard !isUnitTest else { return }
         UserDefaults.standard.set(true, forKey: pendingKey)

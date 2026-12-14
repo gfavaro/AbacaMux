@@ -99,6 +99,7 @@ enum SettingsSidebarItem: String, Hashable, Identifiable, CaseIterable {
     case windows
     case gestures
     case labs
+    case about
     case automation
     case configuration
 
@@ -116,6 +117,7 @@ enum SettingsSidebarItem: String, Hashable, Identifiable, CaseIterable {
             case .gestures: "Gestures"
             case .appearance: "Appearance"
             case .labs: "Labs"
+            case .about: "About & Doctor"
             case .automation: "Automation"
             case .configuration: "Config & Reference"
         }
@@ -124,14 +126,15 @@ enum SettingsSidebarItem: String, Hashable, Identifiable, CaseIterable {
     /// One-line job description shown under the selected page's title.
     var summary: String {
         switch self {
-            case .general: "Management state, startup, setup checks, diagnostics, and display assignments."
+            case .general: "Management state, startup, setup checks, and display assignments."
             case .shortcuts: "Keyboard bindings and presets."
             case .workspaces: "Workspace order, persistent slots, and workspace shortcuts."
             case .mapa: "The fullscreen workspace overview: opening gesture and rename shortcut."
-            case .windows: "New windows, default layout, spacing, tabs, and pointer behavior."
-            case .gestures: "Three-finger workspace swipes and trackpad behavior."
+            case .windows: "New windows, default layout, spacing, and tabs."
+            case .gestures: "Three-finger workspace swipes, mouse and trackpad gestures."
             case .appearance: "Theme, borders, menu bar, and motion."
             case .labs: "Experimental features, off by default: Scrolling, swipe scrub, dimming, and more."
+            case .about: "Version, diagnostics (Doctor), and activity recording."
             case .automation: "Window rules and event hooks."
             case .configuration: "Changed from defaults, raw TOML editor, and searchable configuration reference."
         }
@@ -148,12 +151,13 @@ enum SettingsSidebarItem: String, Hashable, Identifiable, CaseIterable {
         switch self {
             case .shortcuts: ["keyboard hotkeys bindings presets modifier keys"]
             case .general: ["monitor display assignment workspace resolution connected screen lone window width fullscreen per display"]
-            case .windows: ["mouse trackpad drag hover labs experimental"]
+            case .windows: ["mouse trackpad drag hover labs experimental"] // old home of Mouse and trackpad
             case .mapa: ["overview palette sidebar workspace gesture rename workspaces"]
-            case .gestures: ["swipe trackpad three finger workspace-swipe workspaces mapa"]
+            case .gestures: ["swipe trackpad three finger workspace-swipe workspaces mapa mouse drag hover pointer"]
             case .labs: ["experimental scrolling minimap swipe scrub center floats dim inactive focus follows mouse shake windows layout"]
             case .workspaces: ["persistent slots order gesture mapa"]
-            case .configuration: ["changed from defaults diff reset toml editor reference doctor about"]
+            case .configuration: ["changed from defaults diff reset toml editor reference doctor about"] // doctor/about lived here and in General
+            case .about: ["about doctor diagnostics version build troubleshooting activity recording general"]
             default: []
         }
     }
@@ -168,6 +172,7 @@ enum SettingsSidebarItem: String, Hashable, Identifiable, CaseIterable {
             case .gestures: "hand.draw"
             case .appearance: "paintpalette"
             case .labs: "flask"
+            case .about: "info.circle"
             case .automation: "gearshape.2"
             case .configuration: "doc.text"
         }
@@ -218,7 +223,7 @@ struct ShortcutSettingsView: View {
         }
     }
 
-    private let sidebarItems: [SettingsSidebarItem] = [.general, .workspaces, .mapa, .windows, .gestures, .appearance, .shortcuts, .labs, .automation, .configuration]
+    private let sidebarItems: [SettingsSidebarItem] = [.general, .workspaces, .mapa, .windows, .gestures, .appearance, .shortcuts, .labs, .about, .automation, .configuration]
 
     var body: some View {
         let hasSearchQuery = !settingsSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -333,6 +338,8 @@ struct ShortcutSettingsView: View {
                         SettingsGesturesPane(model: model)
                     case .labs:
                         SettingsLabsView(model: model)
+                    case .about:
+                        SettingsAboutDoctorPane()
                     case .appearance:
                         ShortcutAppearanceSettingsView(model: model)
 
@@ -623,6 +630,7 @@ struct SettingsMapaPane: View {
 /// and must stay on different axes.
 struct SettingsGesturesPane: View {
     var model: ShortcutSettingsModel
+    @SettingsDraft("labs.scrolling-minimap", load: { config.labsScrollingMinimapEnabled }) private var labsScrollingMinimap: Bool
 
     var body: some View {
         Form {
@@ -631,6 +639,13 @@ struct SettingsGesturesPane: View {
             }
             Section("Mapa gesture") {
                 SettingsDescription("The three-finger swipe that opens the Mapa is set in Settings \u{2192} Mapa. Keep it on the other axis from workspace swipes.")
+            }
+            // Moved from Windows & Layout: reference only, no controls,
+            // so there is no TOML key behind this list.
+            Section("Mouse and trackpad") {
+                ForEach(windowMouseGestures(shakeEnabled: config.labsShakeToToggleTilingEnabled, labsEnabled: labsScrollingMinimap), id: \.gesture) { item in
+                    LabeledContent(item.gesture) { Text(item.effect).multilineTextAlignment(.trailing) }
+                }
             }
         }
         .formStyle(.grouped)
