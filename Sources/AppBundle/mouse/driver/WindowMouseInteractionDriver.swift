@@ -12,7 +12,6 @@ final class WindowMouseInteractionDriver {
         let windowId: UInt32
         let subject: WindowDragSubject
         let detachOrigin: TabDetachOrigin
-        let startedInSidebar: Bool
     }
 
     struct ResizeSession: Equatable {

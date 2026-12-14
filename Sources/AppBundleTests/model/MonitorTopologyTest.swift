@@ -59,9 +59,9 @@ final class MonitorTopologyTest: XCTestCase {
             isMain: false,
         )
         setMonitorsForTests([main, secondary])
-        config.workspaceSidebar.enabled = true
-        config.workspaceSidebar.collapsedWidth = 54
-        config.workspaceSidebar.monitor = [.main]
+        config.legacySidebar.enabled = true
+        config.legacySidebar.collapsedWidth = 54
+        config.legacySidebar.monitor = [.main]
         config.gaps = .zero
 
         // Mapa-first: no sidebar surface, so no reserved inset anywhere.
@@ -80,16 +80,15 @@ final class MonitorTopologyTest: XCTestCase {
             isMain: true,
         )
         setMonitorsForTests([main])
-        config.workspaceSidebar.enabled = true
-        config.workspaceSidebar.autoHide = true
-        config.workspaceSidebar.collapsedWidth = 54
+        config.legacySidebar.enabled = true
+        config.legacySidebar.autoHide = true
+        config.legacySidebar.collapsedWidth = 54
         config.gaps = .zero
 
-        XCTAssertEqual(main.workspaceSidebarInset, 0)
         XCTAssertEqual(main.visibleRectPaddedByOuterGaps, main.visibleRect)
     }
 
-    func testAlwaysExpandedWorkspaceSidebarReservesExpandedWidthWithGaps() {
+    func testLegacySidebarKeysReserveNoLayoutInset() {
         let main = MonitorTopologyTestMonitor(
             monitorAppKitNsScreenScreensId: 1,
             name: "Main",
@@ -105,20 +104,18 @@ final class MonitorTopologyTest: XCTestCase {
             isMain: false,
         )
         setMonitorsForTests([main, secondary])
-        config.workspaceSidebar.enabled = true
-        config.workspaceSidebar.autoHide = true
-        config.workspaceSidebar.alwaysExpanded = true
-        config.workspaceSidebar.width = 240
-        config.workspaceSidebar.monitor = [.sequenceNumber(2)]
+        config.legacySidebar.enabled = true
+        config.legacySidebar.autoHide = true
+        config.legacySidebar.alwaysExpanded = true
+        config.legacySidebar.width = 240
+        config.legacySidebar.monitor = [.sequenceNumber(2)]
         config.gaps = Gaps(
             inner: .zero,
             outer: Gaps.Outer(left: 8, bottom: 0, top: 0, right: 10),
         )
 
-        XCTAssertEqual(main.workspaceSidebarInset, 0)
         XCTAssertEqual(main.visibleRectPaddedByOuterGaps.topLeftX, 8)
         XCTAssertEqual(main.visibleRectPaddedByOuterGaps.width, 1902)
-        XCTAssertEqual(secondary.workspaceSidebarInset, 0)
         XCTAssertEqual(secondary.visibleRectPaddedByOuterGaps.topLeftX, 1928)
         XCTAssertEqual(secondary.visibleRectPaddedByOuterGaps.width, 1902)
     }
@@ -139,10 +136,10 @@ final class MonitorTopologyTest: XCTestCase {
             isMain: false,
         )
         setMonitorsForTests([main, secondary])
-        config.workspaceSidebar.monitor = [.main]
+        config.legacySidebar.monitor = [.main]
 
         XCTAssertEqual(
-            config.workspaceSidebar.resolvedMonitors(sortedMonitors: sortedMonitors).map(\.rect.topLeftCorner),
+            config.legacySidebar.resolvedMonitors(sortedMonitors: sortedMonitors).map(\.rect.topLeftCorner),
             [main.rect.topLeftCorner, secondary.rect.topLeftCorner],
         )
     }
@@ -163,9 +160,9 @@ final class MonitorTopologyTest: XCTestCase {
             isMain: false,
         )
         setMonitorsForTests([main, secondary])
-        config.workspaceSidebar.enabled = true
-        config.workspaceSidebar.collapsedWidth = 54
-        config.workspaceSidebar.monitor = [.sequenceNumber(2)]
+        config.legacySidebar.enabled = true
+        config.legacySidebar.collapsedWidth = 54
+        config.legacySidebar.monitor = [.sequenceNumber(2)]
         config.gaps = .zero
 
         XCTAssertEqual(main.visibleRectPaddedByOuterGaps.topLeftX, 0)

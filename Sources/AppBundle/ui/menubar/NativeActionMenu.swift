@@ -59,11 +59,11 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
                 Task { @MainActor in
                     let match = button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) ?? .aqua
                     guard self.appearanceGate.accept(match) else { return }
-                    WorkspaceSidebarPanel.menuBarColorScheme = match == .aqua ? .light : .dark
+                    TrayMenuModel.shared.menuBarColorScheme = match == .aqua ? .light : .dark
                     self.lastIconState = nil
                     self.updateIcon()
                     requestPublicStateUpdate()
-                    WorkspaceSidebarPanel.refreshWallpaperContrast()
+                    TrayMenuModel.shared.wallpaperRefreshGeneration &+= 1
                 }
             }
         }
@@ -336,10 +336,6 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
             addCommand("Back and Forth", script: "workspace-back-and-forth", to: submenu)
         }
         sections[.sendWindow] = addSubmenu("Send Window To", to: menu) { submenu in
-            let search = callbackItem("Search Workspaces…", #selector(searchWindowDestinations))
-            search.isEnabled = TrayMenuModel.shared.isEnabled && focus.windowOrNil?.nodeWorkspace != nil
-            submenu.addItem(search)
-            submenu.addItem(.separator())
             addWorkspaceDestinations(to: submenu, command: ["move-node-to-workspace"], showsCurrent: false)
             submenu.addItem(.separator())
             addCommand("Previous Workspace", script: "move-node-to-workspace prev", to: submenu)
@@ -513,16 +509,11 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
     }
 
     @objc private func searchWindowsPalette() {
-        Task { await SwitcherPalettePanel.shared.toggle() }
+        Task { await MapaPanel.shared.show() }
     }
 
     @objc private func searchWorkspaceNavigation() {
-        Task { await SwitcherPalettePanel.shared.showWorkspaceNavigation() }
-    }
-
-    @objc private func searchWindowDestinations() {
-        guard let window = focus.windowOrNil else { return }
-        Task { await SwitcherPalettePanel.shared.showWindowDestinations(for: window) }
+        Task { await MapaPanel.shared.show() }
     }
 
     @objc private func openSettings() {

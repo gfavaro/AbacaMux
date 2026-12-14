@@ -54,10 +54,10 @@ final class ConfigurationSourceTest: WorkspaceTestCase {
         XCTAssertTrue(migrated.contains("# User config"))
         let parsed = parseConfig(migrated)
         XCTAssertTrue(parsed.errors.isEmpty, "\(parsed.errors)")
-        XCTAssertEqual(parsed.config.workspaceSidebar.chromeStyle, .solid)
+        XCTAssertEqual(parsed.config.legacySidebar.chromeStyle, .solid)
         XCTAssertEqual(try removingRetiredConfigKeys(in: migrated), migrated)
         let explicit = "[workspace-sidebar]\nchrome-style = 'liquid-glass'\nuse-liquid-glass = false\n"
-        XCTAssertEqual(parseConfig(try removingRetiredConfigKeys(in: explicit)).config.workspaceSidebar.chromeStyle, .liquidGlass,
+        XCTAssertEqual(parseConfig(try removingRetiredConfigKeys(in: explicit)).config.legacySidebar.chromeStyle, .liquidGlass,
                        "An explicit chrome-style wins over the alias")
     }
 
@@ -130,8 +130,8 @@ final class ConfigurationSourceTest: WorkspaceTestCase {
         XCTAssertTrue(migrated.contains("# Keep this comment"))
         let parsed = parseConfig(migrated)
         XCTAssertTrue(parsed.errors.isEmpty, "\(parsed.errors)")
-        XCTAssertEqual(parsed.config.workspaceSidebar.chromeStyle, .solid)
-        XCTAssertEqual(parsed.config.workspaceSidebar.frostedTint, .ice)
+        XCTAssertEqual(parsed.config.legacySidebar.chromeStyle, .solid)
+        XCTAssertEqual(parsed.config.legacySidebar.frostedTint, .ice)
         XCTAssertEqual(try removingRetiredConfigKeys(in: migrated), migrated)
 
         // The same tables spelled inline or dotted are stripped too.

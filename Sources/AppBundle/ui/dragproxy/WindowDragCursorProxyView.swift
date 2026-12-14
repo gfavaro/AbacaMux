@@ -1,13 +1,15 @@
 import SwiftUI
 
+let dragProxyAppIconSize: CGFloat = 14
+
 struct WindowDragCursorProxyView: View {
     let label: String
     let isGroup: Bool
-    let preview: WorkspaceSidebarDropPreviewViewModel?
+    let preview: WindowDragDropPreview?
     @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(preview: WorkspaceSidebarDropPreviewViewModel) {
+    init(preview: WindowDragDropPreview) {
         self.label = preview.label
         self.isGroup = preview.isTabGroup
         self.preview = preview
@@ -16,12 +18,12 @@ struct WindowDragCursorProxyView: View {
     var body: some View {
         HStack(spacing: SpacingToken.xs) {
             if let preview, preview.isTabGroup {
-                sidebarIconStack(preview)
+                iconStack(preview)
             } else if let preview, let icon = appIconImage(bundleIdentifier: preview.appBundleIdentifier, bundlePath: preview.appBundlePath) {
                 Image(nsImage: icon)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: workspaceSidebarAppIconSize, height: workspaceSidebarAppIconSize)
+                    .frame(width: dragProxyAppIconSize, height: dragProxyAppIconSize)
                     .cornerRadius(3)
             } else {
                 Image(systemName: isGroup ? "square.stack" : "macwindow")
@@ -56,14 +58,14 @@ struct WindowDragCursorProxyView: View {
         .allowsHitTesting(false)
     }
 
-    private func sidebarIconStack(_ preview: WorkspaceSidebarDropPreviewViewModel) -> some View {
+    private func iconStack(_ preview: WindowDragDropPreview) -> some View {
         HStack(spacing: -3) {
             ForEach(Array(preview.tabItems.prefix(4).enumerated()), id: \.offset) { _, tab in
                 if let icon = appIconImage(bundleIdentifier: tab.appBundleIdentifier, bundlePath: tab.appBundlePath) {
                     Image(nsImage: icon)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .frame(width: workspaceSidebarAppIconSize, height: workspaceSidebarAppIconSize)
+                        .frame(width: dragProxyAppIconSize, height: dragProxyAppIconSize)
                         .cornerRadius(3)
                 }
             }

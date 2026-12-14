@@ -29,9 +29,9 @@ final class SettingsPersistenceRegressionTest: XCTestCase {
                 ], to: text)
                 let parsed = parseConfig(text)
                 XCTAssertTrue(parsed.errors.isEmpty, "\(parsed.errors)")
-                XCTAssertEqual(parsed.config.workspaceSidebar.showDate, date)
-                XCTAssertEqual(parsed.config.workspaceSidebar.showWeekday, weekday)
-                XCTAssertFalse(parsed.config.workspaceSidebar.showClock, "untouched show-clock keeps its canonical default (off)")
+                XCTAssertEqual(parsed.config.legacySidebar.showDate, date)
+                XCTAssertEqual(parsed.config.legacySidebar.showWeekday, weekday)
+                XCTAssertFalse(parsed.config.legacySidebar.showClock, "untouched show-clock keeps its canonical default (off)")
             }
         }
     }

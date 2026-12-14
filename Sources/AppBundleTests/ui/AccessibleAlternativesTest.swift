@@ -19,25 +19,6 @@ final class AccessibleAlternativesTest: XCTestCase {
         XCTAssertNil(windowTabStripMoveTargetIndex(1, by: 1, in: [makeTab(1)]))
     }
 
-    func testTabGroupLabelSpeaksCountOnlyForStacks() {
-        XCTAssertEqual(workspaceSidebarTabGroupAccessibilityLabel(title: "Docs", windowCount: 3), "Docs, 3 tabs")
-        XCTAssertEqual(workspaceSidebarTabGroupAccessibilityLabel(title: "Docs", windowCount: 1), "Docs")
-        XCTAssertEqual(workspaceSidebarTabGroupAccessibilityLabel(title: "", windowCount: 2), "Tab Group, 2 tabs")
-    }
-
-    func testNoSearchMatchesNeedsAFilteringQueryAndAnEmptyPage() {
-        let workspace = WorkspaceSidebarWorkspaceViewModel(
-            name: "coding", projectId: "default", displayName: "Coding", sidebarLabel: "",
-            isGeneratedName: false, monitorScopeId: "main", monitorName: nil,
-            isFocused: true, isVisible: true, items: [],
-        )
-
-        XCTAssertTrue(workspaceSidebarShowsNoSearchMatches(query: "zzz", pageWorkspaces: []))
-        XCTAssertFalse(workspaceSidebarShowsNoSearchMatches(query: "zzz", pageWorkspaces: [workspace]))
-        XCTAssertFalse(workspaceSidebarShowsNoSearchMatches(query: "", pageWorkspaces: []))
-        // Whitespace does not filter, so an empty project is not a failed search.
-        XCTAssertFalse(workspaceSidebarShowsNoSearchMatches(query: "   ", pageWorkspaces: []))
-    }
 }
 
 private func makeTab(_ windowId: UInt32) -> WindowTabItemViewModel {

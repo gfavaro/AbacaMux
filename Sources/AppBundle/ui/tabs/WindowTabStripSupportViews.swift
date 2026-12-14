@@ -21,7 +21,7 @@ struct WindowTabStripScrollFadeMask: View {
 }
 
 struct WindowTabGroupHandleView: View {
-    @SidebarColors var colors
+    @ChromeColors var colors
     let windowId: UInt32?
     let workspaceName: String
 

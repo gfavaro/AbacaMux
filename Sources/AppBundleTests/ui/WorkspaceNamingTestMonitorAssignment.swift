@@ -215,7 +215,7 @@ extension WorkspaceNamingTest {
         Workspace.reconcileWorkspaceState()
 
         XCTAssertTrue(projectWorkspace.isVisible)
-        XCTAssertFalse(workspaceHasSidebarVisibleWindows(projectWorkspace))
+        XCTAssertFalse(workspaceHasVisibleWindows(projectWorkspace))
         XCTAssertTrue(userFacingWorkspaces(Workspace.all, focusedWorkspace: focus.workspace).contains(projectWorkspace))
         XCTAssertTrue(
             userFacingWorkspaces(Workspace.all, focusedWorkspace: focus.workspace).contains(projectWorkspace),

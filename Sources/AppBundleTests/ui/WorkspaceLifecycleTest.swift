@@ -76,7 +76,7 @@ final class WorkspaceLifecycleTest: XCTestCase {
         _ = sourceWorkspace.focusWorkspace()
         Workspace.reconcileWorkspaceState()
 
-        XCTAssertTrue(createWorkspaceFromSidebarDrag(sourceNode: movedWindow, sourceWindow: movedWindow))
+        XCTAssertTrue(moveNodeToNewWorkspaceFromDrag(sourceNode: movedWindow, sourceWindow: movedWindow))
 
         XCTAssertFalse(Workspace.existing(byName: deletedBlank.name) === deletedBlank)
         XCTAssertEqual(movedWindow.nodeWorkspace?.name, "2")
@@ -304,21 +304,17 @@ final class WorkspaceLifecycleTest: XCTestCase {
         XCTAssertTrue(main.setActiveWorkspace(first))
         XCTAssertTrue(secondary.setActiveWorkspace(second))
 
-        let models = await buildWorkspaceSidebarWorkspaceViewModels(
-            currentFocus: focus,
-            workspaceLabels: [:],
-            availableMonitors: sortedMonitors,
-        )
-        let projectModels = Dictionary(uniqueKeysWithValues: models
-            .filter { $0.name == first.name || $0.name == second.name }
-            .map { ($0.name, $0) })
+        let cards = await buildMapaCards()
+        let projectCards = Dictionary(uniqueKeysWithValues: cards
+            .filter { $0.id == first.name || $0.id == second.name }
+            .map { ($0.id, $0) })
 
-        XCTAssertEqual(projectModels[first.name]?.projectId, workspaceProjectDefaultId)
-        XCTAssertEqual(projectModels[second.name]?.projectId, workspaceProjectDefaultId)
-        XCTAssertEqual(projectModels[first.name]?.monitorScopeId, workspaceSidebarMonitorScopeId(for: main))
-        XCTAssertEqual(projectModels[second.name]?.monitorScopeId, workspaceSidebarMonitorScopeId(for: secondary))
-        XCTAssertTrue(projectModels[first.name]?.isVisible == true)
-        XCTAssertTrue(projectModels[second.name]?.isVisible == true)
+        XCTAssertEqual(first.projectId, workspaceProjectDefaultId)
+        XCTAssertEqual(second.projectId, workspaceProjectDefaultId)
+        XCTAssertEqual(projectCards[first.name]?.monitorKey, mapaMonitorKey(main))
+        XCTAssertEqual(projectCards[second.name]?.monitorKey, mapaMonitorKey(secondary))
+        XCTAssertTrue(projectCards[first.name]?.isVisible == true)
+        XCTAssertTrue(projectCards[second.name]?.isVisible == true)
     }
 
     private func emptyUserFacingWorkspaces(in projectId: WorkspaceProjectId) -> [Workspace] {

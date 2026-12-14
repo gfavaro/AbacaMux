@@ -130,7 +130,7 @@ final class MonitorWorkspaceNavigationTest: XCTestCase {
         XCTAssertNotEqual(result.exitCode, 0)
         XCTAssertTrue(result.stderr.joined().contains("workspace-to-monitor-force-assignment doesn't allow it"))
         XCTAssertEqual(displays.map(\.activeWorkspace), [spaces[0], spaces[4], displays[2].activeWorkspace])
-        XCTAssertTrue(focusWorkspaceFromSidebar(spaces[0]))
+        XCTAssertTrue(activateWorkspaceForUser(spaces[0], on: spaces[0].workspaceMonitor))
         let summon = try await parseCommand("summon-workspace 5").cmdOrDie.run(.defaultEnv, .emptyStdin)
         XCTAssertNotEqual(summon.exitCode, 0)
         XCTAssertEqual(displays[1].activeWorkspace, spaces[4])
@@ -446,38 +446,38 @@ final class MonitorWorkspaceNavigationTest: XCTestCase {
         XCTAssertFalse(spaces[2].isVisible)
     }
 
-    func testSidebarFocusesWorkspaceOnItsExistingDisplay() {
-        XCTAssertTrue(focusWorkspaceFromSidebar(spaces[0], targetMonitorScopeId: workspaceSidebarMonitorScopeId(for: displays[1])))
+    func testSelectionFocusesWorkspaceOnItsExistingDisplay() {
+        XCTAssertTrue(activateWorkspaceForUser(spaces[0], on: displays[1]))
         XCTAssertEqual(displays[0].activeWorkspace, spaces[0])
         XCTAssertEqual(displays[1].activeWorkspace, spaces[1])
         XCTAssertEqual(focus.workspace.workspaceMonitor.rect.topLeftCorner, displays[0].rect.topLeftCorner)
     }
 
-    func testSidebarSwitchOfAnotherDisplayFollowsWorkspaceFocus() {
-        XCTAssertTrue(focusWorkspaceFromSidebar(spaces[3], targetMonitorScopeId: workspaceSidebarMonitorScopeId(for: displays[1])))
+    func testSelectionSwitchOfAnotherDisplayFollowsWorkspaceFocus() {
+        XCTAssertTrue(activateWorkspaceForUser(spaces[3], on: displays[1]))
         XCTAssertEqual(displays[1].activeWorkspace, spaces[3])
         XCTAssertEqual(displays[0].activeWorkspace, spaces[0])
         XCTAssertEqual(focus.workspace, spaces[3])
         checkWorkspaceHierarchyInvariants(requireActiveMonitorViewports: true)
     }
 
-    func testSidebarSelectsHiddenOwnedWorkspaceOnItsDisplay() {
+    func testSelectionSelectsHiddenOwnedWorkspaceOnItsDisplay() {
         spaces[3].preferredMonitorPoint = displays[1].rect.topLeftCorner
         XCTAssertFalse(spaces[3].isVisible)
-        XCTAssertTrue(focusWorkspaceFromSidebar(spaces[3], targetMonitorScopeId: workspaceSidebarMonitorScopeId(for: displays[0])))
+        XCTAssertTrue(activateWorkspaceForUser(spaces[3], on: displays[0]))
         XCTAssertEqual(displays[0].activeWorkspace, spaces[0])
         XCTAssertEqual(displays[1].activeWorkspace, spaces[3])
         XCTAssertEqual(focus.workspace, spaces[3])
     }
 
-    func testSidebarSwitchOfTheFocusedDisplayFocusesTheWorkspace() {
-        XCTAssertTrue(focusWorkspaceFromSidebar(spaces[3], targetMonitorScopeId: workspaceSidebarMonitorScopeId(for: displays[0])))
+    func testSelectionSwitchOfTheFocusedDisplayFocusesTheWorkspace() {
+        XCTAssertTrue(activateWorkspaceForUser(spaces[3], on: displays[0]))
         XCTAssertEqual(displays[0].activeWorkspace, spaces[3])
         XCTAssertEqual(focus.workspace, spaces[3])
     }
 
-    func testSidebarFocusesAWorkspaceAlreadyShowingOnAnotherDisplay() {
-        XCTAssertTrue(focusWorkspaceFromSidebar(spaces[1], targetMonitorScopeId: workspaceSidebarMonitorScopeId(for: displays[0])))
+    func testSelectionFocusesAWorkspaceAlreadyShowingOnAnotherDisplay() {
+        XCTAssertTrue(activateWorkspaceForUser(spaces[1], on: displays[0]))
         XCTAssertEqual(displays[0].activeWorkspace, spaces[0])
         XCTAssertEqual(displays[1].activeWorkspace, spaces[1])
         XCTAssertEqual(focus.workspace, spaces[1])
@@ -775,7 +775,7 @@ final class MonitorWorkspaceNavigationTest: XCTestCase {
         try await run("workspace-back-and-forth")
         XCTAssertEqual(displays[0].activeWorkspace, spaces[0])
     }
-    func testSidebarOverrideBringsWorkspaceToDestinationWithoutSwapping() {
+    func testExplicitOverrideBringsWorkspaceToDestinationWithoutSwapping() {
         XCTAssertTrue(activateWorkspaceOnMonitorPreservingSourceViewport(spaces[0], targetMonitor: displays[1]))
         XCTAssertNotEqual(displays[0].activeWorkspace, spaces[1])
         XCTAssertTrue(displays[0].activeWorkspace.isEffectivelyEmpty)
@@ -783,7 +783,7 @@ final class MonitorWorkspaceNavigationTest: XCTestCase {
         XCTAssertFalse(spaces[1].isVisible)
         XCTAssertEqual(displays[1].activeWorkspace, spaces[0])
         XCTAssertEqual(displays[2].activeWorkspace, spaces[4])
-        XCTAssertTrue(focusWorkspaceFromSidebar(spaces[0], targetMonitorScopeId: workspaceSidebarMonitorScopeId(for: displays[1])))
+        XCTAssertTrue(activateWorkspaceForUser(spaces[0], on: displays[1]))
         XCTAssertEqual(focus.workspace, spaces[0])
     }
 

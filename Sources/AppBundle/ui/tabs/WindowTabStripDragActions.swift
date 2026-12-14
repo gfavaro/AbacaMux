@@ -35,7 +35,6 @@ private func startTabStripWindowMove(window: Window, subject: WindowDragSubject,
         windowId: window.windowId,
         subject: subject,
         detachOrigin: detachOrigin,
-        startedInSidebar: false,
         anchorRect: resolvedDraggedWindowAnchorRect(for: window, subject: subject),
         refreshActualRects: true,
     )
@@ -43,6 +42,5 @@ private func startTabStripWindowMove(window: Window, subject: WindowDragSubject,
         windowId: window.windowId,
         subject: subject,
         detachOrigin: detachOrigin,
-        startedInSidebar: false,
     )
 }

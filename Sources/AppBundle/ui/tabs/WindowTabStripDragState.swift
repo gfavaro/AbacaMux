@@ -9,9 +9,8 @@ func isWindowTabStripDragInProgress(
     kind: MouseManipulationKind,
     subject: WindowDragSubject,
     detachOrigin: TabDetachOrigin,
-    startedInSidebar: Bool,
 ) -> Bool {
-    guard kind == .move, !startedInSidebar else { return false }
+    guard kind == .move else { return false }
     return detachOrigin == .tabStrip || subject == .group
 }
 
@@ -21,23 +20,20 @@ func isWindowTabStripDragInProgress() -> Bool {
         kind: getCurrentMouseManipulationKind(),
         subject: getCurrentMouseDragSubject(),
         detachOrigin: getCurrentMouseTabDetachOrigin(),
-        startedInSidebar: getCurrentMouseDragStartedInSidebar(),
     )
 }
 
 func shouldShowCompositedGroupMovePreview(
     subject: WindowDragSubject,
     detachOrigin: TabDetachOrigin = .window,
-    startedInSidebar: Bool,
 ) -> Bool {
-    subject == .group && detachOrigin != .tabStrip && !startedInSidebar
+    subject == .group && detachOrigin != .tabStrip
 }
 
 func shouldShowCompositedGroupMovePreview(session: WindowMouseInteractionDriver.MoveSession) -> Bool {
     shouldShowCompositedGroupMovePreview(
         subject: session.subject,
         detachOrigin: session.detachOrigin,
-        startedInSidebar: session.startedInSidebar,
     )
 }
 

@@ -24,7 +24,7 @@ final class SettingsRefinementTest: WorkspaceTestCase {
         original.displayUUID = "physical-display"
         setMonitorsForTests([original])
         defer { setMonitorsForTests(nil) }
-        XCTAssertEqual(workspaceSidebarMonitor(forDisplayUUID: "PHYSICAL-DISPLAY")?.name, "External")
+        XCTAssertEqual(monitor(forDisplayUUID: "PHYSICAL-DISPLAY")?.name, "External")
         var replacement = TestMonitor(monitorAppKitNsScreenScreensId: 2, name: "Replacement",
             rect: original.rect, visibleRect: original.visibleRect, isMain: true)
         replacement.displayUUID = "different-display"
@@ -33,11 +33,11 @@ final class SettingsRefinementTest: WorkspaceTestCase {
             visibleRect: Rect(topLeftX: 1920, topLeftY: 0, width: 1920, height: 1080), isMain: false)
         moved.displayUUID = original.displayUUID
         setMonitorsForTests([replacement, moved])
-        XCTAssertEqual(workspaceSidebarMonitor(forDisplayUUID: original.displayUUID)?.rect.topLeftCorner, moved.rect.topLeftCorner)
+        XCTAssertEqual(monitor(forDisplayUUID: original.displayUUID)?.rect.topLeftCorner, moved.rect.topLeftCorner)
         setMonitorsForTests([replacement])
-        XCTAssertNil(workspaceSidebarMonitor(forDisplayUUID: original.displayUUID))
-        XCTAssertNil(workspaceSidebarMonitor(forDisplayUUID: nil))
-        XCTAssertNil(workspaceSidebarMonitor(forDisplayUUID: ""))
+        XCTAssertNil(monitor(forDisplayUUID: original.displayUUID))
+        XCTAssertNil(monitor(forDisplayUUID: nil))
+        XCTAssertNil(monitor(forDisplayUUID: ""))
     }
 
     func testUnmappedReferenceSettingsAreDiscoverableInConfiguration() {

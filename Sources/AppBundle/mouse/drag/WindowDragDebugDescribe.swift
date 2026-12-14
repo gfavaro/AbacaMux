@@ -34,10 +34,6 @@ func debugDescribe(_ kind: WindowDragIntentKind) -> String {
             "moveToWorkspace(\(workspaceName))"
         case .moveToWorkspaceZone(let workspaceName, let zone):
             "moveToWorkspaceZone(\(workspaceName), \(zone.rawValue))"
-        case .createWorkspace:
-            "createWorkspace"
-        case .sidebarHover:
-            "sidebarHover"
         case .unavailable:
             "unavailable"
     }

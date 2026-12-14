@@ -46,10 +46,9 @@ config (`resources/default-config.toml`) mirrors them, and a parity test
 keeps the two in sync. Removing a TOML key restores its default — the same
 value the starter file shows. In particular, a config that omits these keys
 gets: `auto-reload-config = true`, `auto-add-new-windows-to-tab-group = true`,
-gaps of 8 (inner) and 12 (outer) on every side, an enabled workspace sidebar
-with `collapsed-width = 50`, `width = 280`, `height-mode = 'standard'`,
-`show-clock = false` and `show-date = false`, and
-`workspace-swipe.enabled = true`. Partial tables fall back per key, so a lone
+gaps of 8 (inner) and 12 (outer) on every side, and
+`workspace-swipe.enabled = true`. The legacy `[workspace-sidebar]` table
+still parses (labels and chrome keys apply; no panel is created). Partial tables fall back per key, so a lone
 `[gaps] inner.horizontal` keeps the other canonical gaps; set values to `0`
 explicitly for borderless tiling.
 
@@ -69,7 +68,7 @@ persistent-workspaces = ['1', '3', '5', '7', 'Code']
 ```
 
 These workspaces remain available when empty and display their configured
-names verbatim. Sidebar labels in `[workspace-sidebar.workspace-labels]`
+names verbatim. Workspace labels in `[workspace-sidebar.workspace-labels]`
 override the displayed label, except a numeric-only label, which is ignored.
 Automatic workspaces are numbered by position among themselves (ADR-017),
 independently of persistent numeric names. Active displays retain a usable
@@ -229,11 +228,10 @@ appearance = 'system' # system, light, or dark
 ```
 
 The same value appears in Settings → Appearance → Theme. It applies to WinMuxX
-windows, the expanded sidebar, palette and tab chrome.
+windows, the Mapa and tab chrome.
 System follows macOS Light/Dark appearance and updates when macOS changes it.
 Light and Dark override the system for WinMuxX. Wallpaper and decorative tint do
-not select the theme of expanded surfaces. The compact rail can still adapt to
-its wallpaper to meet the menu bar. Explicit themes override that adaptation.
+not select the theme.
 Custom solid surface colors retain a contrasting foreground. Reduce Transparency
 and Increase Contrast continue to apply in every theme.
 
@@ -386,7 +384,7 @@ canonical struct defaults mirrored by the starter config.
 | `focus-follows-mouse` | Focus the tiled window under the resting pointer. |
 | `master` | Master layout options, such as main-pane size. |
 | `follow-app-activation` | Follow app activation to its workspace; `exclude-apps` opts apps out. |
-| `persistent-workspaces` | Fixed workspaces that stay available when empty, in sidebar order. |
+| `persistent-workspaces` | Fixed workspaces that stay available when empty, in presentation order. |
 | `exec-on-workspace-change` | Executable plus arguments run on workspace change. |
 | `exec` | Environment for commands; `[exec.env-vars]` sets variables with `${NAME}` interpolation. |
 | `auto-add-new-windows-to-tab-group` | Add new windows to the focused tab group. |

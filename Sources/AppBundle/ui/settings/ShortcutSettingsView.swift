@@ -399,7 +399,7 @@ struct ShortcutCategoryView: View {
                 Section("Workspace availability") {
                     DisclosureGroup("Persistent workspaces", isExpanded: $showsPersistentWorkspaces) {
                     SettingsTextField("Persistent workspaces", id: "persistent-workspaces", text: $persistentWorkspaces,
-                        help: "Comma-separated names in sidebar order, for example 1, 3, 5, Code. These workspaces stay available when empty.") {
+                        help: "Comma-separated names in presentation order, for example 1, 3, 5, Code. These workspaces stay available when empty.") {
                         persistSettingsConfig(section: nil, key: "persistent-workspaces",
                             renderedValue: tomlCommaSeparatedStringArray(persistentWorkspaces), model: model)
                     }

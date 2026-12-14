@@ -6,11 +6,11 @@ not evidence that every proposed change is covered.
 
 | Task | Entry point and owner | Starting test filter | Done when |
 | --- | --- | --- | --- |
-| Sidebar selection or Bring Here | `ui/sidebar/WorkspaceSidebarWorkspaceSection.swift` → `WorkspaceSidebarActionsAdapter.swift` → `WorkspaceSidebarActions.swift`; policy in `tree/WorkspaceMonitorAssignment.swift` | `MonitorWorkspaceNavigationTest`, `WorkspaceSidebarOverrideTest` | Selection and relocation follow the requested semantics; both displays and unrelated workspaces are checked |
+| Mapa selection or explicit relocation | `ui/mapa/MapaPanel.swift` → policy in `tree/WorkspaceMonitorAssignment.swift` | `MonitorWorkspaceNavigationTest`, `MapaTest` | Selection and relocation follow the requested semantics; both displays and unrelated workspaces are checked |
 | Workspace command | `command/impl/WorkspaceCommand.swift`, `MoveWorkspaceToMonitorCommand.swift`, `SummonWorkspaceCommand.swift`; arguments in `Sources/Common/cmdArgs/impl` | `WorkspaceCommandTest`, `SummonWorkspaceCommandTest` | Parsing, execution, failures and no-ops agree; shared ownership policy is reused |
 | Lifecycle or restart | `tree/WorkspaceLifecycle.swift`, `WinMuxWorkspaceState.swift`; trace persistence callers | `WorkspaceRetentionTest`, `RestartWorkspaceTest` | Identity, membership and saved state survive the affected transitions; fixtures never write real user state |
 | Settings save | `ui/settings/SettingsConfigPersistence.swift`, `SettingsSaveQueue.swift`, `ShortcutSettingsModel`; `config/ConfigFileStore.swift` | `SettingsSaveQueueTest`, `ShortcutSettingsConfigEditsTest` | Actual Settings destination writes valid TOML, reloads it and retains drafts on failure |
-| Shared appearance | `ui/core/ChromeAppearance.swift` and the affected sidebar/tab/overlay consumer | `ChromeAppearanceTest`, `WorkspaceSidebarAppearanceTest`, `WindowTabChromeAppearanceTest` | System appearance/accessibility inputs are covered; native materials receive desktop inspection |
+| Shared appearance | `ui/core/ChromeAppearance.swift` and the affected Mapa/tab/overlay consumer | `ChromeAppearanceTest`, `WindowTabChromeAppearanceTest` | System appearance/accessibility inputs are covered; native materials receive desktop inspection |
 | Shortcut recovery | `config/HotkeyBinding.swift`, `SideFilteredHotkeys.swift`; runtime owns hotkey state | `HotkeyRecoveryTest`, `ModeLeaderTest` | Typing and mode transitions work; stale asynchronous work cannot restore obsolete state |
 | New configuration option | `config/parseConfig.swift`, its section parser, `resources/default-config.toml` and schema inventory | `ConfigTest` and relevant section tests; `script/test_config_schema.py` | Parser, defaults, Settings/CLI consumers, schema and current docs agree; existing configurations retain intended meaning |
 | Layout geometry | `layout/layoutRecursive.swift`, `TileLayoutGeometry.swift`, `DwindleLayoutGeometry.swift`; workspace tree owns organization | `TileLayoutGeometryTest`, `LayoutMinimumFitTest`, `SingleWindowGeometryTest` | Unequal sizes, application minima and nested layouts work without moving workspace ownership |
@@ -64,7 +64,7 @@ implementation. Current testing guidance takes precedence over old patterns.
   holds an operation behind a gate, asserts observable order and releases the gate
   in cleanup. Bounded expectations establish completion without guessing via sleeps.
 - **Ownership and rejection:** read `Sources/AppBundleTests/command/MonitorWorkspaceNavigationTest.swift`,
-  especially `testSidebarOverrideBringsWorkspaceToDestinationWithoutSwapping` and
+  especially `testExplicitOverrideBringsWorkspaceToDestinationWithoutSwapping` and
   `testOverrideRefusesToMoveAWorkspaceAssignedElsewhere`. Check
   source, destination and unaffected displays, including rejected operations.
 

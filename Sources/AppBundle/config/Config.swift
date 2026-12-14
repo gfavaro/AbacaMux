@@ -104,7 +104,7 @@ struct Config: ConvenienceCopyable {
     var displayWindowSettings: [WorkspaceDisplayLayout] = []
     var singleWindowAspectRatio: DynamicConfigValue<Double> = .constant(1.5)
     var gaps: Gaps = .default
-    var workspaceSidebar = WorkspaceSidebarConfig()
+    var legacySidebar = LegacySidebarConfig()
     var mapa = MapaConfig()
     var menuBar = MenuBarConfig()
     var windowTabs = WindowTabsConfig()
@@ -133,10 +133,10 @@ enum DefaultContainerOrientation: String {
     case horizontal, vertical, auto
 }
 
-enum WorkspaceSidebarPosition: String, CaseIterable, Sendable { case left, right }
-enum WorkspaceSidebarHeightMode: String, CaseIterable, Sendable { case standard, centered, full }
+enum LegacySidebarPosition: String, CaseIterable, Sendable { case left, right }
+enum LegacySidebarHeightMode: String, CaseIterable, Sendable { case standard, centered, full }
 
-struct WorkspaceSidebarConfig: ConvenienceCopyable, Equatable, Sendable {
+struct LegacySidebarConfig: ConvenienceCopyable, Equatable, Sendable {
     /// Legacy: the sidebar surface is retired (mapa-first). The table still
     /// parses for workspace labels and shared chrome theme keys.
     var enabled: Bool = false
@@ -152,27 +152,27 @@ struct WorkspaceSidebarConfig: ConvenienceCopyable, Equatable, Sendable {
     var showDate: Bool = false
     var showWeekday: Bool = true
     var menuBarBackground = false
-    var frostedTint: WorkspaceSidebarFrostedTint = .automatic
+    var frostedTint: ChromeFrostedTint = .automatic
     // The chrome style is the single surface choice; it decides the effective appearance.
-    var effectiveAppearance: WorkspaceSidebarAppearance { chromeStyle == .solid ? .custom : .system }
+    var effectiveAppearance: ChromeSurfaceKind { chromeStyle == .solid ? .custom : .system }
     var chromeStyle: ChromeStyle = .liquidGlass
     var solidChromeColor: ChromeSolidColor = .midnight
     var solidChromeCustomColor: String = "#191B20"
-    var position: WorkspaceSidebarPosition = .left
+    var position: LegacySidebarPosition = .left
     /// Canonical mode; the optional type only lets programmatic fixtures
     /// express "unset", which geometry treats exactly like `.standard`.
-    var heightMode: WorkspaceSidebarHeightMode? = .standard
+    var heightMode: LegacySidebarHeightMode? = .standard
     var workspaceLabels: [String: String] = [:]
 }
 
-enum WorkspaceSidebarAppearance: String, CaseIterable, Identifiable, Sendable {
+enum ChromeSurfaceKind: String, CaseIterable, Identifiable, Sendable {
     case system
     case custom
 
     var id: String { rawValue }
 }
 
-enum WorkspaceSidebarFrostedTint: String, CaseIterable, Identifiable, Sendable {
+enum ChromeFrostedTint: String, CaseIterable, Identifiable, Sendable {
     case automatic, white, black, cyan, pink, indigo, purple, ice, aurora
 
     var id: String { rawValue }
@@ -307,7 +307,7 @@ struct WindowTabsConfig: ConvenienceCopyable, Equatable, Sendable {
     var height: Int = 36
 }
 
-extension WorkspaceSidebarConfig {
+extension LegacySidebarConfig {
     @MainActor
     func resolvedMonitor(sortedMonitors: [Monitor]) -> Monitor? {
         monitor.lazy

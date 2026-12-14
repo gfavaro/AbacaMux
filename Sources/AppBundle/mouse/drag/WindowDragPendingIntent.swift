@@ -13,7 +13,7 @@ func updatePendingWindowDragIntent(
     subject: WindowDragSubject,
     detachOrigin: TabDetachOrigin,
 ) -> Bool {
-    if detachOrigin != .tabStrip, !getCurrentMouseDragStartedInSidebar() {
+    if detachOrigin != .tabStrip {
         WindowDragCursorProxyPanel.shared.hide()
     }
 
@@ -27,16 +27,16 @@ func updatePendingWindowDragIntent(
             signature: "drag-live:no-destination:source=\(sourceWindow.windowId):subject=\(debugDescribe(subject)):origin=\(detachOrigin):bucket=\(debugDescribeDragPointBucket(mouseLocation))",
             "[drag-live] destination none source=\(sourceWindow.windowId) subject=\(debugDescribe(subject)) origin=\(detachOrigin) mouse=\(debugDescribe(mouseLocation)) bucket=\(debugDescribeDragPointBucket(mouseLocation)); clearing previews"
         )
-        updateSidebarDragFeedback(sourceWindow: sourceWindow, subject: subject, destination: nil)
+        updateDragCursorFeedback(sourceWindow: sourceWindow, subject: subject, destination: nil)
         clearPendingWindowDragIntent()
-        if detachOrigin == .tabStrip || getCurrentMouseDragStartedInSidebar() {
-            showWorkspaceSidebarDragCursorPreview(sourceWindow: sourceWindow, subject: subject, point: mouseLocation)
+        if detachOrigin == .tabStrip {
+            showWindowDragCursorPreview(sourceWindow: sourceWindow, subject: subject, point: mouseLocation)
         }
         return false
     }
-    updateSidebarDragFeedback(sourceWindow: sourceWindow, subject: subject, destination: destination)
-    if detachOrigin == .tabStrip || getCurrentMouseDragStartedInSidebar() {
-        showWorkspaceSidebarDragCursorPreview(sourceWindow: sourceWindow, subject: subject, point: mouseLocation)
+    updateDragCursorFeedback(sourceWindow: sourceWindow, subject: subject, destination: destination)
+    if detachOrigin == .tabStrip {
+        showWindowDragCursorPreview(sourceWindow: sourceWindow, subject: subject, point: mouseLocation)
     }
     return setPendingWindowDragIntent(
         sourceWindowId: sourceWindow.windowId,
@@ -48,7 +48,6 @@ func updatePendingWindowDragIntent(
 
 @MainActor
 func refreshPendingWindowDragIntentFromGlobalMouseDrag() {
-    WorkspaceSidebarPanel.refreshAll()
     guard isLeftMouseButtonDown, getCurrentMouseManipulationKind() == .move else {
         clearPendingWindowDragIntent()
         return
@@ -122,7 +121,6 @@ func setPendingWindowDragIntent(
 
 @MainActor
 func clearPendingWindowDragIntent() {
-    let preservesSidebarDragUI = currentActiveWorkspaceSidebarDrag() != nil
     if let pendingWindowDragIntent {
         logWindowDragIntentIfNeeded(
             signature: "intent-cleared:source=\(pendingWindowDragIntent.sourceWindowId):kind=\(debugDescribe(pendingWindowDragIntent.kind))",
@@ -134,14 +132,9 @@ func clearPendingWindowDragIntent() {
     WindowTabReentryPreviewModel.shared.setIncoming(nil)
     lastWindowDragIntentLogSignature = nil
     setPinnedDraggedWindowId(nil)
-    if !preservesSidebarDragUI {
-        setWorkspaceSidebarDropPreviewIfChanged(nil)
-    }
     WindowDropIntentOverlayPanelController.shared.hide()
     WindowTabStripPanelController.shared.clearHiddenPassiveTabGroupChrome()
-    if !preservesSidebarDragUI {
-        WindowDragCursorProxyPanel.shared.hide()
-    }
+    WindowDragCursorProxyPanel.shared.hide()
     if getCurrentMouseManipulationKind() == .resize, isLeftMouseButtonDown {
         logWindowDragLive("dragIntent.clear preserving resizePreview during active resize manipulated=\(currentlyManipulatedWithMouseWindowId?.description ?? "nil")")
     } else {
@@ -206,9 +199,9 @@ func applyPendingWindowDragIntentIfPossible() -> Bool {
 /// The windows a drop moves, or nil for an intent that changes nothing.
 func windowIdsMovedByDrop(_ kind: WindowDragIntentKind, sourceWindowId: UInt32) -> [UInt32]? {
     switch kind {
-        case .reorderTab, .detachTab, .moveToWorkspace, .moveToWorkspaceZone, .createWorkspace: [sourceWindowId]
+        case .reorderTab, .detachTab, .moveToWorkspace, .moveToWorkspaceZone: [sourceWindowId]
         case .tabStack(let target), .stackSplit(let target, _), .swap(let target): [sourceWindowId, target]
-        case .insertTab, .sidebarHover, .unavailable: nil
+        case .insertTab, .unavailable: nil
     }
 }
 

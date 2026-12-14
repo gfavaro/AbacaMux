@@ -359,7 +359,7 @@ final class ModeHintPanel {
         let effect = effectView
         let header = NSTextField(labelWithString: name)
         header.font = .systemFont(ofSize: TypographyToken.headline, weight: .semibold)
-        header.textColor = mode.indicatorColor.flatMap(workspaceSidebarNSColor(hex:)) ?? .labelColor
+        header.textColor = mode.indicatorColor.flatMap(chromeNSColor(hex:)) ?? .labelColor
 
         // Height budget: the panel sits 16pt above the screen bottom and
         // must never grow past the visible frame. Rows are ~21pt plus the
@@ -422,7 +422,7 @@ final class ModeHintPanel {
             if restartTimeoutBar || timeoutBarKey != barKey || timeoutBar == nil {
                 timeoutBar?.removeFromSuperlayer()
                 let bar = CALayer()
-                bar.backgroundColor = (mode.indicatorColor.flatMap(workspaceSidebarNSColor(hex:)) ?? .labelColor)
+                bar.backgroundColor = (mode.indicatorColor.flatMap(chromeNSColor(hex:)) ?? .labelColor)
                     .withAlphaComponent(hudStyle.increasedContrast ? 0.9 : 0.55).cgColor
                 bar.anchorPoint = CGPoint(x: 0, y: 0)
                 bar.position = CGPoint(x: 12, y: 0)

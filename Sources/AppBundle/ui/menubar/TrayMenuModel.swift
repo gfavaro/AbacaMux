@@ -1,9 +1,9 @@
 import AppKit
 import Common
 import Observation
+import SwiftUI
 
-/// What the menu bar, sidebars and tab strips show, shared by every display. A sidebar's own
-/// state is in its WorkspaceSidebarPanelState.
+/// What the menu bar and tab strips show, shared by every display.
 @Observable
 public final class TrayMenuModel {
     @MainActor public static let shared = TrayMenuModel()
@@ -20,22 +20,10 @@ public final class TrayMenuModel {
     var shortcutHealth: ShortcutHealth = .available
     var shortcutRegistrationRevision: UInt64 = 0
     var workspaces: [WorkspaceViewModel] = []
-    var workspaceSidebarWorkspaces: [WorkspaceSidebarWorkspaceViewModel] = []
-    var workspaceSidebarMonitorScopes: [WorkspaceSidebarMonitorScopeViewModel] = []
-    var workspaceSidebarFocusedMonitorScopeId: String = ""
-    var workspaceSidebarShowsMonitorSelector: Bool = false
-    var workspaceSidebarDropPreview: WorkspaceSidebarDropPreviewViewModel? = nil
-    // One reorder drag at a time (one pointer), so the state itself is shared;
-    // each value carries the monitor scope of the panel the drag is on and
-    // `workspaceSidebarSnapshot` exposes it only to that panel, so other
-    // displays do not shift. Moving storage into per-panel state would need a
-    // cross-panel handoff when the pointer crosses displays mid-drag for no
-    // behavioural gain while a single drag exists.
-    var workspaceSidebarReorderPreview: WorkspaceSidebarReorderPreview? = nil
-    var workspaceSidebarReorderDrag: WorkspaceSidebarReorderDragState? = nil
     var windowTabStrips: [WindowTabStripViewModel] = []
-    var workspaceSidebarTopPadding: CGFloat = 12
-    var workspaceSidebarHoveredWorkspaceName: String? = nil
+    /// The menu bar's resolved light/dark scheme, reported by the status
+    /// item; public state and mode colors read it from here.
+    var menuBarColorScheme: ColorScheme?
     var menuBarConfiguration = MenuBarConfig()
     /// Bumped when the wallpaper changes, so whatever samples it samples again.
     var wallpaperRefreshGeneration: UInt64 = 0
@@ -47,7 +35,7 @@ public final class TrayMenuModel {
     // Effective label, not the raw config entry: a numeric-only label is
     // ignored here exactly as in the sidebar and tooltips, so the tray
     // number never disagrees with the card or title.
-    let customLabel = workspaceSidebarEffectiveLabel(workspace.name, labels: config.workspaceSidebar.workspaceLabels)
+    let customLabel = workspaceEffectiveLabel(workspace.name, labels: config.legacySidebar.workspaceLabels)
     if customLabel?.isEmpty != false,
        let key = workspace.explicitWorkspaceLetter { return key }
     let number = automaticWorkspaceDisplayIndex(workspace, focusedWorkspace: focusedWorkspace)
@@ -84,7 +72,7 @@ public final class TrayMenuModel {
             displayName: workspaceDisplayName($0.name),
             suffix: suffix,
             isFocused: focus.workspace == $0,
-            isEffectivelyEmpty: !workspaceHasSidebarVisibleWindows($0),
+            isEffectivelyEmpty: !workspaceHasVisibleWindows($0),
             isVisible: $0.isVisible,
             hasFullscreenWindows: hasFullscreenWindows,
         )

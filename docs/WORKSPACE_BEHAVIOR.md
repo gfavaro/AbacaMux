@@ -7,16 +7,16 @@ workspaces. Unless stated otherwise, no forced assignment applies.
 
 | Before and action | Expected result | Existing evidence |
 | --- | --- | --- |
-| A on M, B on S; ordinary selection of B requests M | B stays on S and receives focus there | `testSidebarFocusesWorkspaceOnItsExistingDisplay` |
+| A on M, B on S; ordinary selection of B requests M | B stays on S and receives focus there | `testSelectionFocusesWorkspaceOnItsExistingDisplay` |
 | B hidden but owned by S; ordinary selection requests M | B activates on S; ownership is not inferred from the requesting display | `testHiddenWorkspaceSwitchKeepsItsOwningMonitor` in `WorkspaceCommandTest` |
-| A on M, B on S, C on T; explicitly bring A to S | A becomes visible on S; M receives a fallback workspace; B is hidden and returns to M ownership where allowed; T retains C | `testSidebarOverrideBringsWorkspaceToDestinationWithoutSwapping` |
+| A on M, B on S, C on T; explicitly bring A to S | A becomes visible on S; M receives a fallback workspace; B is hidden and returns to M ownership where allowed; T retains C | `testExplicitOverrideBringsWorkspaceToDestinationWithoutSwapping` |
 | A assigned to M in config; explicitly move A to T | Refused; nothing changes | `testOverrideRefusesToMoveAWorkspaceAssignedElsewhere` |
 | C assigned to S in config; WinMuxX starts, then the user shows B on S, then selects C | C starts on S; B may replace it, C stays hidden on S, and selecting C shows it on S again. Moving or summoning C elsewhere is refused | `testStartupShowsAnAssignedWorkspaceWhichStaysOnItsDisplay` |
 | C assigned to S in config; C hidden; select C from M | C shows on S | `testAssignedHiddenWorkspaceActivatesOnItsAssignedDisplay`, `testAnAssignedWorkspaceOpensOnItsDisplayFromAnyDisplay` |
 | B on M; an assignment of B to T is added (reload) | B moves to T and keeps focus; M gets a fallback | `testAnAssignedWorkspaceShowingElsewhereMovesToItsDisplay` |
 | B assigned to a display that is not connected | The assignment constrains nothing until it is | `testAnAssignmentToADisconnectedDisplayConstrainsNothing` |
 | C assigned to S in config; WinMuxX restores a saved arrangement with B on S | B stays on S and C stays hidden there, unless Start workspaces on main display is on | `testARestoredWorldKeepsItsDisplaysWhereAssignmentsAllow` |
-| Activate a sidebar row for a workspace on another display | The row focuses the workspace on its owning display. Bring Here explicitly relocates it | `WorkspaceSidebarWorkspaceSection.swift`; `WorkspaceSidebarOverrideTest` |
+| Activate a Mapa card for a workspace on another display | The card focuses the workspace on its owning display; assigning it to a display in the Mapa explicitly relocates it | `MapaPanel.swift`; `MapaTest` |
 | Disconnect and reconnect a display | Reconcile valid active viewports and preserve surviving display history; do not promise physical restoration beyond tested behavior | `testDisconnectAndReconnectPreservesSurvivingDisplayHistory`; desktop checks still required |
 | B on S; S disconnects and reconnects, possibly elsewhere in the arrangement | S shows B again, matched by display UUID; if the user showed B elsewhere meanwhile, B stays there and S gets a fallback | `testReconnectedDisplayShowsItsWorkspaceAgainEvenWhenRearranged`, `testReconnectedDisplayLeavesItsWorkspaceWhereTheUserShowedItMeanwhile` |
 | A on M, B on S; M and S swap positions in the arrangement | Each display keeps its workspace | `testDisplaysThatSwapPositionsKeepTheirOwnWorkspaces` |
@@ -24,8 +24,8 @@ workspaces. Unless stated otherwise, no forced assignment applies.
 | A window of hidden C is missing after sleep or lock; the user selects B, then the window reappears | It returns to C, not the focused B; B stays selected | `testSelectionWhileWindowIsMissingKeepsItsWorkspaceAndTheSelection` |
 
 Unnamed test classes above refer to `Sources/AppBundleTests/command/MonitorWorkspaceNavigationTest.swift`.
-`WorkspaceCommandTest.swift` is in that directory. `WorkspaceSidebarOverrideTest.swift`
-is under `Sources/AppBundleTests/ui`; sidebar source is under `Sources/AppBundle/ui/sidebar`.
+`WorkspaceCommandTest.swift` is in that directory. `MapaTest.swift`
+is under `Sources/AppBundleTests/ui`; Mapa source is under `Sources/AppBundle/ui/mapa`.
 
 Bringing A back is another explicit move. It does not imply that displaced B
 automatically becomes visible on S. Consult `Sources/AppBundle/tree/WorkspaceMonitorAssignment.swift`
@@ -52,16 +52,16 @@ numbers stay reserved, and custom labels stay with their workspaces. A display m
 keeps the number. When WinMuxX collects an empty automatic workspace, it closes
 the number gap when no fixed workspaces are configured. Fixed workspaces
 keep their assigned slots. Explicit deletion frees a number. Numbers are
-saved across restarts. If an older sidebar label and
+saved across restarts. If an older workspace label and
 a numeric shortcut disagreed, the existing shortcut destination determines the
 number after upgrade.
 
 Numbers are positional (ADR-017): there is no Change Number override. To change
-a workspace's number, reorder it in the sidebar (drag, Move Up/Down, or
-`move-workspace-order`); numbers follow sidebar order. Configured persistent
+a workspace's number, reorder it in the Mapa (drag its card header, or
+`move-workspace-order`); numbers follow presentation order. Configured persistent
 workspaces keep their fixed slot and cannot be crossed or displaced by a reorder.
 
-The sidebar follows the user-defined workspace order. Workspace pickers, swipes,
+The Mapa follows the user-defined workspace order. Workspace pickers, swipes,
 and Next and Previous follow shortcut order. Numeric Go shortcuts come first in numeric order, followed by letter
 shortcuts alphabetically. Without a Go shortcut, the workspace's number or
 label supplies the order. A custom display label does not override its shortcut.

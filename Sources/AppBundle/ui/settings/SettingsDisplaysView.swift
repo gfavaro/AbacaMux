@@ -181,8 +181,8 @@ struct SettingsDisplaysView: View {
                 showsAssignments = true
             }
         }
-        .onChange(of: tray.workspaceSidebarWorkspaces) { displays.refresh() }
-        .onChange(of: tray.workspaceSidebarMonitorScopes) { displays.refresh() }
+        .onChange(of: tray.workspaces) { displays.refresh() }
+        .onChange(of: tray.menuBarDisplayIndicators) { displays.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).receive(on: RunLoop.main)) { _ in displays.refresh() }
         .alert("Remove this assignment?", isPresented: Binding(
             get: { confirmsRemoveName != nil },

@@ -6,8 +6,8 @@ final class WindowTitleBenchmarkTest: XCTestCase {
     func testWindowTitleRefreshBenchmark() async throws {
         try await runScenario(name: "cold", iterations: 1)
         try await runScenario(name: "steady", iterations: 10)
-        // Larger sidebar: catches per-workspace work that scales with the
-        // workspace count (destinations, visibility) hiding at 4 workspaces.
+        // Larger workspace set: catches per-workspace work that scales with
+        // the workspace count hiding at 4 workspaces.
         try await runScenario(name: "large", iterations: 3, workspaceCount: 30)
     }
 
@@ -16,12 +16,7 @@ final class WindowTitleBenchmarkTest: XCTestCase {
         setUpWorkspacesForTests()
 
         TrayMenuModel.shared.isEnabled = true
-        TrayMenuModel.shared.workspaceSidebarWorkspaces = []
         TrayMenuModel.shared.windowTabStrips = []
-        TrayMenuModel.shared.workspaceSidebarTopPadding = 12
-        TrayMenuModel.shared.workspaceSidebarHoveredWorkspaceName = nil
-
-        config.workspaceSidebar.enabled = true
         config.windowTabs.enabled = true
 
         let windowsPerWorkspace = 5
@@ -47,7 +42,6 @@ final class WindowTitleBenchmarkTest: XCTestCase {
 
         let start = DispatchTime.now().uptimeNanoseconds
         for _ in 0 ..< iterations {
-            await updateWorkspaceSidebarModel()
             await updateWindowTabModel()
         }
         let elapsedNanoseconds = DispatchTime.now().uptimeNanoseconds - start
@@ -64,7 +58,9 @@ final class WindowTitleBenchmarkTest: XCTestCase {
         )
         print("WINDOW_TITLE_BENCHMARK \(result.json)")
 
-        XCTAssertEqual(BenchmarkTitleWindow.titleGetCount, workspaceCount * windowsPerWorkspace)
+        // Only the visible workspace's tab group needs titles; hidden
+        // workspaces are not title-fetched on refresh (Mapa loads on open).
+        XCTAssertEqual(BenchmarkTitleWindow.titleGetCount, windowsPerWorkspace)
     }
 }
 

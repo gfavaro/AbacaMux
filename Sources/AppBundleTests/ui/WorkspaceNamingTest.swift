@@ -29,15 +29,12 @@ final class WorkspaceNamingTest: XCTestCase {
         _ = first.focusWorkspace()
         XCTAssertEqual([first, second, third].map { workspaceDisplayName($0.name) },
             ["Workspace 1", "2", "legacy-name"])
-        let rows = await buildWorkspaceSidebarWorkspaceViewModels(currentFocus: focus, workspaceLabels: [:], availableMonitors: monitors)
+        let cards = await buildMapaCards()
         let ids = Set([first.name, second.name, third.name])
-        XCTAssertEqual(rows.filter { ids.contains($0.name) }.map(\.displayName),
-            ["Workspace 1", "Workspace 2", "legacy-name"])
-        XCTAssertTrue(rows.filter { ids.contains($0.name) }.allSatisfy(\.isGeneratedName))
-        let paletteItem = await makeSwitcherPaletteItem(window: second.allLeafWindowsRecursive[0],
-            workspaceName: second.name, focusedWindowId: nil)
-        XCTAssertEqual(paletteItem.workspaceTitle, "Workspace 2")
-        config.workspaceSidebar.workspaceLabels[second.name] = "2"
+        // Mapa cards use workspaceDisplayName: explicit names verbatim.
+        XCTAssertEqual(cards.filter { ids.contains($0.id) }.map(\.displayName),
+            ["Workspace 1", "2", "legacy-name"])
+        config.legacySidebar.workspaceLabels[second.name] = "2"
         // Numeric-only labels are ignored: explicit names still show verbatim.
         XCTAssertEqual(workspaceDisplayName(second.name), "2")
         let empty = Workspace.get(byName: "empty-legacy")
@@ -76,11 +73,9 @@ final class WorkspaceNamingTest: XCTestCase {
         config.modes = shortcutConfig.modes
 
         XCTAssertEqual(workspaceDisplayName(workspace.name), "5") // Explicit names show verbatim; bindings never rename.
-        XCTAssertEqual(sidebarWorkspaceDisplayName(workspace.name, labels: [:], displayIndex: 5), "Workspace 5")
         XCTAssertEqual(workspaceNavigationShortcut(workspace)?.notation, "alt-b")
-        config.workspaceSidebar.workspaceLabels[workspace.name] = "Browser"
+        config.legacySidebar.workspaceLabels[workspace.name] = "Browser"
         XCTAssertEqual(workspaceDisplayName(workspace.name), "Browser")
-        XCTAssertEqual(sidebarWorkspaceDisplayName(workspace.name, labels: [workspace.name: "Browser"], displayIndex: 5), "Browser")
     }
 
     func testRenamedWorkspaceRetainsTomlLabelWhileFallbackTracksRemovalAndOrder() throws {
@@ -91,7 +86,7 @@ final class WorkspaceNamingTest: XCTestCase {
         _ = TestWindow.new(id: 9711, parent: second.rootTilingContainer)
         _ = TestWindow.new(id: 9712, parent: third.rootTilingContainer)
         _ = second.focusWorkspace()
-        try renameWorkspaceForSidebar(workspaceName: third.name, displayName: "Browser")
+        try renameWorkspaceLabel(workspaceName: third.name, displayName: "Browser")
         oldWindow.unbindFromParent()
         removeWorkspaceFromRegistry(first, forgetLabel: true)
         XCTAssertEqual(workspaceDisplayName(second.name), "2")
@@ -100,7 +95,7 @@ final class WorkspaceNamingTest: XCTestCase {
         runtime.workspaces.projectsById[third.projectId]?.workspaceOrder = [third.id, second.id]
         XCTAssertEqual(workspaceDefaultDisplayName(third.name), "legacy-name")
         XCTAssertEqual(workspaceDisplayName(third.name), "Browser")
-        try resetWorkspaceSidebarName(workspaceName: third.name)
+        try resetWorkspaceLabel(workspaceName: third.name)
         XCTAssertEqual(workspaceDisplayName(third.name), "legacy-name")
         XCTAssertEqual(second.name, "2")
         XCTAssertEqual(third.name, "legacy-name")
@@ -141,7 +136,7 @@ final class WorkspaceNamingTest: XCTestCase {
         XCTAssertTrue((1...5).allSatisfy { Workspace.existing(byName: String($0)) != nil })
     }
 
-    func testSidebarNumbersIncludeEmptyPersistentWorkspaces() {
+    func testDisplayNumbersIncludeEmptyPersistentWorkspaces() {
         config.persistentWorkspaces = ["1", "2"]
         materializePersistedWorkspaces()
         let first = Workspace.get(byName: "1")
@@ -154,32 +149,10 @@ final class WorkspaceNamingTest: XCTestCase {
 
         XCTAssertTrue(isUserFacingWorkspace(first, focusedWorkspace: focus.workspace))
         XCTAssertTrue(isUserFacingWorkspace(second, focusedWorkspace: focus.workspace))
-        XCTAssertEqual([first, second, third].map {
-            sidebarWorkspaceDisplayName(
-                $0.name, labels: [:],
-                displayIndex: automaticWorkspaceDisplayIndex($0, focusedWorkspace: focus.workspace)
-            )
-        }, ["Workspace 1", "Workspace 2", "Workspace 3"])
+        XCTAssertEqual([first, second, third].map { workspaceDisplayName($0.name) },
+            ["Workspace 1", "Workspace 2", "Workspace 3"])
         XCTAssertTrue(first.isConfiguredPersistent)
         XCTAssertTrue(second.isConfiguredPersistent)
-    }
-
-    func testSanitizedWorkspaceSidebarHoveredWorkspaceNameClearsDeadWorkspaceReferences() {
-        let sanitized = sanitizedWorkspaceSidebarHoveredWorkspaceName(
-            visibleWorkspaceNames: ["live"],
-            hoveredWorkspaceName: "dead",
-        )
-
-        XCTAssertNil(sanitized)
-    }
-
-    func testSanitizedWorkspaceSidebarHoveredWorkspaceNameKeepsLiveHoverState() {
-        let sanitized = sanitizedWorkspaceSidebarHoveredWorkspaceName(
-            visibleWorkspaceNames: ["live"],
-            hoveredWorkspaceName: "live",
-        )
-
-        XCTAssertEqual(sanitized, "live")
     }
 
     func testAutomaticNumericWorkspaceDisplayNamesCompactLiveWorkspaceSet() {
@@ -307,7 +280,7 @@ final class WorkspaceNamingTest: XCTestCase {
 
         let fallback = workspaceFallbackForDeletion(excluding: three, projectId: three.projectId, monitor: main)
         XCTAssertFalse(fallback === two, "2 is showing on the secondary display")
-        try deleteWorkspaceForSidebar(workspaceName: three.name)
+        try deleteWorkspaceByName(workspaceName: three.name)
 
         XCTAssertNil(Workspace.existing(byName: "3"))
         XCTAssertTrue(runtime.workspaces.visibleWorkspace(for: secondary) === two, "The secondary keeps showing 2")
@@ -324,7 +297,7 @@ final class WorkspaceNamingTest: XCTestCase {
         third.markAsAutomaticallyNamed()
         _ = TestWindow.new(id: 205, parent: third.rootTilingContainer)
 
-        try deleteWorkspaceForSidebar(workspaceName: deleted.name)
+        try deleteWorkspaceByName(workspaceName: deleted.name)
 
         XCTAssertNil(Workspace.existing(byName: deleted.name))
         XCTAssertEqual(
@@ -338,7 +311,7 @@ final class WorkspaceNamingTest: XCTestCase {
         XCTAssertEqual(workspaceDisplayName(third.name), "Workspace 2")
     }
 
-    func testDeletingRestoredWorkspaceFiveRenumbersSixToFiveInSidebar() async throws {
+    func testDeletingRestoredWorkspaceFiveRenumbersSixToFiveInMapa() async throws {
         config.persistentWorkspaces = []
         let workspaces = (1...6).map { number in
             let workspace = Workspace.get(byName: String(number))
@@ -350,13 +323,11 @@ final class WorkspaceNamingTest: XCTestCase {
         _ = workspaces[0].focusWorkspace()
         XCTAssertEqual(workspaceDisplayName(workspaces[5].name), "Workspace 6")
 
-        try deleteWorkspaceForSidebar(workspaceName: workspaces[4].name)
+        try deleteWorkspaceByName(workspaceName: workspaces[4].name)
 
-        let rows = await buildWorkspaceSidebarWorkspaceViewModels(
-            currentFocus: focus, workspaceLabels: [:], availableMonitors: monitors
-        )
+        let cards = await buildMapaCards()
         let survivingNames = Set(workspaces.filter { $0 !== workspaces[4] }.map(\.name))
-        XCTAssertEqual(rows.filter { survivingNames.contains($0.name) }.map(\.displayName),
+        XCTAssertEqual(cards.filter { survivingNames.contains($0.id) }.map(\.displayName),
                        ["Workspace 1", "Workspace 2", "Workspace 3", "Workspace 4", "Workspace 5"])
         XCTAssertEqual(workspaceDisplayName(workspaces[5].name), "Workspace 5")
         XCTAssertTrue(Workspace.existing(byName: "6") === workspaces[5])
@@ -369,12 +340,12 @@ final class WorkspaceNamingTest: XCTestCase {
         let survivor = Workspace.get(byName: "2")
         survivor.markAsAutomaticallyNamed()
         _ = TestWindow.new(id: 207, parent: survivor.rootTilingContainer)
-        try deleteWorkspaceForSidebar(workspaceName: deleted.name)
+        try deleteWorkspaceByName(workspaceName: deleted.name)
 
         XCTAssertEqual(survivor.name, "2")
         _ = survivor.focusWorkspace()
         XCTAssertEqual(workspaceDisplayName(survivor.name), "Workspace 1")
-        XCTAssertNil(config.workspaceSidebar.workspaceLabels[survivor.name])
+        XCTAssertNil(config.legacySidebar.workspaceLabels[survivor.name])
     }
 
     func testAutomaticWorkspaceDisplayNameCompactionPreservesFocus() {
@@ -395,10 +366,10 @@ final class WorkspaceNamingTest: XCTestCase {
 
     func testAutomaticDraftWorkspaceDisplayNamesCompactLiveWorkspaceSet() {
         let first = Workspace.get(byName: "__sidebar_draft_workspace_1")
-        first.markAsSidebarManaged()
+        first.markAsDurableAutomaticallyNamed()
         _ = TestWindow.new(id: 3, parent: first.rootTilingContainer)
         let second = Workspace.get(byName: "__sidebar_draft_workspace_3")
-        second.markAsSidebarManaged()
+        second.markAsDurableAutomaticallyNamed()
         _ = TestWindow.new(id: 4, parent: second.rootTilingContainer)
 
         _ = first.focusWorkspace()
@@ -412,7 +383,7 @@ final class WorkspaceNamingTest: XCTestCase {
         let window = TestWindow.new(id: 5, parent: first.rootTilingContainer)
         _ = first.focusWorkspace()
 
-        XCTAssertTrue(createWorkspaceFromSidebarDrag(sourceNode: window, sourceWindow: window))
+        XCTAssertTrue(moveNodeToNewWorkspaceFromDrag(sourceNode: window, sourceWindow: window))
         XCTAssertNotNil(Workspace.existing(byName: "2"))
         XCTAssertNil(Workspace.existing(byName: "__sidebar_draft_workspace_1"))
         XCTAssertEqual(focus.workspace.name, "1")
@@ -452,32 +423,32 @@ final class WorkspaceNamingTest: XCTestCase {
     }
 
 
-    func testWorkspaceSidebarRenameUsesDisplayLabelWithoutRenamingWorkspaceIdentity() throws {
+    func testWorkspaceRenameUsesDisplayLabelWithoutRenamingWorkspaceIdentity() throws {
         let workspace = Workspace.get(byName: "1")
         workspace.markAsAutomaticallyNamed()
         _ = TestWindow.new(id: 14, parent: workspace.rootTilingContainer)
 
-        try renameWorkspaceForSidebar(workspaceName: workspace.name, displayName: "Code")
+        try renameWorkspaceLabel(workspaceName: workspace.name, displayName: "Code")
 
         XCTAssertEqual(workspace.name, "1")
         XCTAssertEqual(workspaceDisplayName(workspace.name), "Code")
-        XCTAssertEqual(config.workspaceSidebar.workspaceLabels[workspace.name], "Code")
+        XCTAssertEqual(config.legacySidebar.workspaceLabels[workspace.name], "Code")
         XCTAssertTrue(Workspace.existing(byName: "1") === workspace)
         XCTAssertNil(Workspace.existing(byName: "Code"))
     }
 
-    func testResettingWorkspaceNameFromSidebarUsesDefaultDisplayName() throws {
+    func testResettingWorkspaceNameUsesDefaultDisplayName() throws {
         let workspace = Workspace.get(byName: "1")
         workspace.markAsAutomaticallyNamed()
         _ = TestWindow.new(id: 114, parent: workspace.rootTilingContainer)
-        try renameWorkspaceForSidebar(workspaceName: workspace.name, displayName: "Code")
+        try renameWorkspaceLabel(workspaceName: workspace.name, displayName: "Code")
 
-        try resetWorkspaceSidebarName(workspaceName: workspace.name)
+        try resetWorkspaceLabel(workspaceName: workspace.name)
 
         XCTAssertEqual(workspace.name, "1")
         _ = workspace.focusWorkspace()
         XCTAssertEqual(workspaceDisplayName(workspace.name), "Workspace 1")
-        XCTAssertNil(config.workspaceSidebar.workspaceLabels[workspace.name])
+        XCTAssertNil(config.legacySidebar.workspaceLabels[workspace.name])
     }
 
     func testRenamingWorkspaceToDefaultDisplayNameClearsLabel() throws {
@@ -485,13 +456,13 @@ final class WorkspaceNamingTest: XCTestCase {
         workspace.markAsAutomaticallyNamed()
         _ = TestWindow.new(id: 214, parent: workspace.rootTilingContainer)
         _ = workspace.focusWorkspace()
-        try renameWorkspaceForSidebar(workspaceName: workspace.name, displayName: "Code")
+        try renameWorkspaceLabel(workspaceName: workspace.name, displayName: "Code")
 
-        try renameWorkspaceForSidebar(workspaceName: workspace.name, displayName: "Workspace 1")
+        try renameWorkspaceLabel(workspaceName: workspace.name, displayName: "Workspace 1")
 
         XCTAssertEqual(workspace.name, "1")
         XCTAssertEqual(workspaceDisplayName(workspace.name), "Workspace 1")
-        XCTAssertNil(config.workspaceSidebar.workspaceLabels[workspace.name])
+        XCTAssertNil(config.legacySidebar.workspaceLabels[workspace.name])
     }
 
     // Regression: an unchanged-number rename commit (outside click with the
@@ -506,15 +477,14 @@ final class WorkspaceNamingTest: XCTestCase {
             _ = TestWindow.new(id: UInt32(300 + (Int(name) ?? 0)), parent: workspace.rootTilingContainer)
             _ = workspace.focusWorkspace()
 
-            try renameWorkspaceForSidebar(workspaceName: name, displayName: "7")
-            XCTAssertNil(config.workspaceSidebar.workspaceLabels[name], "numeric rename must not store a label for \(name)")
+            try renameWorkspaceLabel(workspaceName: name, displayName: "7")
+            XCTAssertNil(config.legacySidebar.workspaceLabels[name], "numeric rename must not store a label for \(name)")
             XCTAssertEqual(workspaceDisplayName(name), "Workspace \(name)")
 
             // A stored numeric label (hand-edited configs) is ignored at display.
-            config.workspaceSidebar.workspaceLabels[name] = "9"
+            config.legacySidebar.workspaceLabels[name] = "9"
             XCTAssertEqual(workspaceDisplayName(name), "Workspace \(name)")
-            XCTAssertEqual(sidebarWorkspaceDisplayName(name, labels: config.workspaceSidebar.workspaceLabels), "Workspace \(name)")
-            config.workspaceSidebar.workspaceLabels[name] = nil
+            config.legacySidebar.workspaceLabels[name] = nil
         }
     }
 
@@ -523,12 +493,12 @@ final class WorkspaceNamingTest: XCTestCase {
         workspace.markAsAutomaticallyNamed()
         _ = TestWindow.new(id: 214, parent: workspace.rootTilingContainer)
         _ = workspace.focusWorkspace()
-        try renameWorkspaceForSidebar(workspaceName: workspace.name, displayName: "Code")
-        XCTAssertEqual(config.workspaceSidebar.workspaceLabels[workspace.name], "Code")
+        try renameWorkspaceLabel(workspaceName: workspace.name, displayName: "Code")
+        XCTAssertEqual(config.legacySidebar.workspaceLabels[workspace.name], "Code")
 
-        try renameWorkspaceForSidebar(workspaceName: workspace.name, displayName: workspace.name)
+        try renameWorkspaceLabel(workspaceName: workspace.name, displayName: workspace.name)
 
-        XCTAssertNil(config.workspaceSidebar.workspaceLabels[workspace.name])
+        XCTAssertNil(config.legacySidebar.workspaceLabels[workspace.name])
         XCTAssertEqual(workspaceDisplayName(workspace.name), "Workspace 1")
     }
 
@@ -536,8 +506,8 @@ final class WorkspaceNamingTest: XCTestCase {
         let workspace = Workspace.get(byName: "1")
         workspace.markAsAutomaticallyNamed()
 
-        XCTAssertThrowsError(try renameWorkspaceForSidebar(workspaceName: workspace.name, displayName: "  "))
-        XCTAssertNil(config.workspaceSidebar.workspaceLabels[workspace.name])
+        XCTAssertThrowsError(try renameWorkspaceLabel(workspaceName: workspace.name, displayName: "  "))
+        XCTAssertNil(config.legacySidebar.workspaceLabels[workspace.name])
     }
 
     func testDeletingWorkspaceKeepsStableWorkspaceIdsAndRenumbersPositionally() throws {
@@ -547,16 +517,16 @@ final class WorkspaceNamingTest: XCTestCase {
         let second = Workspace.get(byName: "2")
         second.markAsAutomaticallyNamed()
         _ = TestWindow.new(id: 16, parent: second.rootTilingContainer)
-        try renameWorkspaceForSidebar(workspaceName: first.name, displayName: "Code")
+        try renameWorkspaceLabel(workspaceName: first.name, displayName: "Code")
 
-        try deleteWorkspaceForSidebar(workspaceName: first.name)
+        try deleteWorkspaceByName(workspaceName: first.name)
 
         XCTAssertNil(Workspace.existing(byName: "1"))
         XCTAssertTrue(Workspace.existing(byName: "2") === second)
         XCTAssertTrue(firstWindow.nodeWorkspace === second)
         _ = second.focusWorkspace()
         XCTAssertEqual(workspaceDisplayName(second.name), "Workspace 1")
-        XCTAssertNil(config.workspaceSidebar.workspaceLabels[first.name])
+        XCTAssertNil(config.legacySidebar.workspaceLabels[first.name])
     }
 
     func testDeletingFocusedWorkspaceFocusesNextClosestWorkspace() throws {
@@ -571,7 +541,7 @@ final class WorkspaceNamingTest: XCTestCase {
         _ = TestWindow.new(id: 117, parent: next.rootTilingContainer)
         _ = deleted.focusWorkspace()
 
-        try deleteWorkspaceForSidebar(workspaceName: deleted.name)
+        try deleteWorkspaceByName(workspaceName: deleted.name)
 
         XCTAssertTrue(focus.workspace === next)
         XCTAssertTrue(Workspace.existing(byName: "3") === next)
@@ -605,7 +575,7 @@ final class WorkspaceNamingTest: XCTestCase {
         deleted.seedMonitorIfNeeded(main)
         XCTAssertTrue(main.setActiveWorkspace(deleted))
 
-        try deleteWorkspaceForSidebar(workspaceName: deleted.name)
+        try deleteWorkspaceByName(workspaceName: deleted.name)
 
         XCTAssertNil(Workspace.existing(byName: "3"))
         XCTAssertTrue(secondary.activeWorkspace === other)
@@ -621,34 +591,21 @@ final class WorkspaceNamingTest: XCTestCase {
         _ = TestWindow.new(id: 119, parent: deleted.rootTilingContainer)
         _ = deleted.focusWorkspace()
 
-        try deleteWorkspaceForSidebar(workspaceName: deleted.name)
+        try deleteWorkspaceByName(workspaceName: deleted.name)
 
         XCTAssertTrue(focus.workspace === previous)
         XCTAssertTrue(Workspace.existing(byName: "1") === previous)
     }
 
+    // MARK: - Shortcut settings fixture
 
-
-
-
-
-
-
-
-
-
-
-
-
-    // MARK: - Sidebar Go shortcut
-
-    private func goShortcutFixture(_ text: String) -> (ShortcutSettingsModel, () -> String) {
+    private func shortcutFixture(_ text: String) -> (ShortcutSettingsModel, () -> String) {
         var text = text
         config = parseConfig(text).config
         let model = ShortcutSettingsModel(configAccess: SettingsConfigAccess(edit: { transform in
             let edited = try transform(text)
             text = edited
-            return URL(filePath: "/unused-go-shortcut-test-config")
+            return URL(filePath: "/unused-shortcut-test-config")
         }, reload: { _ in
             config = parseConfig(text).config
             return true
@@ -656,70 +613,14 @@ final class WorkspaceNamingTest: XCTestCase {
         return (model, { text })
     }
 
-    private func drainGoShortcutSaves(_ model: ShortcutSettingsModel) async {
-        let done = expectation(description: "go shortcut saves drained")
+    private func drainShortcutSaves(_ model: ShortcutSettingsModel) async {
+        let done = expectation(description: "shortcut saves drained")
         model.saveQueue.enqueue { done.fulfill() }
         await fulfillment(of: [done], timeout: 5)
     }
 
-    func testSidebarGoShortcutRecordsReplacesAndClears() async throws {
-        let (model, text) = goShortcutFixture("[mode.main.binding]\nalt-2 = \"workspace 2\"\n")
-        let workspace = Workspace.get(byName: "5")
-        workspace.markAsAutomaticallyNamed()
-        _ = TestWindow.new(id: 501, parent: workspace.rootTilingContainer)
-
-        setWorkspaceGoShortcut(workspaceName: "5", notation: "alt-w", model: model)
-        await drainGoShortcutSaves(model)
-        XCTAssertTrue(parseConfig(text()).errors.isEmpty, "\(parseConfig(text()).errors)")
-        XCTAssertTrue(text().contains("alt-w = \"workspace --name 5\""), text())
-        XCTAssertEqual(workspaceOwnedGoShortcutNotation(workspaceName: "5", model: model), "alt-w")
-        // The recorded binding pins the internal name, bypassing positional resolution.
-        let namedResult = try await parseCommand("workspace --name 5").cmdOrDie.run(.defaultEnv, .emptyStdin)
-        XCTAssertEqual(namedResult.exitCode, 0)
-        XCTAssertTrue(focus.workspace === workspace)
-        XCTAssertTrue(text().contains("workspace --name 5"), text())
-
-        setWorkspaceGoShortcut(workspaceName: "5", notation: "alt-k", model: model)
-        await drainGoShortcutSaves(model)
-        XCTAssertTrue(text().contains("alt-k = \"workspace --name 5\""), text())
-        XCTAssertFalse(text().contains("alt-w"), text())
-        XCTAssertEqual(workspaceOwnedGoShortcutNotation(workspaceName: "5", model: model), "alt-k")
-
-        setWorkspaceGoShortcut(workspaceName: "5", notation: nil, model: model)
-        await drainGoShortcutSaves(model)
-        // The custom --name binding is gone; the positional template for
-        // the slot (alt-N = "workspace N") is what remains.
-        XCTAssertFalse(text().contains("--name 5"), text())
-        XCTAssertNil(workspaceOwnedGoShortcutNotation(workspaceName: "5", model: model))
-        XCTAssertNil(model.errorMessage)
-    }
-
-    func testSidebarGoShortcutClearRestoresPositionalTemplate() async throws {
-        // No alt-2 template in the fixture config: recording a custom
-        // shortcut must not invent/delete positional bindings, and clearing
-        // it must restore the positional template for the workspace's slot.
-        let (model, text) = goShortcutFixture("[mode.main.binding]\nalt-1 = \"workspace 1\"\n")
-        let workspace = Workspace.get(byName: "5")
-        workspace.markAsAutomaticallyNamed()
-        _ = TestWindow.new(id: 503, parent: workspace.rootTilingContainer)
-
-        setWorkspaceGoShortcut(workspaceName: "5", notation: "alt-w", model: model)
-        await drainGoShortcutSaves(model)
-        XCTAssertTrue(text().contains("alt-w = \"workspace --name 5\""), text())
-        XCTAssertTrue(text().contains("alt-1 = \"workspace 1\""), text())
-
-        // Position at clear time (fixture reloads may materialize slots).
-        let position = try XCTUnwrap(automaticWorkspaceDisplayIndex(workspace, focusedWorkspace: focus.workspace))
-        setWorkspaceGoShortcut(workspaceName: "5", notation: nil, model: model)
-        await drainGoShortcutSaves(model)
-        XCTAssertFalse(text().contains("--name 5"), text())
-        XCTAssertTrue(text().contains("alt-\(position) = \"workspace \(position)\""), text())
-        XCTAssertEqual(workspaceEffectiveGoShortcutNotation(workspaceName: "5", model: model), "alt-\(position)")
-        XCTAssertNil(workspaceOwnedGoShortcutNotation(workspaceName: "5", model: model))
-    }
-
     func testModeBindingEditReplaceClearLeavesMainUntouched() async throws {
-        let (model, text) = goShortcutFixture("""
+        let (model, text) = shortcutFixture("""
             [mode.main.binding]
                 alt-1 = "workspace 1"
             [mode.leader]
@@ -733,36 +634,22 @@ final class WorkspaceNamingTest: XCTestCase {
 
         let quit = try XCTUnwrap(leader.chords.first)
         model.setModeBindingCommand(modeName: "leader", summary: quit, command: "focus left", kind: .chord)
-        await drainGoShortcutSaves(model)
+        await drainShortcutSaves(model)
         XCTAssertTrue(text().contains("[mode.leader.binding]"), text())
         XCTAssertTrue(text().contains("q = \"focus left\""), text())
         XCTAssertTrue(text().contains("alt-1 = \"workspace 1\""), text())
 
         model.addModeBinding(modeName: "leader", notation: "alt-k", command: "focus up", kind: .chord)
-        await drainGoShortcutSaves(model)
+        await drainShortcutSaves(model)
         XCTAssertTrue(text().contains("alt-k = \"focus up\""), text())
         let hits = settingsCustomShortcutSearchResults("alt-k", model: model)
         XCTAssertEqual(hits.first?.modeName, "leader")
 
         let added = try XCTUnwrap(model.modeInfos().first { $0.name == "leader" }?.chords.first { $0.notation == "alt-k" })
         model.deleteModeBinding(modeName: "leader", summary: added, kind: .chord)
-        await drainGoShortcutSaves(model)
+        await drainShortcutSaves(model)
         XCTAssertFalse(text().contains("alt-k"), text())
         XCTAssertNil(model.errorMessage)
-    }
-
-    func testSidebarGoShortcutRefusesNotationBoundElsewhere() async {
-        let (model, text) = goShortcutFixture("[mode.main.binding]\nalt-2 = \"workspace 2\"\n")
-        let workspace = Workspace.get(byName: "5")
-        workspace.markAsAutomaticallyNamed()
-        _ = TestWindow.new(id: 502, parent: workspace.rootTilingContainer)
-
-        setWorkspaceGoShortcut(workspaceName: "5", notation: "alt-2", model: model)
-        await drainGoShortcutSaves(model)
-
-        XCTAssertTrue(text().contains("alt-2 = \"workspace 2\""), text())
-        XCTAssertFalse(text().contains("workspace 5"), text())
-        XCTAssertNil(workspaceOwnedGoShortcutNotation(workspaceName: "5", model: model))
     }
 
 }

@@ -166,7 +166,7 @@ final class Dinky019AdoptionTest: XCTestCase {
 
     func testDisablingClearsDragStateImmediately() async throws {
         TrayMenuModel.shared.isEnabled = true
-        let move = WindowMouseInteractionDriver.MoveSession(windowId: 99004, subject: .window, detachOrigin: .window, startedInSidebar: false)
+        let move = WindowMouseInteractionDriver.MoveSession(windowId: 99004, subject: .window, detachOrigin: .window)
         currentMouseManipulation = .move(move)
         WindowMouseInteractionDriver.shared.session = .move(move)
         let result = try await parseCommand("enable off").cmdOrDie.run(.defaultEnv, .emptyStdin)

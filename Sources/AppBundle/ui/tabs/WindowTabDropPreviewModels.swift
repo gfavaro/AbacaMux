@@ -33,7 +33,6 @@ enum WindowTabDropPreviewStyle: Equatable {
     case stackSplit
     case swap
     case workspaceMove
-    case sidebarWorkspaceMove
 }
 
 enum WindowTabDropPreviewGeometry: Equatable {

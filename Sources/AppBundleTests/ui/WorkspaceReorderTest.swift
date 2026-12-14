@@ -69,7 +69,7 @@ final class WorkspaceReorderTest: WorkspaceTestCase {
         let letter = Workspace.get(byName: "W")
         letter.assignProject(projectId)
         _ = TestWindow.new(id: 9799, parent: letter.rootTilingContainer)
-        config.workspaceSidebar.workspaceLabels[spaces[2].name] = "Work"
+        config.legacySidebar.workspaceLabels[spaces[2].name] = "Work"
 
         XCTAssertTrue(moveWorkspaceInOrder(letter, before: spaces[1]))
         XCTAssertTrue(moveWorkspaceInOrder(spaces[2], before: spaces[0]))
@@ -96,14 +96,12 @@ final class WorkspaceReorderTest: WorkspaceTestCase {
         XCTAssertEqual([spaces[1], spaces[0]].map { indices[$0.id] }, [1, 2])
     }
 
-    func testSidebarShowsReorderedWorkspacesWithTheirNewNumbers() async {
+    func testMapaShowsReorderedWorkspacesWithTheirNewNumbers() async {
         let (projectId, spaces) = makeWorkspaces(3)
         XCTAssertTrue(moveWorkspaceInOrder(spaces[2], before: spaces[0]))
         let names = Set(spaces.map(\.name))
-        let rows = await buildWorkspaceSidebarWorkspaceViewModels(
-            currentFocus: focus, workspaceLabels: [:], availableMonitors: monitors)
-            .filter { names.contains($0.name) }
-        XCTAssertEqual(rows.map(\.name), [spaces[2], spaces[0], spaces[1]].map(\.name))
+        let cards = await buildMapaCards().filter { names.contains($0.id) }
+        XCTAssertEqual(cards.map(\.id), [spaces[2], spaces[0], spaces[1]].map(\.name))
         let indices = automaticWorkspaceDisplayIndices(in: projectId)
         XCTAssertEqual(spaces.map { indices[$0.id] }, [2, 3, 1])
     }

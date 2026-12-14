@@ -3,7 +3,7 @@ func stickyTargetWindow(for sticky: PendingWindowDragIntent) -> Window? {
     switch sticky.kind {
         case .tabStack(let targetWindowId), .insertTab(let targetWindowId, _), .stackSplit(let targetWindowId, _), .swap(let targetWindowId):
             Window.get(byId: targetWindowId)
-        case .reorderTab, .detachTab, .moveToWorkspace, .moveToWorkspaceZone, .createWorkspace, .sidebarHover, .unavailable:
+        case .reorderTab, .detachTab, .moveToWorkspace, .moveToWorkspaceZone, .unavailable:
             nil
     }
 }
@@ -15,7 +15,7 @@ func stickyReferenceRect(targetWindow: Window, previewStyle: WindowTabDropPrevie
             targetWindow.windowDragVisibleRect
         case .stackSplit, .swap:
             targetWindow.moveNode.windowDragVisibleRect
-        case .detach, .workspaceMove, .sidebarWorkspaceMove:
+        case .detach, .workspaceMove:
             nil
     }
 }
@@ -33,7 +33,7 @@ func stickyTargetTrackingRect(targetWindow: Window, previewStyle: WindowTabDropP
             )
         case .stackSplit, .swap:
             return base.expanded(by: 16)
-        case .detach, .workspaceMove, .sidebarWorkspaceMove:
+        case .detach, .workspaceMove:
             return nil
     }
 }

@@ -380,7 +380,6 @@ private func performRefreshSession(
                         )
                     }
                 }
-                await updateWorkspaceSidebarModel()
                 // A newer activation arriving during AX awaits belongs to the next session.
                 if shouldLayoutWorkspaces, pendingActivation == activation {
                     pendingActivation = nil
@@ -442,9 +441,8 @@ private func performLightSession<T>(
                 try await layoutWorkspaces()
                 try checkCancellation()
                 if focusBefore != focusAfter {
-                    focusAfter?.nativeFocus() // syncFocusToMacOs before sidebar title queries
+                    focusAfter?.nativeFocus() // syncFocusToMacOs before title queries
                 }
-                await updateWorkspaceSidebarModel()
                 await updateWindowTabModel()
                 schedulePersistedFrozenWorldSave()
                 if shouldSchedulePostRefresh || runtime.refresh.pendingRefreshRequest != nil {

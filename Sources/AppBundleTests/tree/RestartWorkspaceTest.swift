@@ -376,9 +376,9 @@ final class RestartWorkspaceTest: XCTestCase {
         XCTAssertTrue(workspaces[0].focusWorkspace())
         let expected = ["1", "2", "3", "6", "4"]
         XCTAssertEqual(orderedUserFacingWorkspaces(in: workspaceProjectDefaultId).map(\.name), expected)
-        let rows = await buildWorkspaceSidebarWorkspaceViewModels(currentFocus: focus, workspaceLabels: [:], availableMonitors: sortedMonitors)
-        XCTAssertEqual(rows.filter { expected.contains($0.name) }.map(\.name), expected)
-        XCTAssertEqual(rows.filter { expected.contains($0.name) }.map(\.displayName), (1...5).map { "Workspace \($0)" })
+        let cards = await buildMapaCards()
+        XCTAssertEqual(cards.filter { expected.contains($0.id) }.map(\.id), expected)
+        XCTAssertEqual(cards.filter { expected.contains($0.id) }.map(\.displayName), (1...5).map { "Workspace \($0)" })
     }
 
     private func identity(_ title: String, pid: Int32 = 10, launch: TimeInterval = 10,

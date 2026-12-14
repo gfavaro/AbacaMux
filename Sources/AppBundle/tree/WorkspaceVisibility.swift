@@ -9,7 +9,7 @@ func orderedUserFacingWorkspaces(in projectId: WorkspaceProjectId, focusedWorksp
 }
 
 @MainActor
-func workspaceHasSidebarVisibleWindows(_ workspace: Workspace) -> Bool {
+func workspaceHasVisibleWindows(_ workspace: Workspace) -> Bool {
     !workspace.rootTilingContainer.isEffectivelyEmpty ||
         !workspace.floatingWindows.isEmpty
 }
@@ -57,7 +57,7 @@ func isUserFacingWorkspace(_ workspace: Workspace, focusedWorkspace: Workspace? 
 func isUserFacingWorkspace(_ workspace: Workspace, minimizedOwnerNames: Set<String>?) -> Bool {
     return !workspace.isArchived &&
         (
-            workspaceHasSidebarVisibleWindows(workspace) ||
+            workspaceHasVisibleWindows(workspace) ||
                 workspace.isVisible ||
                 workspace.isConfiguredPersistent ||
                 workspaceIsAwaitingRestoredWindows(workspace.name) ||

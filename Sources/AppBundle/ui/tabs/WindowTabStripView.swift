@@ -468,9 +468,6 @@ extension WindowTabStripView {
         .animation(reduceMotion ? nil : MotionToken.reorder, value: reentryPreviewModel.incoming?.targetIndex)
         .animation(nil, value: reentryPreviewModel.value?.sourceVisualOffset)
         .highPriorityGesture(tabDragGesture(for: tab, context: context))
-        .workspaceSidebarDrag(enabled: true) {
-            WorkspaceSidebarDragPayload.window(tab.windowId).itemProvider
-        }
         .onHover { hovering in
             updateHoveredTab(tab.windowId, hovering: hovering)
         }
@@ -540,7 +537,7 @@ struct WorkspaceTabGroupControlsView: View {
 
 /// One of those buttons, lit on hover as a resting tab is.
 private struct WorkspaceTabGroupControlButton: View {
-    @SidebarColors var colors
+    @ChromeColors var colors
     let control: WorkspaceTabGroupControl
     let windowId: UInt32?
     @State private var isHovered = false

@@ -14,7 +14,7 @@ private func moveFloatingWindowIfNeeded(sourceNode: TreeNode, sourceWindow: Wind
 }
 
 @MainActor
-func applySidebarWorkspaceMove(sourceNode: TreeNode, sourceWindow: Window, targetWorkspace: Workspace) {
+func applyWorkspaceAppendMove(sourceNode: TreeNode, sourceWindow: Window, targetWorkspace: Workspace) {
     if !moveFloatingWindowIfNeeded(sourceNode: sourceNode, sourceWindow: sourceWindow, to: targetWorkspace) {
         let binding = workspaceAppendBindingData(targetWorkspace: targetWorkspace, index: INDEX_BIND_LAST)
         sourceNode.bind(to: binding.parent, adaptiveWeight: binding.adaptiveWeight, index: binding.index)
@@ -68,4 +68,22 @@ func applyWorkspaceZoneMove(
         index: position.isPositive ? INDEX_BIND_LAST : 0,
     )
     _ = sourceWindow.focusWindow()
+}
+
+/// Move a dragged node into a fresh adjacent workspace on its own display.
+/// The Mapa's drop-on-+ and workspace creation share this landing.
+@MainActor
+@discardableResult
+func moveNodeToNewWorkspaceFromDrag(sourceNode: TreeNode, sourceWindow: Window) -> Bool {
+    let targetMonitor = sourceNode.nodeMonitor ?? mouseLocation.monitorApproximation
+    let workspace = getOrCreateAdjacentBlankWorkspace(projectId: workspaceProjectDefaultId, monitor: targetMonitor)
+    let targetContainer: NonLeafTreeNodeObject
+    if sourceNode is Window, sourceWindow.isFloating {
+        targetContainer = workspace
+    } else {
+        targetContainer = workspace.rootTilingContainer
+    }
+    sourceNode.bind(to: targetContainer, adaptiveWeight: WEIGHT_AUTO, index: INDEX_BIND_LAST)
+    if sourceNode is Window, sourceWindow.isFloating { sourceWindow.workspaceAssignmentIsExplicit = true }
+    return true
 }

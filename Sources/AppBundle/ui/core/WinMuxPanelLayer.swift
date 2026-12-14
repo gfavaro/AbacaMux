@@ -7,8 +7,9 @@ enum WinMuxPanelLayer: CaseIterable {
     case windowIndicator
     case windowIntentPreview
     case overlay
+    /// The drag cursor proxy chip rides above every other surface,
+    /// including the Mapa overlay.
     case dragCursorProxy
-    case workspaceSidebar
 
     var level: NSWindow.Level {
         switch self {
@@ -21,9 +22,7 @@ enum WinMuxPanelLayer: CaseIterable {
             case .overlay:
                 .statusBar
             case .dragCursorProxy:
-                NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
-            case .workspaceSidebar:
-                NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2)
+                NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 3)
         }
     }
 }
@@ -32,12 +31,4 @@ extension NSPanelHud {
     func applyWinMuxLayer(_ layer: WinMuxPanelLayer) {
         level = layer.level
     }
-
-    func applyWorkspaceSidebarLayer(stayOnTop: Bool) {
-        level = workspaceSidebarPanelLevel(stayOnTop: stayOnTop)
-    }
-}
-
-func workspaceSidebarPanelLevel(stayOnTop: Bool) -> NSWindow.Level {
-    stayOnTop ? WinMuxPanelLayer.workspaceSidebar.level : .floating
 }

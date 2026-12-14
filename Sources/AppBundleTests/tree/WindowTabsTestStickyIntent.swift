@@ -15,7 +15,7 @@ import XCTest
         _ = TestWindow.new(id: 3, parent: root)
         // A tab dragged out of its strip.
         let previous = currentMouseManipulation
-        currentMouseManipulation = .move(.init(windowId: source.windowId, subject: .window, detachOrigin: .tabStrip, startedInSidebar: false))
+        currentMouseManipulation = .move(.init(windowId: source.windowId, subject: .window, detachOrigin: .tabStrip))
         defer { currentMouseManipulation = previous }
 
         XCTAssertTrue(applyWindowStackSplitDragIntent(
@@ -109,7 +109,6 @@ import XCTest
         XCTAssertTrue(shouldUseStickyWindowDragIntent(previewStyle: .stackSplit))
         XCTAssertTrue(shouldUseStickyWindowDragIntent(previewStyle: .swap))
         XCTAssertFalse(shouldUseStickyWindowDragIntent(previewStyle: .workspaceMove))
-        XCTAssertFalse(shouldUseStickyWindowDragIntent(previewStyle: .sidebarWorkspaceMove))
     }
 
     @MainActor
@@ -136,14 +135,12 @@ import XCTest
             windowId: window.windowId,
             subject: .group,
             detachOrigin: .window,
-            startedInSidebar: true,
             anchorRect: groupRect,
         ))
         XCTAssertFalse(beginWindowMoveWithMouseSessionIfNeeded(
             windowId: window.windowId,
             subject: .group,
             detachOrigin: .window,
-            startedInSidebar: true,
             anchorRect: nil,
         ))
 
@@ -166,14 +163,12 @@ import XCTest
             windowId: firstWindow.windowId,
             subject: .window,
             detachOrigin: .window,
-            startedInSidebar: false,
             anchorRect: Rect(topLeftX: 0, topLeftY: 0, width: 200, height: 120),
         ))
         XCTAssertTrue(beginWindowMoveWithMouseSessionIfNeeded(
             windowId: secondWindow.windowId,
             subject: .window,
             detachOrigin: .window,
-            startedInSidebar: false,
             anchorRect: Rect(topLeftX: 20, topLeftY: 24, width: 180, height: 100),
         ))
 

@@ -162,10 +162,7 @@ extension Window {
 }
 extension Workspace {
     @MainActor func focusWorkspace() -> Bool {
-        if self != focus.workspace {
-            WorkspaceSidebarPanel.suppressEdgeTrapForWorkspaceActivation()
-        }
-        return setFocus(to: toLiveFocus())
+        setFocus(to: toLiveFocus())
     }
 
     @MainActor func toLiveFocus() -> LiveFocus {

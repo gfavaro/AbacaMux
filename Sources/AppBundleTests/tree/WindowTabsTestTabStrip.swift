@@ -81,7 +81,6 @@ import XCTest
             windowId: 42,
             subject: .window,
             detachOrigin: .tabStrip,
-            startedInSidebar: false,
             anchorRect: nil,
         ))
 
@@ -97,7 +96,6 @@ import XCTest
             windowId: 42,
             subject: .window,
             detachOrigin: .tabStrip,
-            startedInSidebar: false,
             anchorRect: nil,
         ))
 
@@ -113,7 +111,6 @@ import XCTest
             windowId: 42,
             subject: .group,
             detachOrigin: .window,
-            startedInSidebar: false,
             anchorRect: nil,
         ))
 
@@ -125,7 +122,6 @@ import XCTest
             kind: .move,
             subject: .window,
             detachOrigin: .tabStrip,
-            startedInSidebar: false,
         ))
     }
 
@@ -134,7 +130,6 @@ import XCTest
             kind: .move,
             subject: .group,
             detachOrigin: .window,
-            startedInSidebar: false,
         ))
     }
 
@@ -209,18 +204,18 @@ import XCTest
         XCTAssertEqual(tabGroup.children.compactMap { ($0 as? Window)?.windowId }, [first.windowId, third.windowId, second.windowId])
     }
 
-    func testCompositedGroupPreviewOnlyRunsForTabStripOriginatedGroupDrags() {
+    func testCompositedGroupPreviewRunsForGroupDragsOutsideTheTabStrip() {
         XCTAssertTrue(shouldShowCompositedGroupMovePreview(
             subject: .group,
-            startedInSidebar: false,
+            detachOrigin: .window,
         ))
         XCTAssertFalse(shouldShowCompositedGroupMovePreview(
             subject: .group,
-            startedInSidebar: true,
+            detachOrigin: .tabStrip,
         ))
         XCTAssertFalse(shouldShowCompositedGroupMovePreview(
             subject: .window,
-            startedInSidebar: false,
+            detachOrigin: .window,
         ))
     }
 
@@ -425,13 +420,21 @@ import XCTest
             kind: .move,
             subject: .window,
             detachOrigin: .window,
-            startedInSidebar: false,
         ))
-        XCTAssertFalse(isWindowTabStripDragInProgress(
+        XCTAssertTrue(isWindowTabStripDragInProgress(
             kind: .move,
             subject: .group,
             detachOrigin: .window,
-            startedInSidebar: true,
+        ))
+        XCTAssertTrue(isWindowTabStripDragInProgress(
+            kind: .move,
+            subject: .window,
+            detachOrigin: .tabStrip,
+        ))
+        XCTAssertFalse(isWindowTabStripDragInProgress(
+            kind: .resize,
+            subject: .group,
+            detachOrigin: .tabStrip,
         ))
     }
 

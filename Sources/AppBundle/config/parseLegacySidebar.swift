@@ -1,13 +1,13 @@
 import Foundation
 import TOMLKit
 
-private let workspaceSidebarParser: [String: any ParserProtocol<WorkspaceSidebarConfig>] = [
+private let legacySidebarParser: [String: any ParserProtocol<LegacySidebarConfig>] = [
     "position": Parser(\.position) { raw, backtrace in
-        parseString(raw, backtrace).flatMap { WorkspaceSidebarPosition(rawValue: $0).orFailure(.semantic(backtrace, "Possible values: left, right")) }
+        parseString(raw, backtrace).flatMap { LegacySidebarPosition(rawValue: $0).orFailure(.semantic(backtrace, "Possible values: left, right")) }
     },
     "height-mode": Parser(\.heightMode) { raw, backtrace in
         parseString(raw, backtrace).flatMap { value in
-            WorkspaceSidebarHeightMode(rawValue: value).map { Optional($0) }.orFailure(.semantic(backtrace, "Possible values: standard, centered, full"))
+            LegacySidebarHeightMode(rawValue: value).map { Optional($0) }.orFailure(.semantic(backtrace, "Possible values: standard, centered, full"))
         }
     },
     "enabled": Parser(\.enabled, parseBool),
@@ -15,8 +15,8 @@ private let workspaceSidebarParser: [String: any ParserProtocol<WorkspaceSidebar
     "stay-on-top": Parser(\.stayOnTop, parseBool),
     "auto-hide": Parser(\.autoHide, parseBool),
     "always-expanded": Parser(\.alwaysExpanded, parseBool),
-    "collapsed-width": Parser(\.collapsedWidth, parseWorkspaceSidebarWidth),
-    "width": Parser(\.width, parseWorkspaceSidebarWidth),
+    "collapsed-width": Parser(\.collapsedWidth, parseLegacySidebarWidth),
+    "width": Parser(\.width, parseLegacySidebarWidth),
     "monitor": Parser(\.monitor) { value, backtrace, errors in
         parseMonitorDescriptions(value, backtrace, &errors)
     },
@@ -25,19 +25,19 @@ private let workspaceSidebarParser: [String: any ParserProtocol<WorkspaceSidebar
     "show-date": Parser(\.showDate, parseBool),
     "show-weekday": Parser(\.showWeekday, parseBool),
     "menu-bar-background": Parser(\.menuBarBackground, parseBool),
-    "frosted-tint": Parser(\.frostedTint, parseWorkspaceSidebarFrostedTint),
+    "frosted-tint": Parser(\.frostedTint, parseChromeFrostedTint),
     "chrome-style": Parser(\.chromeStyle, parseChromeStyle),
     "solid-chrome-color": Parser(\.solidChromeColor, parseChromeSolidColor),
     "solid-chrome-custom-color": Parser(\.solidChromeCustomColor, parseChromeSolidCustomColor),
-    "workspace-labels": Parser(\.workspaceLabels, parseWorkspaceSidebarLabels),
+    "workspace-labels": Parser(\.workspaceLabels, parseWorkspaceLabels),
 ]
 
-func parseWorkspaceSidebar(
+func parseLegacySidebar(
     _ raw: TOMLValueConvertible,
     _ backtrace: TomlBacktrace,
     _ errors: inout [TomlParseError],
-) -> WorkspaceSidebarConfig {
-    var parsed = parseTable(raw, WorkspaceSidebarConfig(), workspaceSidebarParser, backtrace, &errors)
+) -> LegacySidebarConfig {
+    var parsed = parseTable(raw, LegacySidebarConfig(), legacySidebarParser, backtrace, &errors)
     // Preserve the legacy key only when the modern setting is absent. This makes the
     // Appearance setting authoritative for configs that contain both keys.
     if let modernRawValue = raw.table?["chrome-style"]?.string,
@@ -56,15 +56,15 @@ func parseWorkspaceSidebar(
 
 private func parseChromeSolidCustomColor(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<String> {
     parseString(raw, backtrace).flatMap { rawValue in
-        normalizedWorkspaceSidebarColorHex(rawValue).orFailure(.semantic(backtrace, "Use a six-digit hex color, such as #1A2B3C"))
+        normalizedChromeColorHex(rawValue).orFailure(.semantic(backtrace, "Use a six-digit hex color, such as #1A2B3C"))
     }
 }
 
-private func parseWorkspaceSidebarFrostedTint(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<WorkspaceSidebarFrostedTint> {
+private func parseChromeFrostedTint(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<ChromeFrostedTint> {
     parseString(raw, backtrace).flatMap { value in
-        WorkspaceSidebarFrostedTint(rawValue: value).orFailure(.semantic(
+        ChromeFrostedTint(rawValue: value).orFailure(.semantic(
             backtrace,
-            "Possible values: \(WorkspaceSidebarFrostedTint.allCases.map(\.rawValue).joined(separator: ", "))",
+            "Possible values: \(ChromeFrostedTint.allCases.map(\.rawValue).joined(separator: ", "))",
         ))
     }
 }
@@ -87,21 +87,21 @@ private func parseChromeSolidColor(_ raw: TOMLValueConvertible, _ backtrace: Tom
     }
 }
 
-private func parseWorkspaceSidebarWidth(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<Int> {
+private func parseLegacySidebarWidth(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<Int> {
     parseInt(raw, backtrace)
         .filter(.semantic(backtrace, "Must be greater than 0")) { $0 > 0 }
 }
 
-private func parseWorkspaceSidebarLabels(
+private func parseWorkspaceLabels(
     _ raw: TOMLValueConvertible,
     _ backtrace: TomlBacktrace,
     _ errors: inout [TomlParseError],
 ) -> [String: String] {
-    parseWorkspaceSidebarStringTable(raw, backtrace, &errors) { label, _, _ in label }
+    parseLegacySidebarStringTable(raw, backtrace, &errors) { label, _, _ in label }
 }
 
 /// Parses a table of string values; `transform` may reject a value by returning nil.
-private func parseWorkspaceSidebarStringTable(
+private func parseLegacySidebarStringTable(
     _ raw: TOMLValueConvertible,
     _ backtrace: TomlBacktrace,
     _ errors: inout [TomlParseError],
@@ -122,7 +122,7 @@ private func parseWorkspaceSidebarStringTable(
     return result
 }
 
-func normalizedWorkspaceSidebarColorHex(_ raw: String) -> String? {
+func normalizedChromeColorHex(_ raw: String) -> String? {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     let hex = trimmed.hasPrefix("#") ? String(trimmed.dropFirst()) : trimmed
     let allowedCharacters = Set("0123456789abcdefABCDEF")

@@ -124,16 +124,14 @@ func moveFloatingWindowWithMouse(_ window: Window) {
             windowId: window.windowId,
             subject: subject,
             detachOrigin: .window,
-            startedInSidebar: false,
-            anchorRect: window.lastKnownActualRect ?? window.lastAppliedLayoutPhysicalRect,
+                anchorRect: window.lastKnownActualRect ?? window.lastAppliedLayoutPhysicalRect,
             refreshActualRects: false,
         )
         WindowMouseInteractionDriver.shared.startMove(
             windowId: window.windowId,
             subject: subject,
             detachOrigin: .window,
-            startedInSidebar: false,
-        )
+            )
     }
     // Rebind by the window's center, as upstream does: layoutFloatingWindow decides by the center
     // too, so binding by the pointer while the center is still on the other monitor made the next
@@ -160,7 +158,6 @@ private func moveTilingWindow(_ window: Window) {
         windowId: window.windowId,
         subject: subject,
         detachOrigin: .window,
-        startedInSidebar: false,
         anchorRect: resolvedDraggedWindowAnchorRect(for: window, subject: subject),
         refreshActualRects: subject == .window,
     )
@@ -171,7 +168,6 @@ private func moveTilingWindow(_ window: Window) {
         windowId: window.windowId,
         subject: subject,
         detachOrigin: .window,
-        startedInSidebar: false,
     )
 }
 

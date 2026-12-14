@@ -39,11 +39,10 @@ struct EnableCommand: Command {
             WindowDetectionOperations.shared.cancelAll()
             WorkspaceGestureCoordinator.shared.reset()
             GlobalObserver.cancelFocusFollowsMouse()
-            for panel in WorkspaceSidebarPanel.visiblePanels { panel.state.isExpanded = false }
             clearPendingWindowDragIntent()
             cancelManipulatedWithMouseState()
         }
-        WorkspaceSidebarPanel.refreshAll()
+        requestPublicStateUpdate()
         WindowTabStripPanelController.shared.refresh()
         if newState {
             for workspace in Workspace.all {

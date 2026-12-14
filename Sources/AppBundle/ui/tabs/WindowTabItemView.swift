@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct WindowTabItemView: View {
-    @SidebarColors var colors
+    @ChromeColors var colors
 
     let tab: WindowTabItemViewModel
     let width: CGFloat

@@ -58,7 +58,7 @@ func getCachedWindowTitle(
     return refreshedTitle
 }
 
-/// Title accessor for the per-session UI model builders (sidebar rows, tab strips).
+/// Title accessor for the per-session UI model builders (tab strips, Mapa).
 ///
 /// A known window's title is returned from the cache immediately — even when the entry is past
 /// its TTL — and the stale entry is queued for a background refresh instead. Refreshing inline
@@ -66,8 +66,8 @@ func getCachedWindowTitle(
 /// exactly when the target apps are busiest. A window seen for the first time is still fetched
 /// inline so its first paint shows the real title rather than a placeholder.
 ///
-/// When the background refresh finds any title actually changed, it re-runs the sidebar and tab
-/// model updates; those are equality-guarded, so an unchanged title costs nothing.
+/// When the background refresh finds any title actually changed, it re-runs the tab
+/// model update; that is equality-guarded, so an unchanged title costs nothing.
 @MainActor
 func getSessionWindowTitle(_ window: Window, now: Date = .now) async -> String? {
     if let cached = cachedWindowTitles[window.windowId], cached.owner == ObjectIdentifier(window) {
@@ -107,7 +107,6 @@ private func scheduleBackgroundWindowTitleRefresh(windowId: UInt32) {
         if Task.isCancelled { return }
         backgroundTitleRefreshTask = nil
         if didAnyTitleChange {
-            await updateWorkspaceSidebarModel()
             await updateWindowTabModel()
         }
     }

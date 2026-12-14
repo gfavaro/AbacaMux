@@ -2,21 +2,21 @@ import Common
 import Foundation
 import HotKey
 
-func isSidebarDraftWorkspaceName(_ name: String) -> Bool {
-    name.hasPrefix(sidebarDraftWorkspacePrefix)
+func isDraftWorkspaceName(_ name: String) -> Bool {
+    name.hasPrefix(draftWorkspacePrefix)
 }
 
-func sidebarDraftWorkspaceIndex(_ name: String) -> Int? {
-    guard isSidebarDraftWorkspaceName(name) else { return nil }
-    let suffix = name.replacingOccurrences(of: sidebarDraftWorkspacePrefix, with: "")
+func draftWorkspaceIndex(_ name: String) -> Int? {
+    guard isDraftWorkspaceName(name) else { return nil }
+    let suffix = name.replacingOccurrences(of: draftWorkspacePrefix, with: "")
     return Int(suffix)
 }
 
 @MainActor
-func clearWorkspaceSidebarLabelIfNeeded(_ workspaceName: String) {
-    guard config.workspaceSidebar.workspaceLabels.removeValue(forKey: workspaceName) != nil else { return }
+func clearWorkspaceLabelIfNeeded(_ workspaceName: String) {
+    guard config.legacySidebar.workspaceLabels.removeValue(forKey: workspaceName) != nil else { return }
     if !isUnitTest {
-        try? persistWorkspaceSidebarLabel(workspaceName: workspaceName, label: nil)
+        try? persistWorkspaceLabel(workspaceName: workspaceName, label: nil)
     }
 }
 
@@ -24,13 +24,13 @@ func clearWorkspaceSidebarLabelIfNeeded(_ workspaceName: String) {
 /// the user wrote for a workspace that does not exist yet (one a rule or a window will
 /// create) stays in the config (WinMux issue #27).
 @MainActor
-func clearOrphanedWorkspaceSidebarLabels() {
+func clearOrphanedWorkspaceLabels() {
     // Persistent workspaces may not have been created yet, but they are not orphans:
     // their configured labels must survive until the workspace first appears.
-    for workspaceName in config.workspaceSidebar.workspaceLabels.keys
-    where isSidebarDraftWorkspaceName(workspaceName) && runtime.workspaces.workspace(named: workspaceName) == nil
+    for workspaceName in config.legacySidebar.workspaceLabels.keys
+    where isDraftWorkspaceName(workspaceName) && runtime.workspaces.workspace(named: workspaceName) == nil
     {
-        clearWorkspaceSidebarLabelIfNeeded(workspaceName)
+        clearWorkspaceLabelIfNeeded(workspaceName)
     }
 }
 
@@ -63,7 +63,7 @@ func workspaceDefaultDisplayName(_ workspaceName: String) -> String {
         }
         return workspaceName
     }
-    if let index = sidebarDraftWorkspaceIndex(workspaceName) {
+    if let index = draftWorkspaceIndex(workspaceName) {
         return "Workspace \(index)"
     }
     return workspaceName
@@ -76,7 +76,7 @@ func workspaceDefaultDisplayName(_ workspaceName: String) -> String {
 /// labels here self-heals existing configs (e.g. `workspace-labels.5 = "7"`,
 /// which made that workspace display as "Workspace 7").
 @MainActor
-func workspaceSidebarEffectiveLabel(_ workspaceName: String, labels: [String: String]) -> String? {
+func workspaceEffectiveLabel(_ workspaceName: String, labels: [String: String]) -> String? {
     // Labels display as written — except numbers alone: a numeric-only
     // label collides with positional numbering everywhere (sidebar, tray,
     // alt-N), so it is ignored and the workspace shows its position.
@@ -90,7 +90,7 @@ func workspaceSidebarEffectiveLabel(_ workspaceName: String, labels: [String: St
 
 @MainActor
 func workspaceDisplayName(_ workspaceName: String) -> String {
-    if let configuredName = workspaceSidebarEffectiveLabel(workspaceName, labels: config.workspaceSidebar.workspaceLabels) {
+    if let configuredName = workspaceEffectiveLabel(workspaceName, labels: config.legacySidebar.workspaceLabels) {
         return configuredName
     }
     return workspaceDefaultDisplayName(workspaceName)
@@ -166,4 +166,28 @@ private func computeWorkspaceNavigationShortcut(_ workspace: Workspace) -> (key:
         }
     }
     return nil
+}
+
+/// One entry of a `[workspace-sidebar.<table>]` table; a nil value removes it. The key is quoted
+/// because workspace names may contain dots, which a TOML path would split.
+private func legacySidebarEntryEdit(table: String, key: String, value: String?) -> SettingsConfigEdit {
+    SettingsConfigEdit(
+        section: "workspace-sidebar.\(table)",
+        key: settingsQuotedString(key),
+        renderedValue: value.map(settingsQuotedString),
+    )
+}
+
+func workspaceLabelEdit(workspaceName: String, label: String?) -> SettingsConfigEdit {
+    legacySidebarEntryEdit(table: "workspace-labels", key: workspaceName, value: label)
+}
+
+/// Persist a rename label into the user's config file under
+/// `[workspace-sidebar.workspace-labels]`, so labels survive restarts
+/// exactly where existing configs already keep them.
+@MainActor
+func persistWorkspaceLabel(workspaceName: String, label: String?) throws {
+    try ConfigFileStore.edit(at: preferredEditableConfigUrl()) {
+        applyingSettingsConfigEdits([workspaceLabelEdit(workspaceName: workspaceName, label: label)], to: $0)
+    }
 }

@@ -121,7 +121,7 @@ focus following, switching another display's workspace, return of focus, surviva
 the app quitting and new crash reports.
 It prints PASS, FAIL or SKIP per check and exits with the failure count. It skips the
 window checks when TextEdit is already open, and does not cover gestures, the
-sidebar's own click path or quitting WinMuxX. Changes confined
+Mapa's own click path or quitting WinMuxX. Changes confined
 to tests and CI do not require rebuilding or restarting the installed app.
 
 References: Apple's [test setup and teardown](https://developer.apple.com/documentation/xctest/set-up-and-tear-down-state-in-your-tests)
@@ -145,7 +145,7 @@ All waits have bounded XCTest expectations; no timing sleeps are used.
 
 Run `make check` for the Swift suite, Python tooling checks and pinned dependency
 resolution.
-Native palette fixtures are written to `.build/native-overlay-fixtures/`; CI
+Native Mapa fixtures are written to `.build/native-overlay-fixtures/`; CI
 uploads these with `.build/test-output.log`. Pixel assertions use the same AppKit
 color-profile pipeline for actual and reference images. Resolver tests cover
 wallpaper/system fallback, explicit tint, custom color and accessibility policy;
@@ -158,8 +158,8 @@ The focused lifecycle scenario is:
 swift test --filter RuntimePerformanceScenarioTest
 ```
 
-It performs 20 warm-up and 100 measured cycles of palette/sidebar cleanup and
-workspace navigation, asserting balanced monitors and cleared deferred work.
+It performs 20 warm-up and 100 measured cycles of Mapa show/dismiss and
+workspace navigation, asserting a balanced lifecycle and cleared deferred work.
 No desktop applications are moved by these fixtures.
 
 For process measurements, record build, OS, display arrangement, config hash and
@@ -185,5 +185,5 @@ only for summaries whose environment was verified separately. Counters describe
 this process, not battery life or WindowServer energy.
 
 Manual acceptance still includes light/dark glass, Reduce Transparency, increased
-contrast, both sidebar edges, multiple displays, IME, outside-click delivery and
+contrast, multiple displays, IME, outside-click delivery and
 rapid close/reopen. Record unavailable hardware or unperformed cases explicitly.

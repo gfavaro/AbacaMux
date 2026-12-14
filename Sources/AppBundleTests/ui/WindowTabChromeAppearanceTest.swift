@@ -16,10 +16,10 @@ final class WindowTabChromeAppearanceTest: XCTestCase {
         config.appearance = .dark
         XCTAssertNotEqual(initial, WindowTabGroupChromeContent(strip: strip))
         config.appearance = previous.appearance
-        config.workspaceSidebar.solidChromeCustomColor = "#123456"
+        config.legacySidebar.solidChromeCustomColor = "#123456"
         let custom = WindowTabGroupChromeContent(strip: strip)
         XCTAssertNotEqual(initial, custom)
-        config.workspaceSidebar.frostedTint = .cyan
+        config.legacySidebar.frostedTint = .cyan
         XCTAssertNotEqual(custom, WindowTabGroupChromeContent(strip: strip))
     }
 

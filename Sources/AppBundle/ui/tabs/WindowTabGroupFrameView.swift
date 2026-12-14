@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct WindowTabGroupFrameView: View {
-    @SidebarColors var colors
+    @ChromeColors var colors
     let strip: WindowTabStripViewModel
     let groupSize: CGSize
 

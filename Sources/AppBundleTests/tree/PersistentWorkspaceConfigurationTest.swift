@@ -21,17 +21,17 @@ final class PersistentWorkspaceConfigurationTest: WorkspaceTestCase {
         // and restored index 99): display follows the persistent names.
         XCTAssertEqual(spaces.map { workspaceDisplayName($0.name) },
             ["Workspace 7", "Workspace 1", "Code", "Workspace 3"])
-        let rows = await buildWorkspaceSidebarWorkspaceViewModels(currentFocus: focus, workspaceLabels: [:], availableMonitors: monitors)
-        XCTAssertEqual(rows.filter { $0.projectId == workspaceProjectDefaultId }.map(\.displayName),
+        let cards = await buildMapaCards()
+        XCTAssertEqual(cards.map(\.displayName),
             ["Workspace 7", "Workspace 1", "Code", "Workspace 3"])
         for _ in 0..<3 { Workspace.reconcileWorkspaceState() }
         XCTAssertEqual(orderedUserFacingWorkspaces(in: workspaceProjectDefaultId).map(\.id), spaces.map(\.id))
-        try renameWorkspaceForSidebar(workspaceName: "1", displayName: "Browser")
-        try renameWorkspaceForSidebar(workspaceName: "Code", displayName: "IDE")
+        try renameWorkspaceLabel(workspaceName: "1", displayName: "Browser")
+        try renameWorkspaceLabel(workspaceName: "Code", displayName: "IDE")
         XCTAssertEqual(workspaceDisplayName("1"), "Browser")
         XCTAssertEqual(workspaceDefaultDisplayName("1"), "Workspace 1")
         XCTAssertEqual(workspaceDisplayName("Code"), "IDE")
-        try resetWorkspaceSidebarName(workspaceName: "Code")
+        try resetWorkspaceLabel(workspaceName: "Code")
         XCTAssertEqual(workspaceDisplayName("Code"), "Code")
     }
 

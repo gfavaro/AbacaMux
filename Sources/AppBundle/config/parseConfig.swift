@@ -56,7 +56,7 @@ private let configParser: [String: any ParserProtocol<Config>] = [
     },
     "accent-color": Parser(\.accentColor) { raw, backtrace in
         parseString(raw, backtrace).flatMap {
-            normalizedWorkspaceSidebarColorHex($0).map { .success($0) } ?? .failure(.semantic(backtrace, "Use #RRGGBB"))
+            normalizedChromeColorHex($0).map { .success($0) } ?? .failure(.semantic(backtrace, "Use #RRGGBB"))
         }
     },
     "config-version": Parser(\.configVersion, parseConfigVersion),
@@ -109,7 +109,7 @@ private let configParser: [String: any ParserProtocol<Config>] = [
     "workspace-swipe": Parser(\.workspaceSwipe, parseWorkspaceSwipe),
     "scrolling": Parser(\.scrolling, parseScrolling),
     "labs": Parser(\.labs, parseLabs),
-    "workspace-sidebar": Parser(\.workspaceSidebar, parseWorkspaceSidebar),
+    "workspace-sidebar": Parser(\.legacySidebar, parseLegacySidebar),
     "mapa": Parser(\.mapa, parseMapa),
     "menu-bar": Parser(\.menuBar, parseMenuBar),
     "window-tabs": Parser(\.windowTabs, parseWindowTabs),

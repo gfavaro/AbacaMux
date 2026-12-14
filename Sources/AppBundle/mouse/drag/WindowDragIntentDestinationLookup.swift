@@ -1,6 +1,6 @@
 import AppKit
 
-// The find stage of a window drag, in priority order: the sidebar first, then a drop on the
+// The find stage of a window drag, in priority order: a drop on the
 // surface of the workspace under the pointer (the arrangement there decides how it resolves),
 // then the sticky target of the previous intent, then detaching a tab, then moving to another
 // workspace. The show and apply stages live in WindowDragPendingIntent.swift; each stage asks
@@ -12,13 +12,6 @@ func currentWindowDragIntentDestination(
     subject: WindowDragSubject,
     detachOrigin: TabDetachOrigin,
 ) -> WindowDragIntentDestination? {
-    if let sidebarDestination = currentSidebarWorkspaceDropDestination(sourceWindow: sourceWindow, mouseLocation: mouseLocation, subject: subject) {
-        return sidebarDestination
-    }
-    if isMouseInsideWorkspaceSidebar(mouseLocation) {
-        return nil
-    }
-
     let sourceNode = dragSubjectNode(for: sourceWindow, subject: subject)
     let targetWorkspace = mouseLocation.monitorApproximation.activeWorkspace
     let sourceWorkspace = sourceNode.nodeWorkspace
@@ -59,11 +52,6 @@ func currentWindowDragIntentDestination(
         sourceWorkspace: sourceWorkspace,
         subject: subject,
     )
-}
-
-@MainActor
-private func isMouseInsideWorkspaceSidebar(_ mouseLocation: CGPoint) -> Bool {
-    WorkspaceSidebarPanel.panel(containing: mouseLocation) != nil
 }
 
 @MainActor

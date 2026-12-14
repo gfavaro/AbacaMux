@@ -23,7 +23,7 @@ func ensureMinimumWorkspace(monitor: Monitor = mainMonitor) {
 }
 
 @MainActor
-func renameWorkspaceForSidebar(workspaceName: String, displayName: String) throws {
+func renameWorkspaceLabel(workspaceName: String, displayName: String) throws {
     guard let workspace = Workspace.existing(byName: workspaceName) else {
         throw WorkspaceMutationError.workspaceNotFound(workspaceName)
     }
@@ -33,34 +33,34 @@ func renameWorkspaceForSidebar(workspaceName: String, displayName: String) throw
     }
     // Untouched commits (outside click, unchanged text) and numeric-only
     // text are resets, never labels: numbers alone collide with positional
-    // numbering on every surface (see workspaceSidebarEffectiveLabel).
+    // numbering on every surface (see workspaceEffectiveLabel).
     if trimmedName == workspaceName
         || trimmedName == workspaceDefaultDisplayName(workspaceName)
         || parsePositiveWorkspaceDisplayIndex(trimmedName) != nil
     {
-        try resetWorkspaceSidebarName(workspaceName: workspaceName)
+        try resetWorkspaceLabel(workspaceName: workspaceName)
         return
     }
-    config.workspaceSidebar.workspaceLabels[workspaceName] = trimmedName
+    config.legacySidebar.workspaceLabels[workspaceName] = trimmedName
     if !isUnitTest {
-        try persistWorkspaceSidebarLabel(workspaceName: workspaceName, label: trimmedName)
+        try persistWorkspaceLabel(workspaceName: workspaceName, label: trimmedName)
     }
 }
 
 @MainActor
-func resetWorkspaceSidebarName(workspaceName: String) throws {
+func resetWorkspaceLabel(workspaceName: String) throws {
     guard Workspace.existing(byName: workspaceName) != nil else {
         throw WorkspaceMutationError.workspaceNotFound(workspaceName)
     }
-    config.workspaceSidebar.workspaceLabels.removeValue(forKey: workspaceName)
+    config.legacySidebar.workspaceLabels.removeValue(forKey: workspaceName)
     if !isUnitTest {
-        try persistWorkspaceSidebarLabel(workspaceName: workspaceName, label: nil)
+        try persistWorkspaceLabel(workspaceName: workspaceName, label: nil)
     }
 }
 
 
 @MainActor
-func deleteWorkspaceForSidebar(workspaceName: String) throws {
+func deleteWorkspaceByName(workspaceName: String) throws {
     guard let workspace = Workspace.existing(byName: workspaceName) else {
         throw WorkspaceMutationError.workspaceNotFound(workspaceName)
     }

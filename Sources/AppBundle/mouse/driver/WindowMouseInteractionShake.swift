@@ -11,10 +11,6 @@ extension WindowMouseInteractionDriver {
                   kind: getCurrentMouseManipulationKind(),
                   subject: session.subject,
                   detachOrigin: session.detachOrigin,
-                  startedInSidebar: session.startedInSidebar,
-                  isPointerInsideSidebar: WorkspaceSidebarPanel.panel(
-                      containing: MousePointerTracker.shared.currentSample.point
-                  ) != nil,
               ),
               var gesture = shakeGesture
         else { return }

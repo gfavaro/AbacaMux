@@ -3,7 +3,7 @@ import Combine
 import ImageIO
 import SwiftUI
 
-enum WorkspaceSidebarWallpaperTone: Sendable {
+enum ChromeWallpaperTone: Sendable {
     case light, dark
 
     var colorScheme: ColorScheme { self == .light ? .light : .dark }
@@ -30,9 +30,9 @@ enum WorkspaceSidebarWallpaperTone: Sendable {
     }
 }
 
-func workspaceSidebarResolvedColorScheme(
+func chromeResolvedColorScheme(
     menuBarColorScheme: ColorScheme?,
-    wallpaperTone: WorkspaceSidebarWallpaperTone?,
+    wallpaperTone: ChromeWallpaperTone?,
     systemColorScheme: ColorScheme
 ) -> ColorScheme {
     // A status item's appearance is not display-local. Prefer a reliable sample
@@ -40,17 +40,17 @@ func workspaceSidebarResolvedColorScheme(
     return wallpaperTone?.colorScheme ?? menuBarColorScheme ?? systemColorScheme
 }
 
-struct WorkspaceSidebarWallpaperRequest: Sendable, Hashable {
+struct ChromeWallpaperRequest: Sendable, Hashable {
     let url: URL
     let screenWidth: Double
     let screenHeight: Double
-    let sidebarWidth: Double
+    let sampleWidth: Double
     let scaling: UInt
     let allowClipping: Bool
     let fillRed: Double
     let fillGreen: Double
     let fillBlue: Double
-    var position: WorkspaceSidebarPosition = .left
+    var sampleFromLeft = true
 
     func imageRect(imageSize: CGSize, canvas: CGSize) -> CGRect {
         let sx = canvas.width / imageSize.width
@@ -71,8 +71,8 @@ struct WorkspaceSidebarWallpaperRequest: Sendable, Hashable {
     }
 }
 
-struct WorkspaceSidebarWallpaperSample: Sendable, Equatable {
-    let tone: WorkspaceSidebarWallpaperTone
+struct ChromeWallpaperSample: Sendable, Equatable {
+    let tone: ChromeWallpaperTone
     let red: Double
     let green: Double
     let blue: Double
@@ -81,21 +81,23 @@ struct WorkspaceSidebarWallpaperSample: Sendable, Equatable {
 }
 
 /// Image I/O and downsampling stay off the UI actor. No screenshots, network access,
-/// wallpaper copies, or persistent brightness history are used.
-actor WorkspaceSidebarWallpaperAnalyzer {
-    static let shared = WorkspaceSidebarWallpaperAnalyzer()
-    private var cache: [WorkspaceSidebarWallpaperRequest: (Date?, UInt64?, WorkspaceSidebarWallpaperSample?)] = [:]
+/// wallpaper copies, or persistent brightness history are used. This reads the
+/// wallpaper image file only — never the screen — so no Screen Recording
+/// permission is involved.
+actor ChromeWallpaperAnalyzer {
+    static let shared = ChromeWallpaperAnalyzer()
+    private var cache: [ChromeWallpaperRequest: (Date?, UInt64?, ChromeWallpaperSample?)] = [:]
     private(set) var analysisCount = 0
 
-    func tone(for request: WorkspaceSidebarWallpaperRequest) -> WorkspaceSidebarWallpaperTone? {
+    func tone(for request: ChromeWallpaperRequest) -> ChromeWallpaperTone? {
         profile(for: request)?.tone
     }
 
-    func profile(for request: WorkspaceSidebarWallpaperRequest) -> WorkspaceSidebarWallpaperSample? {
+    func profile(for request: ChromeWallpaperRequest) -> ChromeWallpaperSample? {
         guard request.url.isFileURL, request.screenWidth > 0, request.screenHeight > 0 else { return nil }
         // NSWorkspace can return this legacy placeholder for modern/dynamic wallpapers.
         // Its Golden Gate image is unrelated to the rendered desktop. Returning nil
-        // keeps both text contrast and the expanded tint on the system-theme fallback.
+        // keeps both text contrast and the frosted tint on the system-theme fallback.
         guard request.url.standardizedFileURL.path != "/System/Library/CoreServices/DefaultDesktop.heic" else { return nil }
         // URL resource values can retain a stale modification date for the same URL.
         // Read fresh filesystem metadata so replacing a wallpaper invalidates the cache.
@@ -112,7 +114,7 @@ actor WorkspaceSidebarWallpaperAnalyzer {
         return result
     }
 
-    private func sample(_ request: WorkspaceSidebarWallpaperRequest) -> WorkspaceSidebarWallpaperSample? {
+    private func sample(_ request: ChromeWallpaperRequest) -> ChromeWallpaperSample? {
         guard let source = CGImageSourceCreateWithURL(request.url as CFURL, nil),
               // ImageIO index zero does not identify the variant currently rendered by
               // macOS. Do not guess contrast from a multi-image wallpaper.
@@ -144,32 +146,32 @@ actor WorkspaceSidebarWallpaperAnalyzer {
             context.setFillColor(red: request.fillRed, green: request.fillGreen, blue: request.fillBlue, alpha: 1)
             context.fill(CGRect(origin: .zero, size: canvas))
             context.draw(image, in: request.imageRect(imageSize: CGSize(width: originalWidth, height: originalHeight), canvas: canvas))
-            let sampleWidth = max(1, min(width, Int(ceil(Double(width) * request.sidebarWidth / request.screenWidth))))
+            let sampleWidth = max(1, min(width, Int(ceil(Double(width) * request.sampleWidth / request.screenWidth))))
             let data = bytes.bindMemory(to: UInt8.self)
             var luminances: [Double] = []
             var red = 0.0
             var green = 0.0
             var blue = 0.0
             for y in 0..<height {
-                for x in (request.position == .left ? 0 : width - sampleWidth)..<(request.position == .left ? sampleWidth : width) {
+                for x in (request.sampleFromLeft ? 0 : width - sampleWidth)..<(request.sampleFromLeft ? sampleWidth : width) {
                     let offset = (y * width + x) * 4
                     red += Double(data[offset]) / 255
                     green += Double(data[offset + 1]) / 255
                     blue += Double(data[offset + 2]) / 255
-                    luminances.append(WorkspaceSidebarWallpaperTone.luminance(
+                    luminances.append(ChromeWallpaperTone.luminance(
                         red: Double(data[offset]) / 255, green: Double(data[offset + 1]) / 255, blue: Double(data[offset + 2]) / 255
                     ))
                 }
             }
-            guard let tone = WorkspaceSidebarWallpaperTone.classify(luminances: luminances) else { return nil }
+            guard let tone = ChromeWallpaperTone.classify(luminances: luminances) else { return nil }
             let count = Double(luminances.count)
-            return WorkspaceSidebarWallpaperSample(tone: tone, red: red / count, green: green / count, blue: blue / count)
+            return ChromeWallpaperSample(tone: tone, red: red / count, green: green / count, blue: blue / count)
         }
     }
 }
 
-/// Coalesce display/Space transitions before resolving each panel's wallpaper again.
-func workspaceSidebarWallpaperChanges(
+/// Coalesce display/Space transitions before resolving each surface's wallpaper again.
+func chromeWallpaperChanges(
     applicationCenter: NotificationCenter,
     workspaceCenter: NotificationCenter
 ) -> AnyPublisher<Notification, Never> {
@@ -181,75 +183,39 @@ func workspaceSidebarWallpaperChanges(
         .eraseToAnyPublisher()
 }
 
-struct WorkspaceSidebarWallpaperContrast: ViewModifier {
-    let configuration: WorkspaceSidebarConfiguration
-    let visibleWidth: CGFloat
-    let targetMonitorScopeId: String
-
-    init(snapshot: WorkspaceSidebarSnapshot, refreshGeneration: UInt64) {
-        self.init(configuration: snapshot.configuration, visibleWidth: snapshot.visibleWidth,
-            targetMonitorScopeId: snapshot.targetMonitorScopeId, refreshGeneration: refreshGeneration)
-    }
-
-    init(configuration: WorkspaceSidebarConfiguration, visibleWidth: CGFloat, targetMonitorScopeId: String, refreshGeneration: UInt64) {
-        self.configuration = configuration
-        self.visibleWidth = visibleWidth
-        self.targetMonitorScopeId = targetMonitorScopeId
-        self.refreshGeneration = refreshGeneration
-    }
+/// Samples the wallpaper file behind the surface's display so the frosted
+/// veil tint can follow it. Expanded chrome follows the app theme for text;
+/// only the veil color comes from the sample.
+struct ChromeWallpaperContrast: ViewModifier {
+    let configuration: ChromeConfiguration
+    let monitor: Monitor?
     let refreshGeneration: UInt64
-    @State private var wallpaperSample: WorkspaceSidebarWallpaperSample?
+    @State private var wallpaperSample: ChromeWallpaperSample?
     @State private var localRefreshGeneration = 0
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    @Environment(\.workspaceSidebarPreviewAccessibility) private var previewAccessibility
+    @Environment(\.chromePreviewAccessibility) private var previewAccessibility
 
     private var samplingEnabled: Bool {
         configuration.usesWallpaperContrast(
-            visibleWidth: visibleWidth,
             reduceTransparency: reduceTransparency || previewAccessibility.reduceTransparency
         )
     }
 
-    private var resolvedColorScheme: ColorScheme {
-        let themeScheme = configuration.theme.colorScheme(system: systemColorScheme)
-        // Only the compact rail needs wallpaper-based contrast to meet the menu
-        // bar. Expanded chrome follows the app theme, like tabs and overlays.
-        guard configuration.theme == .system,
-              !configuration.alwaysExpanded,
-              visibleWidth <= configuration.collapsedWidth + 8,
-              samplingEnabled else { return themeScheme }
-        return workspaceSidebarResolvedColorScheme(
-            menuBarColorScheme: WorkspaceSidebarPanel.menuBarColorScheme,
-            wallpaperTone: wallpaperSample?.tone,
-            systemColorScheme: systemColorScheme
-        )
-    }
-
-    private var sampledWidth: CGFloat {
-        visibleWidth > configuration.collapsedWidth + 8
-            ? configuration.expandedWidth
-            : configuration.collapsedWidth
-    }
-
     func body(content: Content) -> some View {
         content
-            .environment(\.colorScheme, resolvedColorScheme)
-            .environment(\.workspaceSidebarWallpaperSample, samplingEnabled ? wallpaperSample : nil)
-            .onReceive(workspaceSidebarWallpaperChanges(
+            .environment(\.chromeWallpaperSample, samplingEnabled ? wallpaperSample : nil)
+            .onReceive(chromeWallpaperChanges(
                 applicationCenter: .default, workspaceCenter: NSWorkspace.shared.notificationCenter
             )) { _ in
                 guard configuration.appearance == .system else { return }
                 localRefreshGeneration &+= 1
             }
-            .task(id: "\(refreshGeneration)-\(localRefreshGeneration)-\(systemColorScheme)-\(samplingEnabled)-\(targetMonitorScopeId)-\(configuration.collapsedWidth)-\(configuration.expandedWidth)-\(sampledWidth)-\(configuration.position.rawValue)-\(configuration.frostedTint == .automatic)") {
+            .task(id: "\(refreshGeneration)-\(localRefreshGeneration)-\(systemColorScheme)-\(samplingEnabled)-\(monitor?.rect.topLeftCorner.x ?? 0),\(monitor?.rect.topLeftCorner.y ?? 0)-\(configuration.wallpaperSampleWidth)-\(configuration.wallpaperSampleFromLeft)-\(configuration.frostedTint == .automatic)") {
                 wallpaperSample = nil
                 guard samplingEnabled else { return }
-                // Resolve each sidebar from the wallpaper under its own monitor.
-                // The narrow rail is sampled while collapsed; the full panel while expanded.
-                if let request = request(width: sampledWidth) {
-                    let result = await WorkspaceSidebarWallpaperAnalyzer.shared.profile(for: request)
+                if let request = request() {
+                    let result = await ChromeWallpaperAnalyzer.shared.profile(for: request)
                     guard !Task.isCancelled else { return }
                     wallpaperSample = result
                 }
@@ -257,27 +223,27 @@ struct WorkspaceSidebarWallpaperContrast: ViewModifier {
     }
 
     @MainActor
-    private func request(width: CGFloat) -> WorkspaceSidebarWallpaperRequest? {
-        guard let monitor = workspaceSidebarMonitor(forScopeId: targetMonitorScopeId) else { return nil }
+    private func request() -> ChromeWallpaperRequest? {
+        guard let monitor else { return nil }
         let screens = NSScreen.screens
         let index = monitor.monitorAppKitNsScreenScreensId - 1
         guard screens.indices.contains(index) else { return nil }
         let screen = screens[index]
         guard let url = NSWorkspace.shared.desktopImageURL(for: screen) else { return nil }
         let options = NSWorkspace.shared.desktopImageOptions(for: screen) ?? [:]
-        let fill = workspaceSidebarWallpaperFillColor(options[.fillColor] as? NSColor)
-        return WorkspaceSidebarWallpaperRequest(
+        let fill = chromeWallpaperFillColor(options[.fillColor] as? NSColor)
+        return ChromeWallpaperRequest(
             url: url, screenWidth: screen.frame.width, screenHeight: screen.frame.height,
-            sidebarWidth: width,
+            sampleWidth: configuration.wallpaperSampleWidth,
             scaling: (options[.imageScaling] as? NSNumber)?.uintValue ?? NSImageScaling.scaleProportionallyUpOrDown.rawValue,
             allowClipping: options[.allowClipping] as? Bool ?? true,
             fillRed: fill.redComponent, fillGreen: fill.greenComponent, fillBlue: fill.blueComponent,
-            position: configuration.position
+            sampleFromLeft: configuration.wallpaperSampleFromLeft
         )
     }
 }
 
 /// Component access requires an RGB color space; NSColor.black can be grayscale.
-func workspaceSidebarWallpaperFillColor(_ color: NSColor?) -> NSColor {
+func chromeWallpaperFillColor(_ color: NSColor?) -> NSColor {
     color?.usingColorSpace(.sRGB) ?? NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
 }

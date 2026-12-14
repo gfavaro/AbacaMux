@@ -7,8 +7,8 @@ struct WindowDropIntentOverlayView: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let tint = WindowIntentPreviewPalette.tint(style: config.workspaceSidebar.chromeStyle,
-                                                   solidColor: config.workspaceSidebar.resolvedSolidChromeColor)
+        let tint = WindowIntentPreviewPalette.tint(style: config.legacySidebar.chromeStyle,
+                                                   solidColor: config.legacySidebar.resolvedSolidChromeColor)
         ZStack(alignment: .topLeading) {
             // A light wash, so the window being dropped on stays readable beneath.
             shape.fill(tint.opacity(0.06))

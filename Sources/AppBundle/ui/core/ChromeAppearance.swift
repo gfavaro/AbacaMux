@@ -3,9 +3,9 @@ import SwiftUI
 
 struct ChromeAppearanceInputs {
     var theme: AppAppearance = .system
-    var appearance: WorkspaceSidebarAppearance = .system
+    var appearance: ChromeSurfaceKind = .system
     var solidColor: Color = .black
-    var tint: WorkspaceSidebarFrostedTint = .automatic
+    var tint: ChromeFrostedTint = .automatic
     var systemScheme: ColorScheme = .light
     var reduceTransparency = false
     var increasedContrast = false
@@ -16,7 +16,7 @@ struct ResolvedChromeAppearance: Equatable {
     let material: Material
     let scheme: ColorScheme
     let fill: Color?
-    let veil: WorkspaceSidebarFrostedTint?
+    let veil: ChromeFrostedTint?
     let separatorWidth: CGFloat
 }
 
@@ -24,17 +24,17 @@ func resolveChromeAppearance(inputs: ChromeAppearanceInputs) -> ResolvedChromeAp
     let custom = inputs.appearance == .custom
     // Theme is independent of wallpaper and decorative tint. Custom solid colors
     // retain a contrasting foreground even when the selected theme differs.
-    let scheme = custom ? workspaceSidebarSolidColorScheme(inputs.solidColor)
+    let scheme = custom ? chromeSolidColorScheme(inputs.solidColor)
         : inputs.theme.colorScheme(system: inputs.systemScheme)
     return ResolvedChromeAppearance(material: custom ? .solid : inputs.reduceTransparency ? .opaque : .glass,
         scheme: scheme,
         fill: custom ? inputs.solidColor : inputs.reduceTransparency
-            ? Color(nsColor: workspaceSidebarOpaqueColor(dark: scheme == .dark)) : nil,
+            ? Color(nsColor: chromeOpaqueColor(dark: scheme == .dark)) : nil,
         veil: !custom && !inputs.reduceTransparency && inputs.tint != .automatic ? inputs.tint : nil,
         separatorWidth: inputs.increasedContrast ? 2 : 0.5)
 }
 
-extension WorkspaceSidebarConfiguration {
+extension ChromeConfiguration {
     func chromeAppearance(systemScheme: ColorScheme,
                           reduceTransparency: Bool, increasedContrast: Bool = false) -> ResolvedChromeAppearance {
         resolveChromeAppearance(inputs: ChromeAppearanceInputs(theme: theme, appearance: appearance,
@@ -101,7 +101,7 @@ func applyHudChrome(
 ) -> HudSurfaceStyle {
     let systemScheme: ColorScheme =
         NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
-    let configuration = workspaceSidebarConfiguration()
+    let configuration = chromeConfiguration()
     let style = resolveHudSurfaceStyle(inputs: ChromeAppearanceInputs(
         theme: configuration.theme,
         appearance: configuration.appearance,

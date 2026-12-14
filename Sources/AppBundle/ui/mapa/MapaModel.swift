@@ -94,18 +94,45 @@ func mapaTruncatedTileTitle(_ title: String, layout: MapaTileTextLayout) -> Stri
     return String(characters.prefix(head)) + "\u{2026}" + String(characters.suffix(tail))
 }
 
+/// Subsequence fuzzy score: consecutive and word-start matches weigh more.
+/// Nil when the needle is not a subsequence of the haystack.
+func mapaFuzzyScore(_ needle: String, in haystack: String) -> Int? {
+    var score = 0
+    var previousMatched = false
+    var previousChar: Character? = nil
+    var index = haystack.startIndex
+    for char in needle {
+        var found = false
+        while index < haystack.endIndex {
+            let candidate = haystack[index]
+            let isWordStart = previousChar == nil || previousChar == " " || previousChar == "-" || previousChar == "." || previousChar == "/"
+            previousChar = candidate
+            index = haystack.index(after: index)
+            if candidate == char {
+                score += previousMatched ? 2 : (isWordStart ? 3 : 1)
+                previousMatched = true
+                found = true
+                break
+            }
+            previousMatched = false
+        }
+        if !found { return nil }
+    }
+    return score
+}
+
 /// Filter fused from the palette: typing matches workspace name/label,
-/// app name or window title (fuzzy, same scorer the palette used).
+/// app name or window title (fuzzy).
 /// A card survives if it matches itself or any of its windows does.
 func mapaFilterCards(_ cards: [MapaWorkspaceCard], query: String) -> [MapaWorkspaceCard] {
     let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
     guard !needle.isEmpty else { return cards }
     return cards.filter { card in
-        if switcherPaletteFuzzyScore(needle, in: "\(card.displayName) \(card.id)".lowercased()) != nil {
+        if mapaFuzzyScore(needle, in: "\(card.displayName) \(card.id)".lowercased()) != nil {
             return true
         }
         return card.tiles.contains { tile in
-            switcherPaletteFuzzyScore(needle, in: "\(tile.appName) \(tile.title)".lowercased()) != nil
+            mapaFuzzyScore(needle, in: "\(tile.appName) \(tile.title)".lowercased()) != nil
         }
     }
 }
@@ -117,7 +144,7 @@ func mapaBestMatchingTile(in card: MapaWorkspaceCard, query: String) -> MapaWind
     guard !needle.isEmpty else { return nil }
     return card.tiles
         .compactMap { tile in
-            switcherPaletteFuzzyScore(needle, in: "\(tile.appName) \(tile.title)".lowercased()).map { (tile, $0) }
+            mapaFuzzyScore(needle, in: "\(tile.appName) \(tile.title)".lowercased()).map { (tile, $0) }
         }
         .max { $0.1 < $1.1 }?.0
 }

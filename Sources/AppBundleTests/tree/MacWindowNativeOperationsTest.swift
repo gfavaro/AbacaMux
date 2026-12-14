@@ -39,7 +39,7 @@ final class MacWindowNativeOperationsTest: WorkspaceTestCase {
         XCTAssertTrue(focus.workspace.allLeafWindowsRecursive.contains { $0 === window })
     }
 
-    func testPaletteFindsMinimizedWindowAndRestoresItToItsWorkspace() async throws {
+    func testMapaFindsMinimizedWindowAndRestoresItToItsWorkspace() async throws {
         let window = try await register()
         let home = try XCTUnwrap(window.nodeWorkspace)
         let command = try XCTUnwrap(parseCommand("macos-native-minimize --window-id \(window.windowId)").cmdOrDie)
@@ -50,12 +50,11 @@ final class MacWindowNativeOperationsTest: WorkspaceTestCase {
         Workspace.reconcileWorkspaceState()
         XCTAssertTrue(Workspace.existing(byName: home.name) === home)
 
-        let items = await buildSwitcherPaletteItems().filter { $0.id == window.windowId }
-        XCTAssertEqual(items.count, 1)
-        XCTAssertEqual(items.first?.workspaceName, home.name)
-        XCTAssertEqual(items.first?.visibilityHint, "Minimized")
-        XCTAssertEqual(items.first?.actionHint, "Restore on \(workspaceTitle(workspaceDisplayName(home.name)))")
-        XCTAssertEqual(filterSwitcherPaletteItems(items, query: "minimized").map(\.id), [window.windowId])
+        let cards = await buildMapaCards()
+        let homeCard = try XCTUnwrap(cards.first { $0.id == home.name })
+        let tiles = homeCard.tiles.filter { $0.id == window.windowId }
+        XCTAssertEqual(tiles.count, 1)
+        XCTAssertEqual(tiles.first?.isMinimized, true)
 
         app.allowsMinimizedRestore = false
         let rejected = try await restoreMinimizedWindow(window)
@@ -69,7 +68,7 @@ final class MacWindowNativeOperationsTest: WorkspaceTestCase {
         XCTAssertTrue(window.parent is TilingContainer)
     }
 
-    func testPaletteRestoreAcceptsWindowAlreadyReattachedByNativeEvent() async throws {
+    func testMapaRestoreAcceptsWindowAlreadyReattachedByNativeEvent() async throws {
         let window = try await register()
         let home = try XCTUnwrap(window.nodeWorkspace)
         window.rememberMacOsLayoutOrigin(detachFromWorkspace: true)

@@ -1,6 +1,6 @@
 import Foundation
 
-let sidebarDraftWorkspacePrefix = "__sidebar_draft_workspace_"
+let draftWorkspacePrefix = "__sidebar_draft_workspace_"
 let workspaceProjectDefaultId = WorkspaceProjectId.defaultProject
 
 /// The single implicit container holding the flat workspace order.

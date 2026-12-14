@@ -53,7 +53,7 @@ struct PublicStateEnvelope: Codable, Equatable, Sendable {
 }
 
 @MainActor func menuBarModeColor(_ presentation: ModePresentation) -> NSColor {
-    presentation.color(dark: WorkspaceSidebarPanel.menuBarColorScheme == .dark,
+    presentation.color(dark: TrayMenuModel.shared.menuBarColorScheme == .dark,
                        increasedContrast: !isUnitTest && NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
 }
 
@@ -84,16 +84,16 @@ func stateColorHex(_ color: NSColor) -> String {
         "runtime": .object([
             "enabled": .bool(TrayMenuModel.shared.isEnabled), "suspended": .bool(suspended),
             "appearance": .string(config.appearance.rawValue),
-            "effectiveAppearance": .string(config.appearance == .system ? (WorkspaceSidebarPanel.menuBarColorScheme == .dark ? "dark" : "light") : config.appearance.rawValue),
+            "effectiveAppearance": .string(config.appearance == .system ? (TrayMenuModel.shared.menuBarColorScheme == .dark ? "dark" : "light") : config.appearance.rawValue),
             "configRevision": .number(Double(store.configRevision)),
         ]),
         "ui": .object([
-            "sidebarExpanded": .bool(WorkspaceSidebarPanel.visiblePanels.contains { $0.state.isExpanded }),
-            "sidebarEnabled": .bool(config.workspaceSidebar.enabled),
+            // Legacy keys kept for state consumers: the sidebar surface is
+            // retired, so it is never expanded and has no panels.
+            "sidebarExpanded": .bool(false),
+            "sidebarEnabled": .bool(config.legacySidebar.enabled),
             "paletteVisible": .bool(store.paletteVisible),
-            "sidebarPanels": .array(isUnitTest ? [] : WorkspaceSidebarPanel.visiblePanels.sorted { $0.monitorScopeId < $1.monitorScopeId }.map {
-                .object(["scopeId": .string($0.monitorScopeId), "expanded": .bool($0.state.isExpanded)])
-            }),
+            "sidebarPanels": .array([]),
         ]),
         "focus": .object([
             "windowId": f.windowOrNil.map { .number(Double($0.windowId)) } ?? .null,

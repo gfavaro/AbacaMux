@@ -9,7 +9,7 @@ final class ObservationCounter: @unchecked Sendable {
 
 /// The tray model is republished wholesale on every refresh session. Observation must notify
 /// only for real changes, and only views that read the changed property, or every refresh
-/// would redraw the menu bar label, sidebar panels and tab strips.
+/// would redraw the menu bar label and tab strips.
 @MainActor
 final class TrayMenuModelObservationTest: XCTestCase {
     /// How many times `read`'s properties were reported changed while `write` ran.
@@ -26,13 +26,13 @@ final class TrayMenuModelObservationTest: XCTestCase {
         XCTAssertEqual(notifications(reading: { _ = model.menuBarWorkspaceIndicator }) { model.menuBarWorkspaceIndicator = "A" }, 0,
                        "The same value again: no redraw")
         XCTAssertEqual(notifications(reading: { _ = model.menuBarWorkspaceIndicator }) { model.menuBarWorkspaceIndicator = "B" }, 1)
-        XCTAssertEqual(notifications(reading: { _ = model.workspaceSidebarHoveredWorkspaceName }) {
-            model.workspaceSidebarHoveredWorkspaceName = nil
+        XCTAssertEqual(notifications(reading: { _ = model.menuBarWorkspaceName }) {
+            model.menuBarWorkspaceName = ""
         }, 0, "Writing the default value must not notify")
     }
 
     func testOnlyReadersOfTheChangedPropertyAreNotified() {
         let model = TrayMenuModel()
-        XCTAssertEqual(notifications(reading: { _ = model.workspaceSidebarWorkspaces }) { model.menuBarWorkspaceIndicator = "Z" }, 0)
+        XCTAssertEqual(notifications(reading: { _ = model.workspaces }) { model.menuBarWorkspaceIndicator = "Z" }, 0)
     }
 }

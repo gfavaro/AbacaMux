@@ -49,43 +49,21 @@ final class WindowShakeGestureTest: XCTestCase {
             kind: .move,
             subject: .window,
             detachOrigin: .window,
-            startedInSidebar: false,
-            isPointerInsideSidebar: false,
         ))
         XCTAssertFalse(shouldRecognizeWindowShake(
             kind: .resize,
             subject: .window,
             detachOrigin: .window,
-            startedInSidebar: false,
-            isPointerInsideSidebar: false,
         ))
         XCTAssertFalse(shouldRecognizeWindowShake(
             kind: .move,
             subject: .group,
             detachOrigin: .window,
-            startedInSidebar: false,
-            isPointerInsideSidebar: false,
         ))
         XCTAssertFalse(shouldRecognizeWindowShake(
             kind: .move,
             subject: .window,
             detachOrigin: .tabStrip,
-            startedInSidebar: false,
-            isPointerInsideSidebar: false,
-        ))
-        XCTAssertFalse(shouldRecognizeWindowShake(
-            kind: .move,
-            subject: .window,
-            detachOrigin: .window,
-            startedInSidebar: true,
-            isPointerInsideSidebar: false,
-        ))
-        XCTAssertFalse(shouldRecognizeWindowShake(
-            kind: .move,
-            subject: .window,
-            detachOrigin: .window,
-            startedInSidebar: false,
-            isPointerInsideSidebar: true,
         ))
     }
 
@@ -98,7 +76,7 @@ final class WindowShakeGestureTest: XCTestCase {
 final class WindowShakeLayoutToggleTest: XCTestCase {
     override func setUp() async throws {
         setUpWorkspacesForTests()
-        config.workspaceSidebar.enabled = false
+        config.legacySidebar.enabled = false
     }
 
     func testShakeToggleRestoresSurvivingTilingPlacement() {
@@ -169,7 +147,6 @@ final class WindowShakeLayoutToggleTest: XCTestCase {
             windowId: window.windowId,
             subject: .window,
             detachOrigin: .window,
-            startedInSidebar: false,
         )
         currentMouseManipulation = .move(session)
         pendingWindowDragIntent = testPendingShakeDragIntent(windowId: window.windowId)
@@ -201,7 +178,6 @@ final class WindowShakeLayoutToggleTest: XCTestCase {
             windowId: tiled.windowId,
             subject: .window,
             detachOrigin: .window,
-            startedInSidebar: false,
         )
         config.enableShakeToToggleTiling = false
         currentMouseManipulation = .move(session)

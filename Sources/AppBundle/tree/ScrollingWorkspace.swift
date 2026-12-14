@@ -442,7 +442,6 @@ extension Workspace {
         let focused = scrollingState.lastFocusWindowId.flatMap(Window.get(byId:))
             ?? (focus.workspace === self ? focus.windowOrNil : nil)
         let focusedIndex = focused.flatMap(scrollingColumn(of:)).flatMap { column in units.firstIndex(where: { $0 === column }) }
-        let sidebar = workspaceMonitor.workspaceSidebarInset
         return calculateScrollingWorkspaceGeometry(.init(
             bounds: bounds, parkingBounds: parking, offset: scrollingState.offset,
             columns: units.map { node in
@@ -450,8 +449,8 @@ extension Workspace {
                       minimumWidth: node.minimumLayoutExtent(along: .h, gaps: gaps))
             },
             horizontalGap: CGFloat(gaps.inner.horizontal),
-            outerLeft: CGFloat(gaps.outer.left) + (config.workspaceSidebar.position == .left ? sidebar : 0),
-            outerRight: CGFloat(gaps.outer.right) + (config.workspaceSidebar.position == .right ? sidebar : 0),
+            outerLeft: CGFloat(gaps.outer.left),
+            outerRight: CGFloat(gaps.outer.right),
             leftWall: leftWall, rightWall: rightWall, preview: effectiveEdgePreview(config.scrolling.edgePreview),
             focusedColumnIndex: focusedIndex))
     }

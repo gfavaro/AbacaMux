@@ -57,7 +57,7 @@ func parseMode(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace, _ errors
                 if let v = parseBool(value, backtrace).getOrNil(appendErrorTo: &errors) { result.exitOnUnboundKey = v }
             case "indicator-color":
                 if let v = parseString(value, backtrace).getOrNil(appendErrorTo: &errors) {
-                    if let hex = normalizedWorkspaceSidebarColorHex(v) { result.indicatorColor = hex }
+                    if let hex = normalizedChromeColorHex(v) { result.indicatorColor = hex }
                     else { errors.append(.semantic(backtrace, "Use a six-digit hex color, such as #5E9EFF")) }
                 }
             case "binding":

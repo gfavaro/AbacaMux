@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Sidebar/palette internals deleted: the retired surfaces' code (panel,
+  view models, drag destinations, palette list) is gone now that the Mapa
+  owns navigation. Shared chrome moved to `ui/core/ChromeConfiguration`
+  and `ChromeWallpaperContrast`; rename labels still persist to
+  `[workspace-sidebar.workspace-labels]`, legacy `[workspace-sidebar]`
+  keys still parse (doctor warns on `enabled = true`), and no layout
+  inset is reserved for a rail. The sidebar-only workspace Go-shortcut
+  recorder and the palette-only recent/grouped modes went with their
+  surfaces; `palette`/`open-sidebar` still open the Mapa, and the menu's
+  Send Window To keeps its direct destination list.
+
 - Mapa phase 3: window titles inside the schematic rectangles are now
   budgeted to the rectangle (two lines, one line, or icon-only under
   56x48pt, middle truncation, clipped; full title in the tooltip, the

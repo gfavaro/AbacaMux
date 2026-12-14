@@ -7,7 +7,7 @@ import XCTest
 final class ChromeAppearanceTest: XCTestCase {
     func testSystemAppearanceFollowsSystemAcrossDecorativeTints() {
         for system in [ColorScheme.light, .dark] {
-            for tint in WorkspaceSidebarFrostedTint.allCases {
+            for tint in ChromeFrostedTint.allCases {
                 let result = resolveChromeAppearance(inputs: .init(tint: tint, systemScheme: system))
                 XCTAssertEqual(result.scheme, system)
                 XCTAssertEqual(result.material, .glass)
@@ -17,7 +17,7 @@ final class ChromeAppearanceTest: XCTestCase {
     }
     func testFallbackExplicitTintAndAccessibility() {
         XCTAssertEqual(resolveChromeAppearance(inputs: .init(systemScheme: .light)).scheme, .light)
-        for tint in WorkspaceSidebarFrostedTint.allCases {
+        for tint in ChromeFrostedTint.allCases {
             let glass = resolveChromeAppearance(inputs: .init(tint: tint, systemScheme: .dark))
             XCTAssertEqual(glass.veil, tint == .automatic ? nil : tint)
             let opaque = resolveChromeAppearance(inputs: .init(tint: tint, systemScheme: .dark,
@@ -37,7 +37,7 @@ final class ChromeAppearanceTest: XCTestCase {
         for theme in [AppAppearance.light, .dark] {
             let expected: ColorScheme = theme == .dark ? .dark : .light
             for system in [ColorScheme.light, .dark] {
-                for tint in WorkspaceSidebarFrostedTint.allCases {
+                for tint in ChromeFrostedTint.allCases {
                     for opaque in [false, true] {
                         let resolved = resolveChromeAppearance(inputs: .init(theme: theme, tint: tint,
                             systemScheme: system,
@@ -65,26 +65,6 @@ final class ChromeAppearanceTest: XCTestCase {
         XCTAssertEqual(AppAppearance.dark.nativeAppearance?.name, .darkAqua)
     }
 
-    func testNativeExpandedSurfaceUsesResolvedAppearanceAndOneMaterial() {
-        var configuration = WorkspaceSidebarConfiguration.empty
-        configuration.alwaysExpanded = true
-        configuration.appearance = .system
-        configuration.heightMode = .centered
-        let container = WorkspaceSidebarMaterialContainer(frame: CGRect(x: 0, y: 0, width: 240, height: 400), reduceTransparency: { false })
-        for scheme in [ColorScheme.light, .dark] {
-            configuration.frostedTint = .automatic
-            container.configure(configuration: configuration, visibleWidth: 240, contentColorScheme: scheme)
-            XCTAssertEqual(container.appearance?.name, scheme == .dark ? .darkAqua : .aqua)
-            XCTAssertEqual(container.subviews.filter { !$0.isHidden }.count, 1)
-        }
-        for theme in [AppAppearance.light, .dark] {
-            configuration.theme = theme
-            container.configure(configuration: configuration, visibleWidth: 240,
-                wallpaperTone: theme == .dark ? .light : .dark,
-                contentColorScheme: theme == .dark ? .light : .dark)
-            XCTAssertEqual(container.appearance?.name, theme == .dark ? .darkAqua : .aqua)
-        }
-    }
 }
 
 @MainActor

@@ -8,8 +8,6 @@ enum WindowDragIntentKind: Equatable {
     case swap(targetWindowId: UInt32)
     case moveToWorkspace(workspaceName: String)
     case moveToWorkspaceZone(workspaceName: String, zone: WindowDropZone)
-    case createWorkspace(projectId: WorkspaceProjectId? = nil, monitorScopeId: String? = nil)
-    case sidebarHover
     /// Over a place a drop cannot go, such as a split the windows have no room for: the overlay says
     /// why, and dropping does nothing.
     case unavailable
@@ -25,7 +23,7 @@ func isWindowDragIntentKindEnabled(_ kind: WindowDragIntentKind) -> Bool {
             return true
         case .reorderTab(let windowId, _):
             return config.windowTabs.enabled || Window.get(byId: windowId)?.nodeWorkspace?.arrangement == .tabbed
-        case .createWorkspace, .sidebarHover, .unavailable, .detachTab, .stackSplit, .swap, .moveToWorkspace, .moveToWorkspaceZone:
+        case .unavailable, .detachTab, .stackSplit, .swap, .moveToWorkspace, .moveToWorkspaceZone:
             return true
     }
 }

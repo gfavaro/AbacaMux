@@ -212,7 +212,7 @@ extension MapaPanel {
             suppressPostDragAxObserverEvents(for: sourceNode.allLeafWindowsRecursive.map(\.windowId))
             let applied: Bool
             if sourceWindow.isFloating || target.tileId == nil || target.zone == nil {
-                applySidebarWorkspaceMove(sourceNode: sourceNode, sourceWindow: sourceWindow,
+                applyWorkspaceAppendMove(sourceNode: sourceNode, sourceWindow: sourceWindow,
                                           targetWorkspace: targetWorkspace)
                 applied = true
             } else if let tileId = target.tileId, let targetWindow = Window.get(byId: tileId),
@@ -245,7 +245,7 @@ extension MapaPanel {
                 if let originalParent, originalParent.nodeWorkspace != nil {
                     node.bind(to: originalParent, adaptiveWeight: WEIGHT_AUTO, index: originalIndex)
                 } else if let sourceWorkspaceName, let workspace = Workspace.existing(byName: sourceWorkspaceName) {
-                    applySidebarWorkspaceMove(sourceNode: node, sourceWindow: window, targetWorkspace: workspace)
+                    applyWorkspaceAppendMove(sourceNode: node, sourceWindow: window, targetWorkspace: workspace)
                 } else {
                     return false
                 }
@@ -349,7 +349,7 @@ extension MapaPanel {
         }
         model.confirmCloseCardId = nil
         let windowIds = card.tiles.map(\.id)
-        let label = config.workspaceSidebar.workspaceLabels[cardId]
+        let label = config.legacySidebar.workspaceLabels[cardId]
         let order = model.cards.map(\.id)
         let neighbor: String? = order.firstIndex(of: cardId).flatMap { index in
             order.indices.contains(index + 1) ? order[index + 1] : nil
@@ -357,7 +357,7 @@ extension MapaPanel {
         performMapaMutation(description: "Closed \(card.displayName)") {
             guard Workspace.existing(byName: cardId) != nil else { return nil }
             do {
-                try deleteWorkspaceForSidebar(workspaceName: cardId)
+                try deleteWorkspaceByName(workspaceName: cardId)
             } catch {
                 return nil
             }
@@ -368,10 +368,10 @@ extension MapaPanel {
                 for windowId in windowIds {
                     guard let window = Window.get(byId: windowId) else { continue }
                     let node = dragSubjectNode(for: window, subject: .window)
-                    applySidebarWorkspaceMove(sourceNode: node, sourceWindow: window, targetWorkspace: workspace)
+                    applyWorkspaceAppendMove(sourceNode: node, sourceWindow: window, targetWorkspace: workspace)
                 }
                 if let label {
-                    try? renameWorkspaceForSidebar(workspaceName: cardId, displayName: label)
+                    try? renameWorkspaceLabel(workspaceName: cardId, displayName: label)
                 }
                 if let neighbor, let target = Workspace.existing(byName: neighbor) {
                     _ = moveWorkspaceInOrder(workspace, before: target)
@@ -414,19 +414,19 @@ extension MapaPanel {
     }
 
     func renameMapaWorkspace(cardId: String, displayName: String) {
-        let previousLabel = config.workspaceSidebar.workspaceLabels[cardId]
+        let previousLabel = config.legacySidebar.workspaceLabels[cardId]
         let previousDisplay = model.cards.first(where: { $0.id == cardId })?.displayName ?? cardId
         performMapaMutation(description: "Renamed to \(displayName)", selectCardId: cardId) {
             do {
-                try renameWorkspaceForSidebar(workspaceName: cardId, displayName: displayName)
+                try renameWorkspaceLabel(workspaceName: cardId, displayName: displayName)
             } catch {
                 return nil
             }
             return MapaUndoEntry(description: "rename back to \(previousDisplay)") {
                 if let previousLabel {
-                    try? renameWorkspaceForSidebar(workspaceName: cardId, displayName: previousLabel)
+                    try? renameWorkspaceLabel(workspaceName: cardId, displayName: previousLabel)
                 } else {
-                    try? resetWorkspaceSidebarName(workspaceName: cardId)
+                    try? resetWorkspaceLabel(workspaceName: cardId)
                 }
                 return true
             }
@@ -462,7 +462,7 @@ func mapaMoveWindowToNewWorkspace(sourceWindow: Window, tabCount: Int) -> MapaNe
     let workspace = createBlankWorkspace(projectId: sourceWorkspace.projectId,
                                          monitor: sourceWorkspace.workspaceMonitor)
     let createdName = workspace.name
-    applySidebarWorkspaceMove(sourceNode: sourceNode, sourceWindow: sourceWindow,
+    applyWorkspaceAppendMove(sourceNode: sourceNode, sourceWindow: sourceWindow,
                               targetWorkspace: workspace)
     guard sourceNode.nodeWorkspace === workspace else { return nil }
     let undoEntry = MapaUndoEntry(
@@ -486,7 +486,7 @@ func mapaMoveWindowToNewWorkspace(sourceWindow: Window, tabCount: Int) -> MapaNe
         if let originalHome {
             node.bind(to: originalHome, adaptiveWeight: WEIGHT_AUTO, index: originalIndex)
         } else if let fallbackWorkspace {
-            applySidebarWorkspaceMove(sourceNode: node, sourceWindow: window, targetWorkspace: fallbackWorkspace)
+            applyWorkspaceAppendMove(sourceNode: node, sourceWindow: window, targetWorkspace: fallbackWorkspace)
         }
         if let created = Workspace.existing(byName: createdName),
            created.allLeafWindowsRecursive.isEmpty {

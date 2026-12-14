@@ -113,7 +113,7 @@ final class Workspace: TreeNode, NonLeafTreeNodeObject, Hashable, Comparable {
         reconcileSecondaryWorkspaceAssignments()
         ensureMinimumWorkspace()
         pruneEmptyWorkspaces()
-        clearOrphanedWorkspaceSidebarLabels()
+        clearOrphanedWorkspaceLabels()
         ensureVisibleWorkspaces()
         adoptPresentedWorkspaceOrder(workspaceProjectDefaultId)
         checkWorkspaceHierarchyInvariants(requireActiveMonitorViewports: true)
@@ -148,7 +148,7 @@ extension Workspace {
     }
 
     @MainActor
-    func markAsSidebarManaged() {
+    func markAsDurableAutomaticallyNamed() {
         markAsAutomaticallyNamed()
         lifecycle = .durable
     }

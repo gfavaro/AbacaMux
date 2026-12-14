@@ -80,8 +80,7 @@ extension WindowMouseInteractionDriver {
         let mouse = MousePointerTracker.shared.currentSample.point
         detectShakeIfNeeded(sourceWindow: sourceWindow, session: session)
         updateCompositedMovePreview(sourceWindow: sourceWindow, mouseLocation: mouse)
-        let isPointerInsideSidebar = WorkspaceSidebarPanel.panel(containing: mouse) != nil
-        let shouldProcess = session.startedInSidebar || isPointerInsideSidebar || WindowDragFrameGate.shared.shouldProcess(
+        let shouldProcess = WindowDragFrameGate.shared.shouldProcess(
             windowId: sourceWindow.windowId,
             point: mouse,
             force: force,
@@ -102,25 +101,6 @@ extension WindowMouseInteractionDriver {
             if sourceWindow.isFloating {
                 moveFloatingWindowWithMouse(sourceWindow)
             }
-            return
-        }
-        if WorkspaceSidebarPanel.panel(containing: mouseLocation) != nil {
-            _ = updatePendingWindowDragIntent(
-                sourceWindow: sourceWindow,
-                mouseLocation: mouseLocation,
-                subject: session.subject,
-                detachOrigin: session.detachOrigin,
-            )
-            return
-        }
-        if session.startedInSidebar {
-            refreshActiveWorkspaceSidebarDragPreviewIfNeeded()
-            _ = updatePendingWindowDragIntent(
-                sourceWindow: sourceWindow,
-                mouseLocation: mouseLocation,
-                subject: session.subject,
-                detachOrigin: session.detachOrigin,
-            )
             return
         }
         switch sourceWindow.parent?.cases {
@@ -145,14 +125,12 @@ extension WindowMouseInteractionDriver {
         windowId: UInt32,
         subject: WindowDragSubject,
         detachOrigin: TabDetachOrigin,
-        startedInSidebar: Bool,
     ) {
         forgetPendingRestartWindow(windowId)
         let session = MoveSession(
             windowId: windowId,
             subject: subject,
             detachOrigin: detachOrigin,
-            startedInSidebar: startedInSidebar,
         )
         let isNewSession = moveSession != session
         if isNewSession {
@@ -170,10 +148,7 @@ extension WindowMouseInteractionDriver {
     }
 
     func configureMoveChrome(windowId: UInt32, session: MoveSession) {
-        if session.startedInSidebar {
-            clearMovePreview()
-            WindowTabStripPanelController.shared.showChromeDuringMouseInteraction()
-        } else if shouldShowCompositedGroupMovePreview(session: session) {
+        if shouldShowCompositedGroupMovePreview(session: session) {
             WindowTabStripPanelController.shared.hideChromeDuringMouseInteraction(showFrameOnly: false)
             if let sourceWindow = Window.get(byId: windowId) {
                 beginCompositedMovePreview(sourceWindow: sourceWindow, session: session)

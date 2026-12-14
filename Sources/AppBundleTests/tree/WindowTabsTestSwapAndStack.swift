@@ -246,7 +246,7 @@ import XCTest
         let target = TestWindow.new(id: 2, parent: tabGroup)
         // A tab dragged out of its strip.
         let previous = currentMouseManipulation
-        currentMouseManipulation = .move(.init(windowId: source.windowId, subject: .window, detachOrigin: .tabStrip, startedInSidebar: false))
+        currentMouseManipulation = .move(.init(windowId: source.windowId, subject: .window, detachOrigin: .tabStrip))
         defer { currentMouseManipulation = previous }
 
         XCTAssertFalse(applyWindowSwapDragIntent(

@@ -36,7 +36,7 @@ struct SettingsLayoutSpacingSection: View {
                 }
                 Divider()
                 SettingsGapSlider(model: model, id: "gaps.outer.left", title: "Left", value: $outerLeftGap, range: 0...300,
-                    help: "Space from the sidebar or the left display edge.", savedValue: settingsConstantValue(config.gaps.outer.left)) {
+                    help: "Space from the left display edge.", savedValue: settingsConstantValue(config.gaps.outer.left)) {
                     persist("gaps", "outer.left", settingsGapValue(config.gaps.outer.left, replacingDefaultWith: outerLeftGap))
                 }
                 SettingsGapSlider(model: model, id: "gaps.outer.right", title: "Right", value: $outerRightGap, range: 0...300,

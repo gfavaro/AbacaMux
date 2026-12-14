@@ -89,7 +89,7 @@ func buildShortcutSections() -> [ShortcutSettingsModel.Section] {
                   shortcutAction(id: "tab-prev", title: "Previous Tab", command: "focus tab-prev"),
               ]),
         .init(id: "managed-workspace-order", category: .managed, title: "Workspace Order",
-              summary: "Move the focused workspace up or down in the sidebar; its number follows.",
+              summary: "Move the focused workspace up or down in presentation order; its number follows.",
               actions: [
                   shortcutAction(id: "workspace-order-up", title: "Move Workspace Up", command: "move-workspace-order up"),
                   shortcutAction(id: "workspace-order-down", title: "Move Workspace Down", command: "move-workspace-order down"),

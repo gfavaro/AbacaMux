@@ -10,7 +10,7 @@ struct WindowTabGroupChromeContent: Equatable {
     let chromeStyle: ChromeStyle
     let solidChromeColor: ChromeSolidColor
     let solidChromeCustomColor: String
-    let frostedTint: WorkspaceSidebarFrostedTint
+    let frostedTint: ChromeFrostedTint
     let shownWindowIds: Set<UInt32>
     let headerHeight: CGFloat
 
@@ -23,9 +23,9 @@ struct WindowTabGroupChromeContent: Equatable {
         activeWindowCornerRadius = strip.activeWindowCornerRadius
         tabs = strip.tabs
         occludingFloatingWindowFrames = strip.occludingFloatingWindowFrames
-        chromeStyle = config.workspaceSidebar.chromeStyle
-        solidChromeColor = config.workspaceSidebar.solidChromeColor
-        solidChromeCustomColor = config.workspaceSidebar.solidChromeCustomColor
-        frostedTint = config.workspaceSidebar.frostedTint
+        chromeStyle = config.legacySidebar.chromeStyle
+        solidChromeColor = config.legacySidebar.solidChromeColor
+        solidChromeCustomColor = config.legacySidebar.solidChromeCustomColor
+        frostedTint = config.legacySidebar.frostedTint
     }
 }

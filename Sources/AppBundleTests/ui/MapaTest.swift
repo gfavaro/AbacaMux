@@ -111,7 +111,7 @@ final class MapaTest: XCTestCase {
         var config = Config()
         XCTAssertEqual(mapaWarnings(config), [])
 
-        config.workspaceSidebar.enabled = true
+        config.legacySidebar.enabled = true
         XCTAssertTrue(mapaWarnings(config).contains { $0.contains("[workspace-sidebar] is legacy") })
 
         config = Config()
@@ -383,10 +383,6 @@ final class MapaTest: XCTestCase {
         XCTAssertEqual(mapaTopContentInset(monitorTop: 0, visibleTop: 19, menuBarHeight: 14), 19)
     }
 
-    func testSidebarPanelsNeverShow() {
-        WorkspaceSidebarPanel.refreshAll()
-        XCTAssertTrue(WorkspaceSidebarPanel.visiblePanels.isEmpty)
-    }
 }
 
 /// Drop-on-"+" creation, move and session undo against the live tree.

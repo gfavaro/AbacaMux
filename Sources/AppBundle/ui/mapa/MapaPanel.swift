@@ -160,7 +160,7 @@ final class MapaPanel: NSPanelHud {
         if let tile {
             selectWindow(tile.id)
         } else {
-            runWorkspaceSidebarSession {
+            runMapaSession {
                 guard let workspace = Workspace.existing(byName: card.id) else { return }
                 _ = activateWorkspaceForUser(workspace, on: focus.workspace.workspaceMonitor)
             }
@@ -355,4 +355,22 @@ func mapaShortcutMatches(_ shortcut: MapaShortcut, event: NSEvent) -> Bool {
         return keyCodes[number] == event.keyCode
     }
     return event.charactersIgnoringModifiers?.lowercased() == shortcut.key
+}
+
+/// Run a Mapa action inside a light session, surfacing failures as a notice.
+@MainActor
+func runMapaSession(_ body: @escaping @MainActor () async throws -> Void) {
+    guard let token: RunSessionGuard = .isServerEnabled else { return }
+    Task { @MainActor in
+        do {
+            try await runLightSession(.menuBarButton, token) {
+                try await body()
+            }
+        } catch {
+            MessageModel.shared.message = Message(
+                description: "Mapa Error",
+                body: error.localizedDescription,
+            )
+        }
+    }
 }

@@ -130,15 +130,11 @@ enum GlobalObserver {
             // is summoned, and if the previous dwell already fired (or was
             // dropped) a scroll tick is the only activity left to re-arm it.
             // Its stationary-repeat guard keeps this to a field write at most.
-            // The sidebar hover/trap and tap-cancellation below keep seeing
-            // scroll events, as before.
+            // Tap-cancellation below keeps seeing scroll events, as before.
             WindowHoverBar.shared.pointerMoved(point)
             if shouldScheduleFocusFollowsMouse(for: eventType) {
                 scheduleFocusFollowsMouse(point: point, timestamp: timestamp)
             }
-            WorkspaceSidebarPanel.noteHoverPointerButtonEvent(type: eventType, screenPoint: screenPoint)
-            WorkspaceSidebarPanel.trapCursorForVisiblePanelsIfNeeded()
-            WorkspaceSidebarPanel.noteHoverPointerActivityForVisiblePanels(timestamp: timestamp)
             if isLeftMouseDownEvent {
                 Task { @MainActor in
                     await WindowMouseInteractionDriver.shared.capturePendingResizeCandidate()
@@ -256,12 +252,8 @@ enum GlobalObserver {
                 // mouse locations read after awaits below.
                 mouseUpTask?.cancel()
                 mouseUpTask = runtime.task {
-                finishWorkspaceSidebarDragAfterGlobalMouseUp()
                 guard let token: RunSessionGuard = .isServerEnabled else { return }
                 await resetManipulatedWithMouseIfPossible()
-                // Drag-end releases the sidebar expansion locks without any pointer movement;
-                // hover must be re-evaluated for a stationary cursor.
-                WorkspaceSidebarPanel.scheduleHoverRecheckForVisiblePanels()
                 let mouseLocation = mouseLocation
                 if let workspace = desktopWorkspaceToFocus(at: mouseLocation) {
                     await runUnattendedLightSession(.globalObserverLeftMouseUp, token) {
@@ -290,7 +282,6 @@ enum GlobalObserver {
             let point = normalizeAppKitScreenPoint(NSEvent.mouseLocation)
             runOnMainActor {
                 MousePointerTracker.shared.note(point: point, timestamp: timestamp)
-                WorkspaceSidebarPanel.trapCursorForVisiblePanelsIfNeeded()
                 refreshPendingWindowDragIntentFromGlobalMouseDrag()
             }
         })

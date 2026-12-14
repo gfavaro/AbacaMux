@@ -115,11 +115,6 @@ func getCurrentMouseTabDetachOrigin() -> TabDetachOrigin {
 }
 
 @MainActor
-func getCurrentMouseDragStartedInSidebar() -> Bool {
-    currentMouseManipulation.moveSession?.startedInSidebar ?? false
-}
-
-@MainActor
 func getCurrentMouseManipulationKind() -> MouseManipulationKind {
     currentMouseManipulation.kind
 }
@@ -210,13 +205,12 @@ func beginWindowMoveWithMouseSessionIfNeeded(
     windowId: UInt32,
     subject: WindowDragSubject,
     detachOrigin: TabDetachOrigin,
-    startedInSidebar: Bool,
     anchorRect: Rect?,
     refreshActualRects: Bool = true,
 ) -> Bool {
     let previousWindowId = currentlyManipulatedWithMouseWindowId
     let move = MouseManipulation.move(WindowMouseInteractionDriver.MoveSession(
-        windowId: windowId, subject: subject, detachOrigin: detachOrigin, startedInSidebar: startedInSidebar))
+        windowId: windowId, subject: subject, detachOrigin: detachOrigin))
 
     if currentMouseManipulation == move {
         return false
@@ -323,13 +317,12 @@ func shouldIgnoreMovedObsForManagedWindowDragSession(
     kind: MouseManipulationKind,
     subject: WindowDragSubject,
     detachOrigin: TabDetachOrigin,
-    startedInSidebar: Bool,
 ) -> Bool {
     guard kind == .move,
           observedWindowId != nil,
           observedWindowId == currentWindowId
     else { return false }
-    return startedInSidebar || detachOrigin == .tabStrip || subject == .group
+    return detachOrigin == .tabStrip || subject == .group
 }
 
 func shouldIgnoreWindowTabStripMouseEventsDuringDrag(detachOrigin: TabDetachOrigin) -> Bool {
@@ -344,7 +337,6 @@ func shouldIgnoreMovedObsForCurrentDragSession(windowId: UInt32?) -> Bool {
         kind: getCurrentMouseManipulationKind(),
         subject: getCurrentMouseDragSubject(),
         detachOrigin: getCurrentMouseTabDetachOrigin(),
-        startedInSidebar: getCurrentMouseDragStartedInSidebar(),
     )
 }
 

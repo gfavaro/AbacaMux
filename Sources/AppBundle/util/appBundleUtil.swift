@@ -207,7 +207,7 @@ extension CGFloat {
 #endif
 
 enum DebugLogCategory: String {
-    case focus, sidebarRename, sidebarHover, sidebarEdgeTrap
+    case focus
 }
 
 /// Debug builds only. `log stream --level debug --predicate 'subsystem == "com.gfavaro.winmuxx.debug"'`

@@ -19,7 +19,7 @@ struct WorkspaceSwipeDependencies {
              canNavigate: {
                  workspaceSwipeGestureEnabled && isWinMuxRuntimeReady && TrayMenuModel.shared.isEnabled &&
                      !WindowBorderController.shared.isMissionControlActive &&
-                     !isMouseManipulationActive && !isLeftMouseButtonDown && !isWorkspaceSidebarDragInProgress()
+                     !isMouseManipulationActive && !isLeftMouseButtonDown
              }, reversed: { false }, navigate: { activate in
                  guard let token: RunSessionGuard = .isServerEnabled else { return false }
                  return try await runLightSession(.globalObserver("workspaceSwipe"), token, shouldSchedulePostRefresh: false, body: activate)
@@ -28,7 +28,7 @@ struct WorkspaceSwipeDependencies {
                  if !(error is CancellationError) { debugLog(.focus, "workspaceSwipe navigation failed: \(error)") }
              }, keepsSwipe: {
                  isWinMuxRuntimeReady && TrayMenuModel.shared.isEnabled && !WindowBorderController.shared.isMissionControlActive &&
-                     (isMouseManipulationActive || isLeftMouseButtonDown || isWorkspaceSidebarDragInProgress())
+                     (isMouseManipulationActive || isLeftMouseButtonDown)
              })
     }
 }

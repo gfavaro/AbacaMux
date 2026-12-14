@@ -59,7 +59,7 @@ func windowDragArrangement(for kind: WindowDragIntentKind) -> WindowDragArrangem
         case .tabStack(let id), .insertTab(let id, _), .stackSplit(let id, _), .swap(let id),
              .reorderTab(let id, _), .detachTab(let id):
             id
-        case .moveToWorkspace, .moveToWorkspaceZone, .createWorkspace, .sidebarHover, .unavailable:
+        case .moveToWorkspace, .moveToWorkspaceZone, .unavailable:
             nil
     }
     return windowDragArrangement(for: targetWindowId.flatMap { Window.get(byId: $0)?.nodeWorkspace })

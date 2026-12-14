@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
 
-/// Displays showing native fullscreen content, by display UUID. AbacaMux chrome (sidebar,
-/// borders) stays off them. Decided from what is on screen, not from the focused
+/// Displays showing native fullscreen content, by display UUID. AbacaMux chrome
+/// (borders, tab strips) stays off them. Decided from what is on screen, not from the focused
 /// window: a fullscreen video keeps covering its display while another app is focused.
 /// After WinMux PR #31 by Ilya Kudravets.
 @MainActor
@@ -56,9 +56,4 @@ func windowDescriptions(_ ids: [UInt32]) -> [[String: Any]] {
 @MainActor
 func shouldSuppressChromeForFullscreenContent(on monitor: Monitor) -> Bool {
     monitor.displayUUID.map(fullscreenContentDisplays.contains) ?? false
-}
-
-@MainActor
-func shouldSuppressWorkspaceSidebarForFullscreenContent(on monitor: Monitor) -> Bool {
-    shouldSuppressChromeForFullscreenContent(on: monitor)
 }

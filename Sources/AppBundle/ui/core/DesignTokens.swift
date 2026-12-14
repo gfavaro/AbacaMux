@@ -115,13 +115,13 @@ extension ChromeSolidColor {
     }
 }
 
-extension WorkspaceSidebarConfig {
+extension LegacySidebarConfig {
     var resolvedSolidChromeColor: Color {
         solidChromeColor == .custom ? Color(chromeHex: solidChromeCustomColor) : solidChromeColor.color
     }
 }
 
-extension WorkspaceSidebarConfiguration {
+extension ChromeConfiguration {
     var resolvedSolidChromeColor: Color {
         solidChromeColor == .custom ? Color(chromeHex: solidChromeCustomColor) : solidChromeColor.color
     }

@@ -101,7 +101,7 @@ func validatedDragNodePair(
 }
 
 @MainActor
-func sidebarDragSourceTitle(for sourceWindow: Window, subject: WindowDragSubject) -> String {
+func dragSourceTitle(for sourceWindow: Window, subject: WindowDragSubject) -> String {
     let moveNode = dragSubjectNode(for: sourceWindow, subject: subject)
     if let group = moveNode as? TilingContainer {
         let windowCount = max(moveNode.allLeafWindowsRecursive.count, 1)
@@ -110,65 +110,28 @@ func sidebarDragSourceTitle(for sourceWindow: Window, subject: WindowDragSubject
             group.mostRecentWindowRecursive ??
             group.anyLeafWindowRecursive ??
             sourceWindow
-        return "\(sidebarDisplayLabel(for: representativeWindow)) • \(windowCount) windows"
+        return "\(windowDisplayLabel(for: representativeWindow)) • \(windowCount) windows"
     }
-    return sidebarDisplayLabel(for: sourceWindow)
+    return windowDisplayLabel(for: sourceWindow)
 }
 
+/// Cursor-proxy feedback for a drag frame: a tab-strip drag carries its
+/// chip until a destination preview takes over; other drags hide it.
+/// A pinned dragged window is released when no destination holds it.
 @MainActor
-func updateSidebarDragFeedback(sourceWindow: Window, subject: WindowDragSubject, destination: WindowDragIntentDestination?) {
-    guard let destination, destination.previewStyle == .sidebarWorkspaceMove else {
-        let hadPinnedWindow = hasPinnedDraggedWindow()
-        setPinnedDraggedWindowId(nil)
-        setWorkspaceSidebarDropPreviewIfChanged(nil)
-        let point = MousePointerTracker.shared.currentSample.point
-        if getCurrentMouseDragStartedInSidebar() ||
-            getCurrentMouseTabDetachOrigin() == .tabStrip ||
-            WorkspaceSidebarPanel.panel(containing: point) != nil
-        {
-            showWorkspaceSidebarDragCursorPreview(
-                sourceWindow: sourceWindow,
-                subject: subject,
-                point: point,
-            )
-        } else {
-            WindowDragCursorProxyPanel.shared.hide()
-        }
-        if hadPinnedWindow {
-            scheduleRefreshSession(.globalObserver("sidebarGhostExit"), optimisticallyPreLayoutWorkspaces: true)
-        }
-        return
-    }
-
-    let targetWorkspaceName: String? = switch destination.kind {
-        case .moveToWorkspace(let workspaceName): workspaceName
-        case .moveToWorkspaceZone(let workspaceName, _): workspaceName
-        case .createWorkspace, .sidebarHover, .unavailable, .tabStack, .insertTab, .reorderTab, .detachTab, .stackSplit, .swap: nil
-    }
-    if targetWorkspaceName != nil {
-        setWorkspaceSidebarDropPreviewIfChanged(workspaceSidebarDropPreview(
-            sourceWindow: sourceWindow,
-            subject: subject,
-            targetWorkspaceName: targetWorkspaceName,
-            targetsNewWorkspace: false,
-        ))
-    } else if case .createWorkspace(let projectId, let monitorScopeId) = destination.kind {
-        setWorkspaceSidebarDropPreviewIfChanged(workspaceSidebarDropPreview(
-            sourceWindow: sourceWindow,
-            subject: subject,
-            targetWorkspaceName: nil,
-            targetsNewWorkspace: true,
-            targetProjectId: projectId,
-            targetMonitorScopeId: monitorScopeId,
-        ))
-    } else {
-        setWorkspaceSidebarDropPreviewIfChanged(nil)
-    }
-
+func updateDragCursorFeedback(sourceWindow: Window, subject: WindowDragSubject, destination: WindowDragIntentDestination?) {
+    let hadPinnedWindow = hasPinnedDraggedWindow()
     setPinnedDraggedWindowId(nil)
-    showWorkspaceSidebarDragCursorPreview(
-        sourceWindow: sourceWindow,
-        subject: subject,
-        point: MousePointerTracker.shared.currentSample.point,
-    )
+    if getCurrentMouseTabDetachOrigin() == .tabStrip {
+        showWindowDragCursorPreview(
+            sourceWindow: sourceWindow,
+            subject: subject,
+            point: MousePointerTracker.shared.currentSample.point,
+        )
+    } else if destination == nil {
+        WindowDragCursorProxyPanel.shared.hide()
+    }
+    if hadPinnedWindow {
+        scheduleRefreshSession(.globalObserver("dragGhostExit"), optimisticallyPreLayoutWorkspaces: true)
+    }
 }

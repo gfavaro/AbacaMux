@@ -28,7 +28,7 @@ final class WindowResizePreviewCompositorView: NSView {
     }
 
     private var resolvedAppearance: ResolvedChromeAppearance {
-        workspaceSidebarConfiguration().chromeAppearance(
+        chromeConfiguration().chromeAppearance(
             systemScheme: effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light,
             reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
             increasedContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
@@ -122,9 +122,9 @@ final class WindowResizePreviewCompositorView: NSView {
         let tintLayer = tintLayers[item.id] ?? makeTintLayer(for: item.id, in: materialView)
         let resolved = resolvedAppearance
         materialView.appearance = NSAppearance(named: resolved.scheme == .dark ? .darkAqua : .aqua)
-        let usesSolidTint = resolved.material != .glass || config.workspaceSidebar.chromeStyle == .solid
+        let usesSolidTint = resolved.material != .glass || config.legacySidebar.chromeStyle == .solid
         tintLayer.frame = materialView.bounds
-        tintLayer.backgroundColor = NSColor(resolved.fill ?? config.workspaceSidebar.resolvedSolidChromeColor)
+        tintLayer.backgroundColor = NSColor(resolved.fill ?? config.legacySidebar.resolvedSolidChromeColor)
             .withAlphaComponent(resolved.material == .glass ? 0.42 : 1)
             .cgColor
         tintLayer.isHidden = !usesSolidTint

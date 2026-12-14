@@ -1,25 +1,25 @@
 import AppKit
 import SwiftUI
 
-/// The palette uses the expanded sidebar's chrome and accessibility colors.
+/// Shared chrome surface for the Mapa, tab strips and overlays.
 struct OverlaySurface: View {
     var cornerRadius: CGFloat = 0
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.workspaceSidebarPreviewAccessibility) private var previewAccessibility
+    @Environment(\.chromePreviewAccessibility) private var previewAccessibility
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let appearance = workspaceSidebarConfiguration().chromeAppearance(systemScheme: colorScheme,
+        let appearance = chromeConfiguration().chromeAppearance(systemScheme: colorScheme,
             reduceTransparency: reduceTransparency || previewAccessibility.reduceTransparency,
             increasedContrast: contrast == .increased || previewAccessibility.increasedContrast)
         Group {
             if let fill = appearance.fill { shape.fill(fill) }
             else {
                 ZStack {
-                    WorkspaceSidebarGlassSurface()
-                    if let tint = appearance.veil { WorkspaceSidebarFrostedVeil(tint: tint) }
+                    ChromeGlassSurface()
+                    if let tint = appearance.veil { ChromeFrostedVeil(tint: tint) }
                 }
             }
         }
@@ -33,12 +33,12 @@ struct OverlayAppearance: ViewModifier {
     private var tray = TrayMenuModel.shared
 
     func body(content: Content) -> some View {
-        let configuration = workspaceSidebarConfiguration()
-        let scope = monitor.flatMap { id in
-            sortedMonitors.first { MonitorViewportId($0) == id }.map(workspaceSidebarMonitorScopeId)
-        } ?? tray.workspaceSidebarFocusedMonitorScopeId
+        let configuration = chromeConfiguration()
+        let targetMonitor = monitor.flatMap { id in
+            sortedMonitors.first { MonitorViewportId($0) == id }
+        } ?? focus.workspace.workspaceMonitor
         content.modifier(ChromeResolvedAppearance())
-            .modifier(WorkspaceSidebarWallpaperContrast(configuration: configuration, visibleWidth: configuration.expandedWidth, targetMonitorScopeId: scope,
+            .modifier(ChromeWallpaperContrast(configuration: configuration, monitor: targetMonitor,
                 refreshGeneration: tray.wallpaperRefreshGeneration))
     }
 }
@@ -46,16 +46,16 @@ struct OverlayAppearance: ViewModifier {
 struct ChromeResolvedAppearance: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.workspaceSidebarPreviewAccessibility) private var previewAccessibility
+    @Environment(\.chromePreviewAccessibility) private var previewAccessibility
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        let configuration = workspaceSidebarConfiguration()
+        let configuration = chromeConfiguration()
         let resolved = configuration.chromeAppearance(systemScheme: colorScheme,
             reduceTransparency: reduceTransparency || previewAccessibility.reduceTransparency,
             increasedContrast: contrast == .increased || previewAccessibility.increasedContrast)
         content.environment(\.colorScheme, resolved.scheme)
-            .environment(\.workspaceSidebarAppearance, configuration.appearance)
+            .environment(\.chromeSurfaceKind, configuration.appearance)
     }
 }
 

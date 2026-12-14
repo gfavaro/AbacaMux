@@ -20,13 +20,12 @@ final class WindowDragCursorProxyPanel: NSPanelHud {
         ignoresMouseEvents = true
         backgroundColor = .clear
         applyWinMuxLayer(.dragCursorProxy)
-        level = NSWindow.Level(rawValue: WinMuxPanelLayer.workspaceSidebar.level.rawValue + 1)
         contentView = hostingView
         hostingView.frame = contentView?.bounds ?? .zero
         hostingView.autoresizingMask = [.width, .height]
     }
 
-    func show(preview: WorkspaceSidebarDropPreviewViewModel, mouseScreenPoint: CGPoint) {
+    func show(preview: WindowDragDropPreview, mouseScreenPoint: CGPoint) {
         updateContent(preview: preview)
         proxySize = windowDragCursorProxySize(label: preview.label)
         updateFrame(mouseScreenPoint: mouseScreenPoint)
@@ -51,9 +50,9 @@ final class WindowDragCursorProxyPanel: NSPanelHud {
 struct WindowDragCursorProxyContent: Equatable {
     let label: String
     let isGroup: Bool
-    let preview: WorkspaceSidebarDropPreviewViewModel?
+    let preview: WindowDragDropPreview?
 
-    init(label: String, isGroup: Bool, preview: WorkspaceSidebarDropPreviewViewModel? = nil) {
+    init(label: String, isGroup: Bool, preview: WindowDragDropPreview? = nil) {
         self.label = label
         self.isGroup = isGroup
         self.preview = preview
@@ -61,7 +60,7 @@ struct WindowDragCursorProxyContent: Equatable {
 }
 
 extension WindowDragCursorProxyPanel {
-    func updateContent(preview: WorkspaceSidebarDropPreviewViewModel) {
+    func updateContent(preview: WindowDragDropPreview) {
         let nextContent = WindowDragCursorProxyContent(
             label: preview.label,
             isGroup: preview.isTabGroup,

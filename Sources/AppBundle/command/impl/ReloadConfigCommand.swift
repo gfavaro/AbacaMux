@@ -148,7 +148,7 @@ func applyUpdatedDefaultWindowLayout(previousLayout: Layout) {
     TrayMenuModel.shared.menuBarConfiguration = config.menuBar
     updateTrayText()
     ShortcutSettingsModel.shared.reload()
-    WorkspaceSidebarPanel.refreshAll()
+    requestPublicStateUpdate()
     WindowTabStripPanelController.shared.refresh()
     SecureInputPanel.shared.refresh()
 

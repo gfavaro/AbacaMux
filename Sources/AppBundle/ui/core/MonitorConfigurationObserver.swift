@@ -48,7 +48,7 @@ final class MonitorConfigurationObserver {
     }
 
     private func refreshMonitorPolicy(refreshReason: String, refreshSession: Bool = true) {
-        WorkspaceSidebarPanel.refreshAll()
+        requestPublicStateUpdate()
         WindowTabStripPanelController.shared.refresh()
         if refreshSession, TrayMenuModel.shared.isEnabled {
             scheduleRefreshSession(.globalObserver(refreshReason))

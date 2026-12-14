@@ -76,8 +76,8 @@ final class ConfigBootstrapTest: XCTestCase {
         XCTAssertNil(bindingMap["alt-comma"])
         XCTAssertTrue(parsedConfig.windowTabs.enabled)
         XCTAssertEqual(parsedConfig.windowTabs.height, 36)
-        XCTAssertFalse(parsedConfig.workspaceSidebar.enabled) // Mapa-first: sidebar surface retired
-        XCTAssertEqual(parsedConfig.workspaceSidebar.width, 280)
+        XCTAssertFalse(parsedConfig.legacySidebar.enabled) // Mapa-first: sidebar surface retired
+        XCTAssertEqual(parsedConfig.legacySidebar.width, 280)
         XCTAssertTrue(parsedConfig.autoReloadConfig)
         if case .constant(let horizontalGap) = parsedConfig.gaps.inner.horizontal {
             XCTAssertEqual(horizontalGap, 8)
@@ -128,7 +128,7 @@ final class ConfigBootstrapTest: XCTestCase {
         normalizedStarter.onFocusedMonitorChanged = minimal.onFocusedMonitorChanged
 
         // Equatable sub-structs.
-        XCTAssertEqual(normalizedStarter.workspaceSidebar, minimal.workspaceSidebar)
+        XCTAssertEqual(normalizedStarter.legacySidebar, minimal.legacySidebar)
         XCTAssertEqual(normalizedStarter.gaps, minimal.gaps)
         XCTAssertEqual(normalizedStarter.workspaceSwipe, minimal.workspaceSwipe)
         XCTAssertEqual(normalizedStarter.windowBorders, minimal.windowBorders)
@@ -196,13 +196,13 @@ final class ConfigBootstrapTest: XCTestCase {
         XCTAssertEqual(minimal.gaps.outer.bottom, .constant(12))
         XCTAssertEqual(minimal.gaps.outer.top, .constant(12))
         XCTAssertEqual(minimal.gaps.outer.right, .constant(12))
-        XCTAssertFalse(minimal.workspaceSidebar.enabled) // Mapa-first: sidebar surface retired
+        XCTAssertFalse(minimal.legacySidebar.enabled) // Mapa-first: sidebar surface retired
         XCTAssertEqual(minimal.mapa, MapaConfig())
-        XCTAssertEqual(minimal.workspaceSidebar.collapsedWidth, 50)
-        XCTAssertEqual(minimal.workspaceSidebar.width, 280)
-        XCTAssertFalse(minimal.workspaceSidebar.showClock)
-        XCTAssertFalse(minimal.workspaceSidebar.showDate)
-        XCTAssertEqual(minimal.workspaceSidebar.heightMode, .standard)
+        XCTAssertEqual(minimal.legacySidebar.collapsedWidth, 50)
+        XCTAssertEqual(minimal.legacySidebar.width, 280)
+        XCTAssertFalse(minimal.legacySidebar.showClock)
+        XCTAssertFalse(minimal.legacySidebar.showDate)
+        XCTAssertEqual(minimal.legacySidebar.heightMode, .standard)
         XCTAssertTrue(minimal.workspaceSwipe.enabled)
     }
 
@@ -328,7 +328,7 @@ final class ConfigBootstrapTest: XCTestCase {
 
         let (parsedConfig, errors) = parseConfig(migratedText)
         XCTAssertEqual(errors.descriptions, [])
-        XCTAssertFalse(parsedConfig.workspaceSidebar.enabled) // Mapa-first: sidebar surface retired
+        XCTAssertFalse(parsedConfig.legacySidebar.enabled) // Mapa-first: sidebar surface retired
         XCTAssertTrue(parsedConfig.windowTabs.enabled)
         XCTAssertEqual(parsedConfig.configVersion, 2)
         XCTAssertEqual(parsedConfig.modes[mainModeId]?.bindings.values.map(\.descriptionWithKeyNotation).sorted(), ["alt-h", "alt-j", "alt-l"])

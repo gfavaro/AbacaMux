@@ -225,24 +225,13 @@ final class TreeWindowDragArrangement: WindowDragArrangement {
                 )
             case .moveToWorkspace(let workspaceName):
                 guard let targetWorkspace = Workspace.existing(byName: workspaceName) else { return false }
-                if pendingWindowDragIntent?.previewStyle == .sidebarWorkspaceMove {
-                    applySidebarWorkspaceMove(sourceNode: sourceNode, sourceWindow: sourceWindow, targetWorkspace: targetWorkspace)
-                } else {
-                    applyWorkspaceMove(sourceNode: sourceNode, sourceWindow: sourceWindow, mouseLocation: mouseLocation, targetWorkspace: targetWorkspace)
-                }
+                applyWorkspaceMove(sourceNode: sourceNode, sourceWindow: sourceWindow, mouseLocation: mouseLocation, targetWorkspace: targetWorkspace)
                 return true
             case .moveToWorkspaceZone(let workspaceName, let zone):
                 guard let targetWorkspace = Workspace.existing(byName: workspaceName) else { return false }
                 applyWorkspaceZoneMove(sourceNode: sourceNode, sourceWindow: sourceWindow, targetWorkspace: targetWorkspace, zone: zone)
                 return true
-            case .createWorkspace(let projectId, let monitorScopeId):
-                return createWorkspaceFromSidebarDrag(
-                    sourceNode: sourceNode,
-                    sourceWindow: sourceWindow,
-                    projectId: projectId,
-                    monitorScopeId: monitorScopeId,
-                )
-            case .sidebarHover, .unavailable:
+            case .unavailable:
                 return false
         }
     }

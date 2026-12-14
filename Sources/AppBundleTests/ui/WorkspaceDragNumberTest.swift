@@ -16,7 +16,7 @@ final class WorkspaceDragNumberTest: WorkspaceTestCase {
         let five = spaces[4]
         XCTAssertTrue(moveWorkspaceInOrder(five, before: spaces[0]))
         let index = automaticWorkspaceDisplayIndex(five, focusedWorkspace: five)
-        let shown = sidebarWorkspaceDisplayName("5", labels: [:], displayIndex: index)
+        let shown = workspaceDisplayName("5")
         // Dragging a numeric-named workspace to the first position renumbers it to 1 (never to an unrelated value).
         XCTAssertEqual(index, 1)
         XCTAssertEqual(shown, "Workspace 1")
@@ -43,7 +43,7 @@ final class WorkspaceDragNumberTest: WorkspaceTestCase {
         guard let first = byName["1"] else { return XCTFail() }
         let moved = moveWorkspaceInOrder(five, before: first)
         let index = automaticWorkspaceDisplayIndex(five, focusedWorkspace: five)
-        let shown = sidebarWorkspaceDisplayName("5", labels: [:], displayIndex: index)
+        let shown = workspaceDisplayName("5")
         XCTAssertTrue(moved)
         XCTAssertEqual(index, 1)
         XCTAssertEqual(shown, "Workspace 1")

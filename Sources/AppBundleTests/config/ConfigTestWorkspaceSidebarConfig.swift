@@ -30,8 +30,8 @@ extension ConfigTest {
         )
         assertEquals(errors, [])
         assertEquals(
-            parsed.workspaceSidebar,
-            WorkspaceSidebarConfig(
+            parsed.legacySidebar,
+            LegacySidebarConfig(
                 enabled: true,
                 enableFocus: true,
                 stayOnTop: false,
@@ -56,8 +56,8 @@ extension ConfigTest {
             """,
         )
         assertEquals(backwardCompatibleErrors, [])
-        XCTAssertFalse(backwardCompatible.workspaceSidebar.alwaysExpanded)
-        XCTAssertTrue(backwardCompatible.workspaceSidebar.stayOnTop)
+        XCTAssertFalse(backwardCompatible.legacySidebar.alwaysExpanded)
+        XCTAssertTrue(backwardCompatible.legacySidebar.stayOnTop)
 
         let (solidChrome, solidChromeErrors) = parseConfig(
             """
@@ -66,7 +66,7 @@ extension ConfigTest {
             """,
         )
         assertEquals(solidChromeErrors, [])
-        XCTAssertEqual(solidChrome.workspaceSidebar.chromeStyle, .solid)
+        XCTAssertEqual(solidChrome.legacySidebar.chromeStyle, .solid)
 
         let (mintChrome, mintChromeErrors) = parseConfig(
             """
@@ -75,7 +75,7 @@ extension ConfigTest {
             """,
         )
         assertEquals(mintChromeErrors, [])
-        XCTAssertEqual(mintChrome.workspaceSidebar.solidChromeColor, .mint)
+        XCTAssertEqual(mintChrome.legacySidebar.solidChromeColor, .mint)
 
         let (_, chromeStyleErrors) = parseConfig(
             """

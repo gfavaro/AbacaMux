@@ -78,16 +78,15 @@ import XCTest
     }
 
     func testMovedObservationRoutingForDragOriginsAndSubjects() {
-        let cases: [(String, WindowDragSubject, TabDetachOrigin, Bool, Bool)] = [
-            ("sidebar", .window, .window, true, true),
-            ("detached tab", .window, .tabStrip, false, true),
-            ("group body", .group, .window, false, true),
-            ("window body", .window, .window, false, false),
+        let cases: [(String, WindowDragSubject, TabDetachOrigin, Bool)] = [
+            ("detached tab", .window, .tabStrip, true),
+            ("group body", .group, .window, true),
+            ("window body", .window, .window, false),
         ]
-        for (label, subject, origin, sidebar, ignored) in cases {
+        for (label, subject, origin, ignored) in cases {
             XCTAssertEqual(shouldIgnoreMovedObsForManagedWindowDragSession(
                 observedWindowId: 10, currentWindowId: 10, kind: .move,
-                subject: subject, detachOrigin: origin, startedInSidebar: sidebar
+                subject: subject, detachOrigin: origin
             ), ignored, label)
         }
     }

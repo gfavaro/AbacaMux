@@ -115,7 +115,7 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
                     help: "Share of available height for a lone tiled window or AbacaMux fullscreen.", unit: "%") {
                     persistConfig(section: nil, key: "fullscreen-height", value: String(format: "%.2f", fullscreenHeight))
                 }
-                Text("Applies after sidebar and outer gaps. Lone windows and fullscreen stay centered.")
+                Text("Applies after outer gaps. Lone windows and fullscreen stay centered.")
                     .font(.callout).foregroundStyle(.secondary)
                 if let width = focus.workspace.windowWidthSettings.fullscreenWidth {
                     Text("Current workspace: \(Int((width * 100).rounded()))% · \(focus.workspace.workspaceMonitor.name)")
@@ -361,7 +361,7 @@ func windowMouseGestures(shakeEnabled: Bool, labsEnabled: Bool = true) -> [(gest
         ("Drag onto another window's top strip", "Add it to that window's tabs"),
         ("Drag a tab out of its strip", "Take the window out of the group"),
         ("Drag a tiled window's edge", "Resize it and its neighbours"),
-        ("Drag a window onto a sidebar workspace", "Move it to that workspace"),
+        ("Drag a window onto a Mapa card", "Move it to that workspace"),
         ("Rest the pointer on a tab group's top edge", "Open the hover bar"),
     ]
     if labsEnabled {

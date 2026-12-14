@@ -10,9 +10,9 @@ struct ShortcutAppearanceSettingsView: View, SettingsPersisting {
     @SettingsDraft("appearance", load: { config.appearance }) private var appearance: AppAppearance
     @SettingsDraft("menu-bar.indicator", load: { config.menuBar.indicator }) private var menuBarIndicator: MenuBarIndicator
     @SettingsDraft("menu-bar.icon-appearance", load: { config.menuBar.iconAppearance }) private var menuBarIconAppearance: MenuBarIconAppearance
-    @SettingsDraft("workspace-sidebar.chrome-style", load: { config.workspaceSidebar.chromeStyle }) private var chromeStyle: ChromeStyle
-    @SettingsDraft("workspace-sidebar.solid-chrome-color", load: { config.workspaceSidebar.solidChromeColor }) private var solidChromeColor: ChromeSolidColor
-    @SettingsDraft("workspace-sidebar.solid-chrome-custom-color", load: { config.workspaceSidebar.solidChromeCustomColor }) private var solidChromeCustomColor: String
+    @SettingsDraft("workspace-sidebar.chrome-style", load: { config.legacySidebar.chromeStyle }) private var chromeStyle: ChromeStyle
+    @SettingsDraft("workspace-sidebar.solid-chrome-color", load: { config.legacySidebar.solidChromeColor }) private var solidChromeColor: ChromeSolidColor
+    @SettingsDraft("workspace-sidebar.solid-chrome-custom-color", load: { config.legacySidebar.solidChromeCustomColor }) private var solidChromeCustomColor: String
     @SettingsDraft("animations.enabled", load: { config.animations.enabled }) private var glideEnabled: Bool
     @SettingsDraft("animations.duration-ms", load: { config.animations.durationMs }) private var glideDurationMs: Int
     @SettingsDraft("borders.enabled", load: { config.windowBorders.enabled }) private var bordersEnabled: Bool
@@ -25,14 +25,14 @@ struct ShortcutAppearanceSettingsView: View, SettingsPersisting {
         SettingsScrollView {
             SettingsSection("Shared style") {
                 SettingsPicker(.appearance, selection: $appearance,
-                               help: "Apply System, Light or Dark to AbacaMux windows, the sidebar, palette and tab groups.") {
+                               help: "Apply System, Light or Dark to AbacaMux windows, the Mapa and tab groups.") {
                     Text("System").tag(AppAppearance.system)
                     Text("Light").tag(AppAppearance.light)
                     Text("Dark").tag(AppAppearance.dark)
                 } onChange: { persist(nil, "appearance", "'\(appearance.rawValue)'") }
 
                 SettingsPicker(.chromeStyle, selection: $chromeStyle,
-                               help: "Choose the shared appearance for the sidebar, tab groups and switcher.") {
+                               help: "Choose the shared appearance for the Mapa, tab groups and overlays.") {
                     Text("Liquid Glass").tag(ChromeStyle.liquidGlass)
                     Text("Solid color").tag(ChromeStyle.solid)
                 } onChange: { persist("workspace-sidebar", "chrome-style", "'\(chromeStyle.rawValue)'") }

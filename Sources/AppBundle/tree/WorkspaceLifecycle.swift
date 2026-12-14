@@ -128,7 +128,7 @@ func removeWorkspaceFromRegistry(_ workspace: Workspace, forgetLabel: Bool) {
         adoptPresentedWorkspaceOrder(workspace.projectId)
     }
     discardPendingRestartWindows(forWorkspace: workspace.name)
-    if forgetLabel || isSidebarDraftWorkspaceName(workspace.name) { clearWorkspaceSidebarLabelIfNeeded(workspace.name) }
+    if forgetLabel || isDraftWorkspaceName(workspace.name) { clearWorkspaceLabelIfNeeded(workspace.name) }
     _ = runtime.workspaces.removeWorkspace(workspace)
 }
 
@@ -272,7 +272,7 @@ func replacementWorkspaceForPrunedWorkspace(
     if let candidate = orderedWorkspaces(in: scope).first(where: {
         $0.id != workspace.id &&
             workspaceShouldSurviveReconciliation($0, retainedEmptyWorkspaceIds: retainedEmptyWorkspaceIds) &&
-            (workspaceHasSidebarVisibleWindows($0) || $0.isConfiguredPersistent) &&
+            (workspaceHasVisibleWindows($0) || $0.isConfiguredPersistent) &&
             workspaceIsAvailableForMonitor($0, monitor: workspace.workspaceMonitor)
     }) {
         return candidate

@@ -101,8 +101,8 @@ final class TreeNodeTest: XCTestCase {
 
     func testZeroGapsEliminateBordersBetweenSidebarAndTiledWindows() async throws {
         config.gaps = .zero
-        config.workspaceSidebar.enabled = true
-        config.workspaceSidebar.collapsedWidth = 44
+        config.legacySidebar.enabled = true
+        config.legacySidebar.collapsedWidth = 44
         let workspace = focus.workspace
         let left = TestWindow.new(id: 503, parent: workspace.rootTilingContainer)
         let right = TestWindow.new(id: 504, parent: workspace.rootTilingContainer)
@@ -191,7 +191,7 @@ final class TreeNodeTest: XCTestCase {
     func testReconcileWorkspaceStateKeepsVisibleEmptyWorkspace() {
         _ = TestWindow.new(id: 8103, parent: focus.workspace.rootTilingContainer)
         let workspace = Workspace.get(byName: "draft")
-        workspace.markAsSidebarManaged()
+        workspace.markAsDurableAutomaticallyNamed()
         XCTAssertTrue(workspace.focusWorkspace())
 
         Workspace.reconcileWorkspaceState()
@@ -213,7 +213,7 @@ final class TreeNodeTest: XCTestCase {
 
     func testReconcileWorkspaceStateKeepsFreshFocusedEmptyWorkspace() {
         let workspace = Workspace.get(byName: "draft")
-        workspace.markAsSidebarManaged()
+        workspace.markAsDurableAutomaticallyNamed()
         _ = workspace.focusWorkspace()
 
         Workspace.reconcileWorkspaceState()
@@ -237,7 +237,7 @@ final class TreeNodeTest: XCTestCase {
         let occupiedWorkspace = Workspace.get(byName: "occupied")
         _ = TestWindow.new(id: 101, parent: occupiedWorkspace.rootTilingContainer)
         let draftWorkspace = Workspace.get(byName: "draft")
-        draftWorkspace.markAsSidebarManaged()
+        draftWorkspace.markAsDurableAutomaticallyNamed()
         _ = draftWorkspace.focusWorkspace()
         _ = occupiedWorkspace.focusWorkspace()
 
@@ -268,7 +268,7 @@ final class TreeNodeTest: XCTestCase {
 
     func testReconcileWorkspaceStateKeepsFocusedSidebarWorkspaceAfterLastWindowCloses() {
         let workspace = Workspace.get(byName: "2")
-        workspace.markAsSidebarManaged()
+        workspace.markAsDurableAutomaticallyNamed()
         _ = workspace.focusWorkspace()
         let window = TestWindow.new(id: 113, parent: workspace.rootTilingContainer)
 
@@ -283,7 +283,7 @@ final class TreeNodeTest: XCTestCase {
         survivingWorkspace.markAsAutomaticallyNamed()
         _ = TestWindow.new(id: 115, parent: survivingWorkspace.rootTilingContainer)
         let workspace = Workspace.get(byName: "2")
-        workspace.markAsSidebarManaged()
+        workspace.markAsDurableAutomaticallyNamed()
         _ = workspace.focusWorkspace()
         let window = TestWindow.new(id: 114, parent: workspace.rootTilingContainer)
 
@@ -344,55 +344,55 @@ final class TreeNodeTest: XCTestCase {
     }
 
     func testReconcileWorkspaceStateClearsCollectedDraftWorkspaceLabel() {
-        config.workspaceSidebar.workspaceLabels["__sidebar_draft_workspace_1"] = "Old Name"
+        config.legacySidebar.workspaceLabels["__sidebar_draft_workspace_1"] = "Old Name"
         _ = Workspace.get(byName: "__sidebar_draft_workspace_1")
 
         Workspace.reconcileWorkspaceState()
 
-        XCTAssertNil(config.workspaceSidebar.workspaceLabels["__sidebar_draft_workspace_1"])
+        XCTAssertNil(config.legacySidebar.workspaceLabels["__sidebar_draft_workspace_1"])
         XCTAssertEqual(workspaceDisplayName("__sidebar_draft_workspace_1"), "Workspace 1")
     }
 
     func testReconcileWorkspaceStateKeepsTheLabelOfACollectedWorkspace() {
         // WinMux issue #27: the label is the user's config; the workspace comes back later.
-        config.workspaceSidebar.workspaceLabels["ghost"] = "Ghost Name"
+        config.legacySidebar.workspaceLabels["ghost"] = "Ghost Name"
         _ = Workspace.get(byName: "ghost")
 
         Workspace.reconcileWorkspaceState()
 
         XCTAssertNil(Workspace.existing(byName: "ghost"), "The empty workspace is still collected")
-        XCTAssertEqual(config.workspaceSidebar.workspaceLabels["ghost"], "Ghost Name")
+        XCTAssertEqual(config.legacySidebar.workspaceLabels["ghost"], "Ghost Name")
         XCTAssertEqual(workspaceDisplayName("ghost"), "Ghost Name", "It is labelled again when it returns")
     }
 
     func testStartupKeepsLabelsForWorkspacesThatDoNotExistYet() {
         // WinMux issue #27: labels for workspaces a rule or window creates later.
-        config.workspaceSidebar.workspaceLabels["chat"] = "id/c"
+        config.legacySidebar.workspaceLabels["chat"] = "id/c"
 
         Workspace.reconcileWorkspaceState()
 
-        XCTAssertEqual(config.workspaceSidebar.workspaceLabels["chat"], "id/c")
+        XCTAssertEqual(config.legacySidebar.workspaceLabels["chat"], "id/c")
         XCTAssertNil(Workspace.existing(byName: "chat"), "A label creates no workspace")
         XCTAssertNil(Workspace.existing(byName: "id/c"))
     }
 
     func testDeletingAWorkspaceForgetsItsLabel() throws {
-        config.workspaceSidebar.workspaceLabels["gone"] = "Gone"
+        config.legacySidebar.workspaceLabels["gone"] = "Gone"
         let gone = Workspace.get(byName: "gone")
         _ = TestWindow.new(id: 3901, parent: gone.rootTilingContainer)
 
         try deleteWorkspace(gone)
 
-        XCTAssertNil(config.workspaceSidebar.workspaceLabels["gone"])
+        XCTAssertNil(config.legacySidebar.workspaceLabels["gone"])
     }
 
     func testReconcileWorkspaceStateKeepsLabelOfNotYetCreatedPersistentWorkspace() {
         config.persistentWorkspaces = ["5"]
-        config.workspaceSidebar.workspaceLabels["5"] = "Create"
+        config.legacySidebar.workspaceLabels["5"] = "Create"
 
         Workspace.reconcileWorkspaceState()
 
-        XCTAssertEqual(config.workspaceSidebar.workspaceLabels["5"], "Create")
+        XCTAssertEqual(config.legacySidebar.workspaceLabels["5"], "Create")
         XCTAssertEqual(workspaceDisplayName("5"), "Create")
     }
 
@@ -400,11 +400,11 @@ final class TreeNodeTest: XCTestCase {
         XCTAssertEqual(workspaceDisplayName("__sidebar_draft_workspace_4"), "Workspace 4")
     }
     func testReconcileWorkspaceStateClearsOrphanedDraftWorkspaceLabel() {
-        config.workspaceSidebar.workspaceLabels["__sidebar_draft_workspace_7"] = "Old Name"
+        config.legacySidebar.workspaceLabels["__sidebar_draft_workspace_7"] = "Old Name"
 
         Workspace.reconcileWorkspaceState()
 
-        XCTAssertNil(config.workspaceSidebar.workspaceLabels["__sidebar_draft_workspace_7"])
+        XCTAssertNil(config.legacySidebar.workspaceLabels["__sidebar_draft_workspace_7"])
         XCTAssertEqual(workspaceDisplayName("__sidebar_draft_workspace_7"), "Workspace 7")
     }
 
@@ -424,7 +424,7 @@ final class TreeNodeTest: XCTestCase {
 
     func testUserFacingWorkspacesExcludeUnretainedSidebarManagedEmptyWorkspace() {
         let focusedWorkspace = Workspace.get(byName: "focused")
-        focusedWorkspace.markAsSidebarManaged()
+        focusedWorkspace.markAsDurableAutomaticallyNamed()
         let occupiedWorkspace = Workspace.get(byName: "occupied")
         _ = TestWindow.new(id: 202, parent: occupiedWorkspace.rootTilingContainer)
 
@@ -484,7 +484,7 @@ final class TreeNodeTest: XCTestCase {
         )
 
         XCTAssertEqual(result, [occupiedWorkspace])
-        XCTAssertFalse(workspaceHasSidebarVisibleWindows(fullscreenOnlyWorkspace))
+        XCTAssertFalse(workspaceHasVisibleWindows(fullscreenOnlyWorkspace))
     }
 
     func testUserFacingWorkspacesExcludeWorkspaceWithOnlyMacosHiddenWindows() {
@@ -500,7 +500,7 @@ final class TreeNodeTest: XCTestCase {
         )
 
         XCTAssertEqual(result, [occupiedWorkspace])
-        XCTAssertFalse(workspaceHasSidebarVisibleWindows(hiddenOnlyWorkspace))
+        XCTAssertFalse(workspaceHasVisibleWindows(hiddenOnlyWorkspace))
     }
 
     func testWorkspaceToLiveFocusSkipsMacosUnconventionalWindows() {
@@ -549,21 +549,20 @@ final class TreeNodeTest: XCTestCase {
     }
 
     func testAResizeReplacesAMoveWhole() {
-        currentMouseManipulation = .move(.init(windowId: 7, subject: .group, detachOrigin: .tabStrip, startedInSidebar: true))
+        currentMouseManipulation = .move(.init(windowId: 7, subject: .group, detachOrigin: .tabStrip))
         beginMouseResizeManipulation(windowId: 8)
         defer { currentMouseManipulation = .none }
         XCTAssertEqual(currentlyManipulatedWithMouseWindowId, 8)
         XCTAssertEqual(getCurrentMouseManipulationKind(), .resize)
         XCTAssertEqual(getCurrentMouseDragSubject(), .window, "No move's details outlive the move")
         XCTAssertEqual(getCurrentMouseTabDetachOrigin(), .window)
-        XCTAssertFalse(getCurrentMouseDragStartedInSidebar())
     }
 
     func testCancelManipulatedWithMouseStateClearsDragTracking() {
         let workspace = Workspace.get(byName: "a")
         let window = TestWindow.new(id: 1, parent: workspace.rootTilingContainer)
         setDraggedWindowAnchorRect(Rect(topLeftX: 0, topLeftY: 0, width: 100, height: 100), for: window.windowId)
-        currentMouseManipulation = .move(.init(windowId: window.windowId, subject: .group, detachOrigin: .tabStrip, startedInSidebar: true))
+        currentMouseManipulation = .move(.init(windowId: window.windowId, subject: .group, detachOrigin: .tabStrip))
 
         cancelManipulatedWithMouseState()
 
@@ -571,7 +570,6 @@ final class TreeNodeTest: XCTestCase {
         XCTAssertEqual(getCurrentMouseManipulationKind(), .none)
         XCTAssertEqual(getCurrentMouseDragSubject(), .window)
         XCTAssertEqual(getCurrentMouseTabDetachOrigin(), .window)
-        XCTAssertFalse(getCurrentMouseDragStartedInSidebar())
         XCTAssertNil(draggedWindowAnchorRect(for: window.windowId))
     }
 

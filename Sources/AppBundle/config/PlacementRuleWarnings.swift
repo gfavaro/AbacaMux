@@ -144,7 +144,7 @@ private func modeExitWarnings(_ config: Config) -> [String] {
 }
 
 private func numericWorkspaceLabelWarnings(_ config: Config) -> [String] {
-    config.workspaceSidebar.workspaceLabels.sorted(by: { $0.key < $1.key }).compactMap { name, label in
+    config.legacySidebar.workspaceLabels.sorted(by: { $0.key < $1.key }).compactMap { name, label in
         parsePositiveWorkspaceDisplayIndex(label.trimmingCharacters(in: .whitespacesAndNewlines)) == nil ? nil
             : "workspace-sidebar.workspace-labels.\(name) = '\(label)' is a number alone and is ignored; slot numbers are positional, so the workspace shows its position instead"
     }
@@ -204,7 +204,7 @@ private func execOnWorkspaceChangeWarnings(_ config: Config) -> [String] {
 /// gesture axes that would collide with workspace swipe / Labs scrolling.
 func mapaWarnings(_ config: Config) -> [String] {
     var warnings: [String] = []
-    if config.workspaceSidebar.enabled {
+    if config.legacySidebar.enabled {
         warnings.append("[workspace-sidebar] is legacy: the sidebar surface was retired for the Mapa (mapa-first); its keys are tolerated, workspace-labels still name workspaces, and 'open-sidebar'/'palette' bindings open the Mapa — remove the table or set enabled = false to silence this")
     }
     if config.mapa.gesture != .off {

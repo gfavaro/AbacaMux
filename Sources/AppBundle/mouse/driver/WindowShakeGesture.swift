@@ -123,12 +123,8 @@ func shouldRecognizeWindowShake(
     kind: MouseManipulationKind,
     subject: WindowDragSubject,
     detachOrigin: TabDetachOrigin,
-    startedInSidebar: Bool,
-    isPointerInsideSidebar: Bool,
 ) -> Bool {
     kind == .move &&
         subject == .window &&
-        detachOrigin == .window &&
-        !startedInSidebar &&
-        !isPointerInsideSidebar
+        detachOrigin == .window
 }
