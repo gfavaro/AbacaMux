@@ -3,9 +3,18 @@ import Common
 import Foundation
 
 @MainActor public func initAppBundle() {
+    let launchStarted = CACurrentMediaTime()
     DiagnosticLogRecorder.recordLaunch()
     Task {
-        do { try await startAppBundle() }
+        do {
+            try await startAppBundle()
+            // Startup latency evidence in diagnostics.log (launch -> ready,
+            // including window discovery and the startup layout), so a slow
+            // start is a number in `doctor`'s log tail, not a guess.
+            DiagnosticLogRecorder.record(
+                event: "ready",
+                detail: "elapsedMs=\(Int(((CACurrentMediaTime() - launchStarted) * 1000).rounded()))")
+        }
         catch {
             DiagnosticLogRecorder.record(event: "startup-failed", detail: String(describing: error))
             NSLog("AbacaMux startup failed: %@", String(describing: error))
