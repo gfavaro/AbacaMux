@@ -16,6 +16,9 @@ struct MoveWorkspaceToMonitorCommand: Command {
                     return true
                 }
                 if activateWorkspaceOnMonitorPreservingSourceViewport(focusedWorkspace, targetMonitor: targetMonitor) {
+                    // The switch pill shows for this move even from Settings;
+                    // the Mapa's own display choice does not run this command.
+                    pendingSwitchPillOriginOverride = .moveWorkspaceToMonitor
                     return true
                 } else {
                     return io.err(

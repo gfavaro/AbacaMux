@@ -71,6 +71,10 @@ enable-shake-to-toggle-tiling = true
 # Focus a tiled window after the pointer remains over it briefly.
 focus-follows-mouse = false
 scratchpad-enabled = false
+# Brief app-icon strip on the changed display after a workspace switch
+# (keyboard, gesture, CLI, app activation); 'off' disables it.
+switch-pill = 'icons'
+switch-pill-position = 'bottom' # or 'top'
 window-actions-hold = "off"
 auto-add-new-windows-to-tab-group = true
 on-mode-changed = []

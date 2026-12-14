@@ -90,6 +90,16 @@ private let configParser: [String: any ParserProtocol<Config>] = [
         parseInt(raw, backtrace).filter(.semantic(backtrace, "Must be between 0 and 5000")) { (0 ... 5000).contains($0) }
     },
     "scratchpad-enabled": Parser(\.scratchpadEnabled, parseBool),
+    "switch-pill": Parser(\.switchPill) { raw, backtrace in
+        parseString(raw, backtrace).flatMap {
+            SwitchPillMode(rawValue: $0).orFailure(.semantic(backtrace, "Possible values: icons, off"))
+        }
+    },
+    "switch-pill-position": Parser(\.switchPillPosition) { raw, backtrace in
+        parseString(raw, backtrace).flatMap {
+            SwitchPillPosition(rawValue: $0).orFailure(.semantic(backtrace, "Possible values: bottom, top"))
+        }
+    },
     "focus-follows-mouse": Parser(\.focusFollowsMouse, parseBool),
     "master": Parser(\.master, parseMaster),
     "follow-app-activation": Parser(\.followAppActivation, parseFollowAppActivation),

@@ -298,6 +298,7 @@ private func performRefreshSession(
         return WorkspaceLayoutStateSnapshot.capture()
     }()
     let focusSnapshot = captureRefreshSessionFocusSnapshot()
+    let switchPillBefore = captureSwitchPillSnapshotIfNeeded(event)
     let activation = pendingActivation
     debugLog(.focus, "runRefreshSessionBlocking begin event=\(event) snapshot=\(debugDescribe(focusSnapshot))")
     return try await $refreshSessionEvent.withValue(event) {
@@ -384,6 +385,7 @@ private func performRefreshSession(
                 if shouldLayoutWorkspaces, pendingActivation == activation {
                     pendingActivation = nil
                 }
+                presentSwitchPillIfNeeded(event: event, before: switchPillBefore)
                 await updateWindowTabModel()
                 schedulePersistedFrozenWorldSave()
                 debugLog(.focus, "runRefreshSessionBlocking end event=\(event) nativeFocused=\(nativeFocused?.windowId.description ?? "nil") focus=\(debugDescribe(focus))")
@@ -421,6 +423,7 @@ private func performLightSession<T>(
         }
     }
     let focusSnapshot = captureRefreshSessionFocusSnapshot()
+    let switchPillBefore = captureSwitchPillSnapshotIfNeeded(event)
     debugLog(.focus, "runLightSession begin event=\(event) snapshot=\(debugDescribe(focusSnapshot))")
     return try await $refreshSessionEvent.withValue(event) {
         try await $_isStartup.withValue(event.isStartup) {
@@ -443,6 +446,7 @@ private func performLightSession<T>(
                 if focusBefore != focusAfter {
                     focusAfter?.nativeFocus() // syncFocusToMacOs before title queries
                 }
+                presentSwitchPillIfNeeded(event: event, before: switchPillBefore)
                 await updateWindowTabModel()
                 schedulePersistedFrozenWorldSave()
                 if shouldSchedulePostRefresh || runtime.refresh.pendingRefreshRequest != nil {

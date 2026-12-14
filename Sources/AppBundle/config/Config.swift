@@ -78,6 +78,8 @@ struct Config: ConvenienceCopyable {
     var windowActionsHold: WindowActionsHold = .off
     var windowActionsDelayMs: Int = 350
     var scratchpadEnabled = false
+    var switchPill: SwitchPillMode = .icons
+    var switchPillPosition: SwitchPillPosition = .bottom
     var focusFollowsMouse: Bool = false
     var master = MasterConfig()
     var followAppActivation = FollowAppActivationConfig()

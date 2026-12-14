@@ -95,6 +95,8 @@ enum SettingsControl: String, CaseIterable, Identifiable {
     case labsScrollingMinimap = "labs.scrolling-minimap"
     case mapaRenameShortcut = "mapa.rename-shortcut"
     case mapaGesture = "mapa.gesture"
+    case switchPill = "switch-pill"
+    case switchPillPosition = "switch-pill-position"
 
     var id: String { rawValue }
 
@@ -164,6 +166,8 @@ enum SettingsControl: String, CaseIterable, Identifiable {
         .labsScrollingMinimap: ("Scrolling + minimap (Labs, experimental)", .windows),
         .mapaRenameShortcut: ("Mapa rename shortcut", .workspaces),
         .mapaGesture: ("Mapa gesture", .workspaces),
+        .switchPill: ("Workspace switch pill", .general),
+        .switchPillPosition: ("Switch pill position", .general),
     ]
 
     var title: String { Self.catalog[self]?.title ?? id }

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Workspace switch pill: a brief app-icon strip (never window titles) on
+  the display that changed, only after a confirmed switch from keyboard,
+  horizontal gesture, CLI, external app activation or
+  move-workspace-to-monitor. Mapa, Tray and HoverBar switches, focus
+  within a workspace, window open/close and repeat-current never show it.
+  Cells follow Mapa order (occupied, current, empty persistent), the
+  current cell expands with an Everforest marker that slides on rapid
+  switches, overflow windows to nine centred on current, and the pill
+  anchors to the visible frame (bottom by default, top optional) clear
+  of Dock and notch. `switch-pill = 'icons'|'off'` and
+  `switch-pill-position = 'bottom'|'top'`, also in Settings > General.
+  Reduce Motion/Transparency respected; VoiceOver announces the
+  workspace without stealing focus.
+
 - As Mac-like as possible (ADR-020): Cmd+, with the Mapa open closes it
   and opens Settings (plain comma still types into the filter), Cmd+W
   closes the Mapa like a window restoring focus, and the tray menu's

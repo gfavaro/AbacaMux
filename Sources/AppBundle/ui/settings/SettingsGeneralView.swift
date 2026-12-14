@@ -13,6 +13,8 @@ struct ShortcutGeneralSettingsView: View, SettingsPersisting {
     @SettingsDraft("auto-reload-config", load: { config.autoReloadConfig }) private var autoReloadConfig: Bool
 
     @SettingsDraft("start-workspaces-on-main-monitor", load: { config.startWorkspacesOnMainMonitor }) private var startWorkspacesOnMain: Bool
+    @SettingsDraft("switch-pill", load: { config.switchPill }) private var switchPill: SwitchPillMode
+    @SettingsDraft("switch-pill-position", load: { config.switchPillPosition }) private var switchPillPosition: SwitchPillPosition
 
     var body: some View {
         SettingsScrollView {
@@ -29,6 +31,20 @@ struct ShortcutGeneralSettingsView: View, SettingsPersisting {
                 }
                 SettingsToggle(.startAtLogin, isOn: $startAtLogin, help: "Launch AbacaMux after you sign in.") {
                     persistRootBool("start-at-login", startAtLogin)
+                }
+            }
+            SettingsSection("Workspace switch pill") {
+                SettingsPicker(.switchPill, selection: $switchPill,
+                               help: "Briefly show workspace app icons on the display that changed after a keyboard, gesture, CLI or app-activation switch. Mapa and menu switches never show it; window titles are never shown.") {
+                    Text("Icons").tag(SwitchPillMode.icons)
+                    Text("Off").tag(SwitchPillMode.off)
+                } onChange: { persistRootString("switch-pill", switchPill.rawValue) }
+                if switchPill == .icons {
+                    SettingsPicker(.switchPillPosition, selection: $switchPillPosition,
+                                   help: "Anchor the pill to the bottom or top of the changed display, clear of the Dock and notch.") {
+                        Text("Bottom").tag(SwitchPillPosition.bottom)
+                        Text("Top").tag(SwitchPillPosition.top)
+                    } onChange: { persistRootString("switch-pill-position", switchPillPosition.rawValue) }
                 }
             }
             DisclosureGroup("Advanced and diagnostics", isExpanded: $showsAdvanced) {
