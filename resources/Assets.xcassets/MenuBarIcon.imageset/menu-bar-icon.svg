@@ -1,5 +1,5 @@
 <svg width="22" height="22" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <!-- The window geometry matches resources/winmux-logo.svg. -->
+  <!-- The window geometry is the legacy logo geometry, kept for the menu bar. -->
   <g stroke="#151A1D" stroke-width="8" stroke-linejoin="round">
     <rect x="128" y="92" width="180" height="148" rx="34" fill="#4CC9F0" transform="rotate(-10 218 166)"/>
     <rect x="294" y="84" width="136" height="166" rx="32" fill="#FFB703" transform="rotate(11 362 167)"/>

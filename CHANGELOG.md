@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Everforest app icon (A1 "Dwindle Mapa"): the active space as a tall sage
+  tile with quiet cream neighbours and one gold dot on an Everforest dark
+  squircle, replacing the colourful display artwork. Sources live in
+  `resources/app-icon/` (`gen.py` regenerates the large, small, mono and
+  Icon Composer layer SVGs); the AppIcon PNGs and site assets were
+  re-rendered from them. The mono layer is ready for macOS 26 Tinted, but
+  no Icon Composer `.icon` bundle is wired into the build yet.
+
 - Mapa (mapa-first): the sidebar and the separate palette surface are
   retired, fused into the Mapa — a fullscreen schematic overview of all
   workspaces grouped by monitor. Window rectangles use real layout

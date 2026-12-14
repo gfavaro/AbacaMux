@@ -1,20 +1,28 @@
 # App icon sources
 
 `gen.py` generates every SVG here; edit it rather than the SVGs and run `python3 gen.py`.
-The icon shows a display with the sidebar rail and a Dwindle layout: a tall window
-on the left, one at top right and two side by side below it. Windows use the
-menu-bar colours, shaded from light to dark under a darker title bar.
+The icon is Everforest A1 "Dwindle Mapa": the active space as a tall sage tile,
+its neighbours as quiet cream outlines and one gold dot, on an Everforest dark
+squircle (`#232a2e`/`#374145` background, sage `#a7c080`, cream `#d3c6aa`,
+yellow `#dbbc7f`, purple `#d699b6` only as a micro-accent in the glow).
+The avocado lives in the name only.
 
 | File | Use |
 |---|---|
-| `winmux-icon.svg` | App icon at 64 px and larger: 824 px body on the 1024 px macOS grid |
-| `winmux-icon-small.svg` | 16 and 32 pt slots at 1x and 2x: no title bars, shading or sidebar dots, wider gutters |
-| `composer-background.svg` | Icon Composer layer 1: opaque full-bleed background |
-| `composer-display.svg` | Icon Composer layer 2: the display and its windows |
+| `abacamux-icon.svg` | App icon at 64 px and larger: squircle body inset x=56 w=400 on the 512 grid |
+| `abacamux-icon-small.svg` | 16 and 32 pt slots at 1x and 2x: no inner window details, thicker neighbour outlines |
+| `abacamux-icon-mono.svg` | Single-colour layer for macOS 26 Tinted: alpha carries the drawing, the system supplies the tint |
+| `composer-background.svg` | Icon Composer layer 1: opaque full-bleed Everforest background |
+| `composer-foreground.svg` | Icon Composer layer 2: the tiles, scaled to the full 1024 canvas |
 
-`../Assets.xcassets/AppIcon.appiconset` holds PNGs rendered from the two `winmux-icon*` SVGs.
-Re-render them with a renderer that supports SVG filters (for example WebKit) after
-changing the artwork.
+`../Assets.xcassets/AppIcon.appiconset` holds PNGs rendered from the two
+`abacamux-icon*` SVGs (small variant for the 16/32 pt slots, large for the
+rest, each size rendered directly from SVG). Re-render them with a renderer
+that supports SVG filters (for example CairoSVG or WebKit) after changing
+the artwork. `site/assets/app-icon*.svg` are copies of the large/small SVGs.
 
-Not yet done: an Icon Composer `.icon` for macOS 26 appearances, and replacing the
-circular-arc `rx=185` body with Apple's template silhouette.
+Not yet done: an Icon Composer `.icon` bundle for macOS 26 appearances
+(Default/Dark/Clear/Tinted). The mono and composer layers above are the
+source assets for it; wiring the bundle into the XcodeGen project (and
+dropping the legacy appiconset) is a separate step, so Tinted currently
+falls back to the system's automatic treatment of the PNG icon.

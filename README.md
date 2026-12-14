@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="resources/winmux-logo.svg" width="96" alt="AbacaMux logo">
+  <img src="resources/app-icon/abacamux-icon.svg" width="96" alt="AbacaMux logo">
 </p>
 
 <h1 align="center">AbacaMux</h1>
