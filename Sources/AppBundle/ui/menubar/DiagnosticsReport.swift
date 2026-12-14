@@ -51,7 +51,7 @@ func doctorCauseHints(_ findings: DoctorFindings) -> [String] {
         hints.append("\(findings.otherWindowManagers.joined(separator: ", ")) is also moving windows; two managers fight over the same frames. Quit it (or AbacaMux) so only one manages windows.")
     }
     if findings.wrongMarkerCount > 0 {
-        hints.append("You marked \(findings.wrongMarkerCount) moment(s) wrong with 'ctl wrong' (newest \(findings.lastWrongMarker ?? "unknown")); each title-free snapshot is in the local diagnostic log above — attach the 'wrong' lines when reporting what looked off.")
+        hints.append("You marked \(pluralizedCount(findings.wrongMarkerCount, "moment")) wrong with 'ctl wrong' (newest \(findings.lastWrongMarker ?? "unknown")); each title-free snapshot is in the local diagnostic log above — attach the 'wrong' lines when reporting what looked off.")
     }
     if findings.previousSessionEndedUncleanly {
         hints.append("The previous AbacaMux session ended without a clean exit (crash, kill, or power loss); see the local diagnostic log above. Window recovery entries were kept, and the menu can restore original frames.")
@@ -82,7 +82,7 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted(), d
     io.out("  marked wrong (ctl wrong): \(wrongMarkers.count)\(wrongMarkers.lastTimestamp.map { ", newest \($0)" } ?? "")")
     findings.previousSessionEndedUncleanly = DiagnosticLogRecorder.previousSessionEndedUncleanly == true
     io.out("  previous session: \(DiagnosticLogRecorder.previousSessionEndedUncleanly.map { $0 ? "did not exit cleanly (crash, kill, or power loss)" : "ended cleanly" } ?? "unknown (no earlier session recorded)")")
-    io.out("  workspace restoration: \(pendingRestartWindowCount) saved windows awaiting a unique match")
+    io.out("  workspace restoration: \(pluralizedCount(pendingRestartWindowCount, "saved window")) awaiting a unique match")
     pendingRestartSummaryLines().forEach { io.out($0) }
     let learned = MacWindow.allWindows.filter { !$0.learnedMinimum.isEmpty }
     io.out("  learned minimum sizes: \(pluralizedCount(learned.count, "window")) (persisted observations used by layout fitting)")
