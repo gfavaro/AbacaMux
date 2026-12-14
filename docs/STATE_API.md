@@ -1,7 +1,8 @@
 # Public state contract (schema 1)
 
 `winmuxx state --json` reads the established model. `winmuxx subscribe state-changed`
-streams newline-delimited JSON with an initial snapshot (unless `--no-send-initial`)
+streams newline-delimited JSON with an initial snapshot (unless `--no-send-initial`;
+`--once` prints the first event line and exits, for one-shot consumers)
 and complete replacement snapshots after committed changes. Existing subscription
 messages are unchanged. `--all` retains the legacy event set; request
 `state-changed` explicitly to opt into snapshots. Schema additions are optional; clients ignore unknown fields.

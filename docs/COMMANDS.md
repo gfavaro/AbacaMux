@@ -15,7 +15,7 @@ subcommand.
 | Workspace | `workspace`, `workspace-back-and-forth`, `project`, `move-node-to-workspace`, `move-node-to-project`, `move-workspace-to-monitor`, `move-workspace-order`, `summon-workspace` | The `move-*` commands and `summon-workspace` explicitly change ownership or placement. `move-workspace-to-monitor --swap <target>` exchanges the visible workspaces of the source and target displays instead of hiding the displaced one behind a source fallback; a force assignment on either workspace refuses it unchanged |
 | Display | `focus-monitor`, `move-node-to-monitor`, `list-monitors`, `move-mouse` | A workspace switch never moves the workspace |
 | Interface | `open-sidebar`, `palette` (both open the Mapa), `retile`, `undo-layout`, `scratchpad` | Detailed below and in [Mapa](MAPA.md) |
-| Inspect and maintain | `state`, `list-workspaces`, `list-windows`, `list-apps`, `list-modes`, `list-exec-env-vars`, `config`, `doctor`, `ctl`, `reload-config`, `enable`, `agent` | `state` reads a versioned snapshot; see the [State API](STATE_API.md). `agent` (experimental, kept for agent-driven workflows) validates and applies agent-oriented layout JSON; read its help first |
+| Inspect and maintain | `state`, `list-workspaces`, `list-windows`, `list-apps`, `list-modes`, `list-exec-env-vars`, `config`, `doctor`, `ctl`, `reload-config`, `enable`, `agent` | `state` reads a versioned snapshot; see the [State API](STATE_API.md). `agent` (experimental, kept for agent-driven workflows) validates and applies agent-oriented layout JSON; see [Using AbacaMux from an agent](AGENT.md) and `winmuxx agent skill` |
 | Automation | `trigger-binding`, `mode`, `subscribe`, `debug-windows` | `debug-windows` records Accessibility details; review before sharing |
 
 
@@ -42,6 +42,9 @@ text. Warnings (a missing config file, config warnings, a conflicting
 window manager, unavailable shortcuts) still exit zero. To capture the
 report regardless of the verdict, do not chain it with `&&` or
 `set -e`; read the output and check the exit code separately.
+`winmuxx doctor --json` prints the same verdict as a structured,
+title-free summary (`ok`, findings, config warnings, hints, counts)
+with the same exit-code rule, for agents and scripts.
 
 ## Repeat-current
 

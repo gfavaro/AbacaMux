@@ -13,7 +13,15 @@ struct DoctorCommand: Command {
         )
         // The report always goes to stdout; the exit code carries the
         // verdict so scripts can gate on it without parsing the text.
-        io.out(report.text)
+        // --json keeps both rules and only changes the shape.
+        if args.json {
+            guard let json = JSONEncoder.winMuxDefault.encodeToString(report.summary) else {
+                return io.err("error[internal]: Failed to encode doctor summary")
+            }
+            io.out(json)
+        } else {
+            io.out(report.text)
+        }
         return !report.hasError
     }
 }

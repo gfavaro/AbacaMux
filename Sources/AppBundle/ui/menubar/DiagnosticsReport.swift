@@ -11,6 +11,37 @@ import Common
 struct DiagnosticsReport {
     let text: String
     let hasError: Bool
+    /// Structured form of the same verdict for `doctor --json`.
+    /// Title-free by construction: counts, flags and warnings only.
+    let summary: DoctorSummary
+}
+
+/// Machine-readable doctor verdict (schema 1). `ok` mirrors the exit
+/// code: warnings alone keep it true. Additive fields only; clients
+/// ignore unknown keys, as with the state snapshot.
+struct DoctorSummary: Encodable {
+    let schemaVersion: Int
+    let ok: Bool
+    let git: String
+    let configPath: String
+    let accessibilityTrusted: Bool
+    let findings: DoctorFindingsSummary
+    let configWarnings: [String]
+    let otherWindowManagers: [String]
+    let hints: [String]
+    let workspaceCount: Int
+    let windowCount: Int
+    let focusedWorkspace: String
+    let focusedWindowId: UInt32?
+}
+
+struct DoctorFindingsSummary: Encodable {
+    let configFileMissing: Bool
+    let configFileInvalid: Bool
+    let lastReloadFailed: Bool
+    let shortcutsUnavailable: Bool
+    let previousSessionEndedUncleanly: Bool
+    let wrongMarkerCount: Int
 }
 
 /// What doctor found, distilled for cause hints. Pure input so the
@@ -116,7 +147,8 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted(), d
             io.out("  file validation: ERROR — unable to read file (running config retained): \(error.localizedDescription)")
         }
     }
-    for warning in configWarnings(config) {
+    let warnings = configWarnings(config)
+    for warning in warnings {
         io.out("  WARNING: \(warning)")
     }
     if let error = lastConfigReloadError {
@@ -230,7 +262,29 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted(), d
         io.out("Likely causes / next steps:")
         for hint in hints { io.out("  - \(hint)") }
     }
-    return DiagnosticsReport(text: io.stdout.joined(separator: "\n"), hasError: hasError)
+    let summary = DoctorSummary(
+        schemaVersion: 1,
+        ok: !hasError,
+        git: gitShortHash,
+        configPath: configUrl.path,
+        accessibilityTrusted: accessibilityTrusted,
+        findings: DoctorFindingsSummary(
+            configFileMissing: findings.configFileMissing,
+            configFileInvalid: findings.configFileInvalid,
+            lastReloadFailed: findings.lastReloadFailed,
+            shortcutsUnavailable: findings.shortcutsUnavailable,
+            previousSessionEndedUncleanly: findings.previousSessionEndedUncleanly,
+            wrongMarkerCount: findings.wrongMarkerCount,
+        ),
+        configWarnings: warnings,
+        otherWindowManagers: conflicts,
+        hints: hints,
+        workspaceCount: workspaces.count,
+        windowCount: MacWindow.allWindows.count,
+        focusedWorkspace: focus.workspace.name,
+        focusedWindowId: focus.windowOrNil?.windowId,
+    )
+    return DiagnosticsReport(text: io.stdout.joined(separator: "\n"), hasError: hasError, summary: summary)
 }
 
 /// Normal-layer windows WindowServer holds, on screen or not, read once per report.

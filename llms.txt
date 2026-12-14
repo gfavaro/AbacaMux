@@ -10,7 +10,7 @@ Source, downloads, and docs: https://github.com/gfavaro/AbacaMux
 - Download the ZIP from https://github.com/gfavaro/AbacaMux/releases , move `AbacaMux.app` to `/Applications`.
 - Gatekeeper: right-click → Open on first launch, or `xattr -dr com.apple.quarantine /Applications/AbacaMux.app`.
 - Grant Accessibility in Privacy & Security › Accessibility (AbacaMux keeps running without it and explains the fix in Settings → General → Setup Check and its menu).
-- Optional CLI link: `ln -s /Applications/AbacaMux.app/Contents/MacOS/winmuxx-cli /opt/homebrew/bin/winmuxx` (legacy CLI name kept; `abacamux` helper also ships)
+- Optional CLI link: `ln -s /Applications/AbacaMux.app/Contents/MacOS/winmuxx-cli /opt/homebrew/bin/winmuxx` (legacy CLI name kept; an `abacamux` helper also ships inside the app at `Contents/Helpers/abacamux`, not on PATH). Verify with `winmuxx --version`: client and server hashes must match, otherwise the symlink points at an older app
 - Uninstall: quit the app, remove `/Applications/AbacaMux.app`, optionally `~/.config/winmuxx/` and `~/Library/Application Support/WinMux-GF/`, and the Accessibility entry. Full steps: docs/QUICK_START.md#6-uninstall.
 
 ## Key facts
@@ -34,6 +34,7 @@ Source, downloads, and docs: https://github.com/gfavaro/AbacaMux
 - docs/LAYOUTS.md , docs/WINDOWS.md — layouts, lone windows, tab groups, floating
 - docs/WORKSPACES.md , docs/MAPA.md , docs/APPEARANCE.md — workspaces/displays, the Mapa, borders
 - docs/SHORTCUTS.md , docs/COMMANDS.md — shortcuts, opening the Mapa, full CLI reference
+- docs/AGENT.md , docs/STATE_API.md — driving AbacaMux from an agent (read-only state/doctor, agent layout JSON, subscriptions); `winmuxx agent skill` prints the operation reference
 - docs/CONFIGURATION.md — TOML reference
 - docs/MENU_BAR.md — menu, `doctor`, recovery
 - docs/ACCESSORY_WINDOWS.md — window classification (tile/float/ignore)

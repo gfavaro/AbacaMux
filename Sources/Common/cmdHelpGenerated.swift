@@ -169,8 +169,11 @@ let stack_with_help_generated = """
     USAGE: stack-with [-h|--help] [--window-id <window-id>] (left|down|up|right)
     """
 let subscribe_help_generated = """
-    USAGE: subscribe [-h|--help] [--all] [--no-send-initial] [<event>...]
+    USAGE: subscribe [-h|--help] [--all] [--no-send-initial] [--once] [<event>...]
     Request state-changed explicitly for versioned snapshots; --all retains legacy events.
+    Events stream as newline-delimited JSON until killed. --once prints the
+    first event line and exits 0, for agents and scripts that need one
+    snapshot without leaving a subscription running.
     """
 let summon_workspace_help_generated = """
     USAGE: summon-workspace [-h|--help] [--fail-if-noop] <workspace>

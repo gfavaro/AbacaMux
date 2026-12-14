@@ -8,12 +8,15 @@ struct AgentSnapshot: Encodable {
     let schemaVersion: Int
     let snapshotId: String
     let worldId: String
+    /// False when queried with --no-titles: window/tab titles are omitted
+    /// entirely, matching the title-free `state` snapshot and `ctl wrong`.
+    let titlesIncluded: Bool
     let inventory: AgentInventory
     let reasoning: AgentReasoning
     let edit: AgentEditTemplate
 
     @MainActor
-    static func query() async throws -> AgentSnapshot {
+    static func query(includeTitles: Bool = true) async throws -> AgentSnapshot {
         let workspaces = userFacingWorkspaces(Workspace.all, focusedWorkspace: focus.workspace)
         var windows: [AgentWindowInfo] = []
         var tabGroups: [AgentTabGroupInfo] = []
@@ -37,10 +40,10 @@ struct AgentSnapshot: Encodable {
                 panes: panes.map(\.paneId),
             ))
             for group in workspace.rootTilingContainer.allAgentTabGroupsRecursive {
-                tabGroups.append(await AgentTabGroupInfo(group))
+                tabGroups.append(await AgentTabGroupInfo(group, includeTitles: includeTitles))
             }
             for window in workspace.allLeafWindowsRecursive {
-                windows.append(try await AgentWindowInfo(window))
+                windows.append(try await AgentWindowInfo(window, includeTitles: includeTitles))
             }
         }
 
@@ -58,6 +61,7 @@ struct AgentSnapshot: Encodable {
             schemaVersion: 1,
             snapshotId: ISO8601DateFormatter().string(from: Date()),
             worldId: currentAgentWorldId(),
+            titlesIncluded: includeTitles,
             inventory: inventory,
             reasoning: reasoning,
             edit: AgentEditTemplate(operations: [], layout: nil),
@@ -82,7 +86,7 @@ struct AgentWorkspaceInfo: Encodable {
 
 struct AgentWindowInfo: Encodable {
     let windowId: UInt32
-    let title: String
+    let title: String?
     let appName: String?
     let appBundleId: String?
     let pid: Int32
@@ -98,9 +102,9 @@ struct AgentWindowInfo: Encodable {
     let frame: AgentRect?
 
     @MainActor
-    init(_ window: Window) async throws {
+    init(_ window: Window, includeTitles: Bool = true) async throws {
         windowId = window.windowId
-        title = try await window.title
+        title = includeTitles ? try await window.title : nil
         appName = window.app.name
         appBundleId = window.app.rawAppBundleId
         pid = window.app.pid
@@ -130,24 +134,28 @@ struct AgentTabGroupInfo: Encodable {
     let workspace: String?
     let activeWindowId: UInt32?
     let tabs: [UInt32]
-    let tabTitles: [String]
+    let tabTitles: [String]?
     let size: CGFloat?
     let sizeAxis: AgentLayoutDirection?
     let frame: AgentRect?
 
     @MainActor
-    init(_ group: TilingContainer) async {
+    init(_ group: TilingContainer, includeTitles: Bool = true) async {
         tabGroupId = agentTabGroupId(group)
         paneId = agentPaneIdForTabGroup(tabGroupId: tabGroupId)
         workspace = group.nodeWorkspace?.name
         activeWindowId = group.tabActiveWindow?.windowId
         let windows = group.agentTabWindows
         tabs = windows.map(\.windowId)
-        var titles: [String] = []
-        for window in windows {
-            titles.append((try? await window.title) ?? "")
+        if includeTitles {
+            var titles: [String] = []
+            for window in windows {
+                titles.append((try? await window.title) ?? "")
+            }
+            tabTitles = titles
+        } else {
+            tabTitles = nil
         }
-        tabTitles = titles
         size = group.agentSizeRatio
         sizeAxis = group.agentSizeAxis
         frame = (group.lastAppliedLayoutPhysicalRect ?? group.lastAppliedLayoutVirtualRect).map(AgentRect.init)

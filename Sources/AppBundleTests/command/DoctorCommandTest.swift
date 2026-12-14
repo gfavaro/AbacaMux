@@ -12,6 +12,7 @@ final class DoctorCommandTest: XCTestCase {
         configUrl url: URL,
         reloadError: String? = nil,
         accessibilityTrusted: Bool = true,
+        json: Bool = false,
     ) async throws -> (success: Bool, stdout: String) {
         let originalUrl = configUrl
         let originalError = lastConfigReloadError
@@ -22,7 +23,9 @@ final class DoctorCommandTest: XCTestCase {
         configUrl = url
         lastConfigReloadError = reloadError
         let io = CmdIo(stdin: .emptyStdin)
-        let command = DoctorCommand(args: DoctorCmdArgs(rawArgs: []), accessibilityTrusted: accessibilityTrusted)
+        var args = DoctorCmdArgs(rawArgs: [])
+        args.json = json
+        let command = DoctorCommand(args: args, accessibilityTrusted: accessibilityTrusted)
         let success = try await command.run(.defaultEnv, io)
         return (success, io.stdout.joined(separator: "\n"))
     }
@@ -78,6 +81,27 @@ final class DoctorCommandTest: XCTestCase {
         let result = try await runDoctor(configUrl: url, reloadError: "Invalid layout at config line 15")
         XCTAssertFalse(result.success)
         XCTAssertTrue(result.stdout.contains("last reload error: Invalid layout at config line 15"))
+    }
+
+    func testJsonSummaryIsStructuredAndTitleFree() async throws {
+        let url = try temporaryConfig("config-version = 2\npersistent-workspaces = []\n")
+        let result = try await runDoctor(configUrl: url, json: true)
+        XCTAssertTrue(result.success)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: Any])
+        XCTAssertEqual(object["schemaVersion"] as? Int, 1)
+        XCTAssertEqual(object["ok"] as? Bool, true)
+        XCTAssertEqual(object["accessibilityTrusted"] as? Bool, true)
+        XCTAssertNotNil(object["configWarnings"])
+        XCTAssertNotNil(object["hints"])
+        XCTAssertFalse(result.stdout.contains("window-title"))
+        XCTAssertFalse(result.stdout.contains("\"title\""))
+    }
+
+    func testJsonSummaryMirrorsErrorExitCode() async throws {
+        let url = try temporaryConfig("config-version = 2\npersistent-workspaces = []\n")
+        let result = try await runDoctor(configUrl: url, accessibilityTrusted: false, json: true)
+        XCTAssertFalse(result.success)
+        XCTAssertTrue(result.stdout.contains("\"ok\" : false"))
     }
 
     func testWarningsDoNotFailDoctor() async throws {

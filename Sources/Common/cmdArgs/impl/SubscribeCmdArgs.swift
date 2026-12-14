@@ -10,12 +10,17 @@ public struct SubscribeCmdArgs: CmdArgs {
         flags: [
             "--all": trueBoolFlag(\.allAlias),
             "--no-send-initial": falseBoolFlag(\.sendInitial),
+            "--once": trueBoolFlag(\.once),
         ],
         posArgs: [ArgParser(\.events, parseEventTypes)],
     )
 
     fileprivate var allAlias: Bool = false
     public var sendInitial = true
+    /// Print the first event line and exit, instead of streaming until
+    /// killed. The CLI client enforces it; the server still sees an
+    /// ordinary subscription that disconnects after one event.
+    public var once = false
     public var events: Set<ServerEventType> = []
 }
 

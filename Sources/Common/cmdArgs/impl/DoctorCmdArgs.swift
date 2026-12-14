@@ -5,7 +5,7 @@ public struct DoctorCmdArgs: CmdArgs {
         kind: .doctor,
         allowInConfig: false,
         help: """
-            USAGE: doctor [-h|--help]
+            USAGE: doctor [-h|--help] [--json]
 
             Print diagnostics: permissions, monitors, per-app accessibility latency,
             and window manager state. Useful for bug reports and performance triage.
@@ -15,8 +15,16 @@ public struct DoctorCmdArgs: CmdArgs {
             recorded config reload failure, or missing Accessibility permission.
             Warnings (for example a missing config file or a conflicting window
             manager) still exit zero.
+
+            --json prints a structured summary instead of the text report:
+            {schemaVersion, ok, git, configPath, accessibilityTrusted,
+            findings, configWarnings, otherWindowManagers, hints,
+            workspaceCount, windowCount, focusedWorkspace,
+            focusedWindowId}. It contains no window titles. The exit-code
+            rule is the same, so scripts can gate on either form.
             """,
-        flags: [:],
+        flags: ["--json": trueBoolFlag(\.json)],
         posArgs: [],
     )
+    public var json = false
 }

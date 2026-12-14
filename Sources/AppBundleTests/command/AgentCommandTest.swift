@@ -11,6 +11,11 @@ final class AgentCommandTest: XCTestCase {
         XCTAssertTrue(parseCommand("agent query --path /tmp/winmux-agent.json").cmdOrNil is AgentCommand)
         XCTAssertEqual(parseCommand("agent apply").errorOrNil, "--path is mandatory for 'check' and 'apply'")
         XCTAssertEqual(parseCommand("agent skill --path /tmp/winmux-agent.json").errorOrNil, "--path is incompatible with 'skill'")
+        XCTAssertTrue(parseCommand("agent query --no-titles --json").cmdOrNil is AgentCommand)
+        XCTAssertTrue(parseCommand("agent apply --path /tmp/winmux-agent.json --dry-run --json").cmdOrNil is AgentCommand)
+        XCTAssertEqual(parseCommand("agent check --path /tmp/winmux-agent.json --no-titles").errorOrNil, "--no-titles is only valid for 'query'")
+        XCTAssertEqual(parseCommand("agent check --path /tmp/winmux-agent.json --dry-run").errorOrNil, "--dry-run is only valid for 'apply' (check is already a dry run)")
+        XCTAssertEqual(parseCommand("agent skill --json").errorOrNil, "--json is incompatible with 'skill'")
     }
 
     func testSkill() async throws {
@@ -29,6 +34,11 @@ final class AgentCommandTest: XCTestCase {
         XCTAssertTrue(result.stdout.joined(separator: "\n").contains("\"axis\": \"vertical\""))
         XCTAssertTrue(result.stdout.joined(separator: "\n").contains("replace the entire `edit.operations` array"))
         XCTAssertTrue(result.stdout.joined(separator: "\n").contains("`windows` is accepted as an alias"))
+        XCTAssertTrue(result.stdout.joined(separator: "\n").contains("--no-titles"))
+        XCTAssertTrue(result.stdout.joined(separator: "\n").contains("--dry-run"))
+        XCTAssertTrue(result.stdout.joined(separator: "\n").contains("doctor --json"))
+        XCTAssertTrue(result.stdout.joined(separator: "\n").contains("subscribe state-changed --once"))
+        XCTAssertTrue(result.stdout.joined(separator: "\n").contains("error[stale-world]:"))
     }
 
     func testQueryIncludesPanesAndTabGroups() async throws {
@@ -291,6 +301,79 @@ final class AgentCommandTest: XCTestCase {
 
         XCTAssertEqual(result.exitCode, 1)
         XCTAssertTrue(result.stderr.joined(separator: "\n").contains("createTabGroup: window 1 appears more than once"))
+    }
+
+    func testQueryNoTitlesOmitsTitles() async throws {
+        let root = Workspace.get(byName: "a").rootTilingContainer
+        _ = TestWindow.new(id: 1, parent: root)
+
+        let titled = try await parseCommand("agent query").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertTrue(titled.stdout.joined(separator: "\n").contains("\"titlesIncluded\" : true"))
+        XCTAssertTrue(titled.stdout.joined(separator: "\n").contains("\"title\"" ))
+
+        let untitled = try await parseCommand("agent query --no-titles").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        let out = untitled.stdout.joined(separator: "\n")
+        XCTAssertEqual(untitled.exitCode, 0)
+        XCTAssertTrue(out.contains("\"titlesIncluded\" : false"))
+        XCTAssertFalse(out.contains("\"title\""))
+        XCTAssertFalse(out.contains("tabTitles"))
+    }
+
+    func testCheckRejectsMissingEditAndUnsupportedSchema() async throws {
+        let empty = try writeAgentJson("{}")
+        let emptyResult = try await parseCommand("agent check --path \(empty.path)").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(emptyResult.exitCode, 1)
+        XCTAssertTrue(emptyResult.stderr.joined(separator: "\n").contains("error[missing-edit]:"))
+
+        let future = try writeAgentJson("""
+            { "schemaVersion": 99, "edit": { "operations": [] } }
+            """)
+        let futureResult = try await parseCommand("agent check --path \(future.path)").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(futureResult.exitCode, 1)
+        XCTAssertTrue(futureResult.stderr.joined(separator: "\n").contains("error[unsupported-schema]:"))
+    }
+
+    func testCheckAndDryRunJsonReceiptsDoNotApply() async throws {
+        let root = Workspace.get(byName: "a").rootTilingContainer
+        _ = TestWindow.new(id: 1, parent: root)
+        _ = TestWindow.new(id: 2, parent: root)
+        let path = try writeAgentJson("""
+            {
+              "schemaVersion": 1,
+              "edit": {
+                "operations": [
+                  { "type": "swapPanes", "paneId1": "pane-1", "paneId2": "pane-2" }
+                ]
+              }
+            }
+            """)
+
+        let check = try await parseCommand("agent check --path \(path.path) --json").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(check.exitCode, 0)
+        XCTAssertTrue(check.stdout.joined(separator: "\n").contains("\"action\" : \"check\""))
+        XCTAssertTrue(check.stdout.joined(separator: "\n").contains("\"operations\" : 1"))
+
+        let dryRun = try await parseCommand("agent apply --path \(path.path) --dry-run --json").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(dryRun.exitCode, 0)
+        XCTAssertTrue(dryRun.stdout.joined(separator: "\n").contains("\"dryRun\" : true"))
+        XCTAssertEqual(root.children.compactMap { ($0 as? Window)?.windowId }, [1, 2])
+
+        let applied = try await parseCommand("agent apply --path \(path.path) --json").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(applied.exitCode, 0)
+        XCTAssertTrue(applied.stdout.joined(separator: "\n").contains("\"ok\" : true"))
+        XCTAssertEqual(root.children.compactMap { ($0 as? Window)?.windowId }, [2, 1])
+    }
+
+    func testJsonFailureShapeGoesToStderr() async throws {
+        let path = try writeAgentJson("""
+            { "schemaVersion": 1, "snapshotId": "old", "worldId": "stale", "edit": { "operations": [] } }
+            """)
+        let result = try await parseCommand("agent check --path \(path.path) --json").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(result.exitCode, 1)
+        XCTAssertTrue(result.stdout.isEmpty)
+        let stderr = result.stderr.joined(separator: "\n")
+        XCTAssertTrue(stderr.contains("\"ok\" : false"))
+        XCTAssertTrue(stderr.contains("error[stale-world]:"))
     }
 
 }

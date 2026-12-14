@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Agents get a safer, discoverable CLI surface. `agent query
+  --no-titles` omits window/tab titles (`titlesIncluded: false`),
+  `agent check`/`apply --json` print a receipt (failures print
+  `{ok: false, errors}` to stderr), and `agent apply --dry-run`
+  validates without applying; agent errors carry stable codes
+  (`error[stale-world]:`, `error[unsupported-schema]:`, …), a file
+  with no `edit` or a schemaVersion other than 1 is now rejected
+  instead of silently passing, and the embedded `agent skill` now
+  covers discovery/version checks, read-only commands, safety and
+  undo limits. `doctor --json` prints the structured, title-free
+  verdict with the same exit-code rule, and `subscribe --once`
+  prints one event line and exits instead of streaming until
+  killed. New guide: docs/AGENT.md, plus a consumer skill at
+  .agents/skills/abacamux-agent. Human output is unchanged:
+  `check` still prints `OK`, a successful `apply` still prints
+  nothing without `--json`, and text `doctor` is byte-identical.
+
 - Mapa cards now carry their display's proportions. Card width is
   proportional to the display's aspect ratio at a fixed row height:
   ultrawide workspaces get wider cards, built-in ones squarer, and the

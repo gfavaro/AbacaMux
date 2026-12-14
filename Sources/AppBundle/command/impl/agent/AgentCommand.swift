@@ -11,47 +11,94 @@ struct AgentCommand: Command {
     func run(_ env: CmdEnv, _ io: CmdIo) async throws -> Bool {
         switch args.subcommand.val {
             case .query:
-                let snapshot = try await AgentSnapshot.query()
+                let snapshot = try await AgentSnapshot.query(includeTitles: !args.noTitles)
                 guard let json = JSONEncoder.winMuxDefault.encodeToString(snapshot) else {
-                    return io.err("Failed to encode agent snapshot")
+                    return io.err("error[internal]: Failed to encode agent snapshot")
                 }
                 if let path = args.path {
                     if agentWritePathIsProtected(path) {
-                        return io.err("Refusing to write agent snapshot to a protected path: \(path)")
+                        return io.err("error[protected-path]: Refusing to write agent snapshot to a protected path: \(path)")
                     }
-                    try json.write(to: URL(filePath: path), atomically: true, encoding: .utf8)
+                    do {
+                        try json.write(to: URL(filePath: path), atomically: true, encoding: .utf8)
+                    } catch {
+                        return io.err("error[write-failed]: Failed to write agent snapshot to \(path): \(error.localizedDescription)")
+                    }
                     return true
                 }
                 return io.out(json)
-            case .check:
+            case .check, .apply:
+                let isApply = args.subcommand.val == .apply
                 let request: AgentRequest
                 do {
                     request = try AgentRequest.read(path: args.path.orDie())
                 } catch {
-                    return io.err("Failed to read agent JSON: \(describeAgentJsonError(error))")
-                }
-                let errors = try await request.validate()
-                if errors.isEmpty {
-                    return io.out("OK")
-                }
-                return io.err(errors.joinErrors())
-            case .apply:
-                let request: AgentRequest
-                do {
-                    request = try AgentRequest.read(path: args.path.orDie())
-                } catch {
-                    return io.err("Failed to read agent JSON: \(describeAgentJsonError(error))")
+                    return agentFailure(io, json: args.json, errors: ["error[invalid-json]: Failed to read agent JSON: \(describeAgentJsonError(error))"])
                 }
                 let errors = try await request.validate()
                 if !errors.isEmpty {
-                    return io.err(errors.joinErrors())
+                    // Validation errors that already carry a stable code keep
+                    // it; the rest are operation/layout validation failures.
+                    let coded = errors.map { $0.hasPrefix("error[") ? $0 : "error[validation]: \($0)" }
+                    return agentFailure(io, json: args.json, errors: coded)
                 }
-                try await request.apply()
+                if isApply, !args.dryRun {
+                    try await request.apply()
+                }
+                if args.json {
+                    let receipt = AgentReceipt(
+                        ok: true,
+                        action: isApply ? "apply" : "check",
+                        dryRun: isApply && args.dryRun,
+                        schemaVersion: AgentRequest.supportedSchemaVersion,
+                        operations: request.operations.count,
+                        layoutWorkspaces: request.layoutWorkspaceCount,
+                        worldId: currentAgentWorldId(),
+                    )
+                    guard let json = JSONEncoder.winMuxDefault.encodeToString(receipt) else {
+                        return io.err("error[internal]: Failed to encode agent receipt")
+                    }
+                    return io.out(json)
+                }
+                if !isApply {
+                    return io.out("OK")
+                }
+                if args.dryRun {
+                    return io.out("OK (dry-run, nothing applied)")
+                }
                 return true
             case .skill:
                 return io.out(agentSkillText)
         }
     }
+}
+
+
+/// Machine-readable result of `agent check` / `agent apply --json`.
+/// `worldId` is the world after the command, so an agent can tell its
+/// snapshot is spent and re-query instead of re-applying blindly.
+private struct AgentReceipt: Encodable {
+    let ok: Bool
+    let action: String
+    let dryRun: Bool
+    let schemaVersion: Int
+    let operations: Int
+    let layoutWorkspaces: Int
+    let worldId: String
+}
+
+private struct AgentFailure: Encodable {
+    let ok: Bool
+    let errors: [String]
+}
+
+/// Failures go to stderr in both modes; --json only changes the shape,
+/// so stdout stays reserved for snapshots and receipts.
+private func agentFailure(_ io: CmdIo, json: Bool, errors: [String]) -> Bool {
+    if json, let encoded = JSONEncoder.winMuxDefault.encodeToString(AgentFailure(ok: false, errors: errors)) {
+        return io.err(encoded)
+    }
+    return io.err(errors.joinErrors())
 }
 
 /// A socket caller may name any `--path`; refuse to clobber AbacaMux's own
@@ -116,6 +163,74 @@ private let agentSkillText = """
        `winmuxx agent apply --path /tmp/winmux-agent.json`
     7. If apply says the JSON is stale or the `worldId` does not match, discard `/tmp/winmux-agent.json`, run the query command again, read the new file, redo the edit, and apply again.
     8. Return a short summary of what changed.
+
+    Discovery and version check (do this first on a new machine):
+    - The CLI is `winmuxx` (legacy name). It is usually a symlink to
+      `/Applications/AbacaMux.app/Contents/MacOS/winmuxx-cli`; an
+      `abacamux` helper also ships inside the app at
+      `Contents/Helpers/abacamux`, but it is not on PATH by default.
+    - Run `winmuxx --version`. Client and server hashes must match. If
+      they differ, the symlink probably points at an older app (for
+      example a rollback copy): use the AbacaMux.app CLI path above
+      directly, and tell the user the symlink is stale. Newer commands
+      such as `ctl` are missing from an old client.
+    - Exit code 0 means success, 1 means failure. Errors go to stderr
+      and start with a stable code such as `error[stale-world]:`,
+      `error[invalid-json]:`, `error[unsupported-schema]:`,
+      `error[missing-edit]:`, `error[validation]:` or
+      `error[protected-path]:`. Branch on the code, not the prose.
+
+    Read-only first; most questions need no mutation:
+    - `winmuxx state --json`: versioned, title-free snapshot
+      (schemaVersion 1, revision, displays, workspaces, windows,
+      focus). Workspace `name` is the command name; `id` and
+      `displayName` are different things and need not agree with it —
+      always address workspaces by `name` from the inventory.
+    - `winmuxx doctor --json`: structured health summary (ok,
+      accessibility, config warnings, hints) with the same exit-code
+      rule as text doctor. Plain `doctor` is the human report; redact
+      window titles before sharing it.
+    - `winmuxx list-workspaces --all --json`,
+      `list-monitors --json`, `list-windows --all --json`: small
+      lists. Their JSON keys are kebab-case (`window-id`,
+      `window-title`) and there is no schema envelope, unlike
+      `state`/`agent` camelCase. `list-windows` includes titles.
+    - `winmuxx subscribe state-changed --once`: print the initial
+      title-free snapshot as one JSON line and exit. Without `--once`
+      subscribe streams newline-delimited JSON until killed; an agent
+      that only needs the current state should use `--once` or
+      `state --json`, never leave a subscription running.
+    - `winmuxx agent query --no-titles`: the agent snapshot without
+      window/tab titles (`titlesIncluded: false`). Prefer it when you
+      only need geometry, workspaces or ids, or when the snapshot
+      will be logged or shared. Query without `--path` prints the
+      snapshot JSON to stdout.
+
+    Safety, dry-run and undo:
+    - Preview with `winmuxx agent check --path <file> --json` or
+      `winmuxx agent apply --path <file> --dry-run --json`. Both
+      validate everything and change nothing. A successful
+      `apply --json` prints a receipt {ok, action, dryRun,
+      operations, layoutWorkspaces, worldId}; failures print
+      {ok: false, errors: [...]} to stderr and exit 1. Without
+      `--json`, check prints `OK` and a successful apply prints
+      nothing — silence plus exit 0 is success, not a hang.
+    - Apply is not idempotent by file: after a successful apply the
+      worldId usually changes, so re-applying the same file fails
+      stale instead of double-applying. Re-query before the next
+      change. An empty operations array is a valid no-op; a file
+      with no `edit`, or a schemaVersion other than 1, is rejected.
+    - `closeWindow` is irreversible and `quitAppIfLastWindow` can
+      quit the app: only close when the user asked, and prefer
+      `parkWindow`/`moveWindowToWorkspace` for "hide this".
+    - There is no agent undo token. `winmuxx undo-layout` puts back
+      the focused workspace's layout from before its last layout
+      command; it does not reopen closed windows or undo focus
+      changes. Say so instead of promising a rollback.
+    - Never use screen capture to understand the desktop: AbacaMux
+      is schematic-only (geometry, icons, titles) and needs no
+      Screen Recording permission. `ctl wrong` records a title-free
+      diagnostic snapshot when something looks off.
 
     Usually skip the separate check command. `apply` validates before changing anything. Use `winmuxx agent check --path /tmp/winmux-agent.json` only for complex edits or after a failed apply.
 

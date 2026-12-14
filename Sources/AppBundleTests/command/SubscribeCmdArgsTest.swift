@@ -56,6 +56,17 @@ final class SubscribeCmdArgsTest: XCTestCase {
         }
     }
 
+    func testParseOnceFlag() {
+        let result = parseSubscribeCmdArgs(["state-changed", "--once"].slice)
+        switch result {
+            case .cmd(let args):
+                assertEquals(args.events, Set([.stateChanged]))
+                XCTAssertTrue(args.once)
+            case .help, .failure:
+                XCTFail("Expected success")
+        }
+    }
+
     func testParseAllWithEventsConflict() {
         let result = parseSubscribeCmdArgs(["--all", "focus-changed"].slice)
         switch result {

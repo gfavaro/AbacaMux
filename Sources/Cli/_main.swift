@@ -98,8 +98,8 @@ struct Main {
         let workspace = environment[WINMUX_WORKSPACE]
 
         // Handle subscribe command specially
-        if parsedArgs is SubscribeCmdArgs {
-            await runSubscribe(connection, args, windowId: windowId, workspace: workspace)
+        if let subscribeArgs = parsedArgs as? SubscribeCmdArgs {
+            await runSubscribe(connection, args, windowId: windowId, workspace: workspace, once: subscribeArgs.once)
             exit(0) // Should not reach here
         }
 
@@ -156,20 +156,31 @@ private func shouldUseRelativeWorkspaceStdin(_ args: any CmdArgs) -> Bool {
     }
 }
 
-func runSubscribe(_ connection: NWConnection, _ args: StrArrSlice, windowId: UInt32?, workspace: String?) async {
+func runSubscribe(_ connection: NWConnection, _ args: StrArrSlice, windowId: UInt32?, workspace: String?, once: Bool = false) async {
     if let e = await connection.writeAtomic(ClientRequest(args: args.toArray(), stdin: "", windowId: windowId, workspace: workspace)).error {
         exit(1, err: "Failed to write to server socket: \(e)")
     }
 
     // Subscriptions are open-ended streams: no read timeout, ends on disconnect or Ctrl-C.
+    // --once buffers until the first complete line, prints exactly that
+    // line, and exits, so one-shot consumers never leak a subscription.
+    var pending = ""
     while true {
         switch await connection.readNonAtomic() {
             case .success(let data):
-                if let str = String(data: data, encoding: .utf8) {
+                guard let str = String(data: data, encoding: .utf8) else {
+                    exit(1, err: "Can't convert bytes to utf8 String")
+                }
+                if once {
+                    pending += str
+                    if let newline = pending.firstIndex(of: "\n") {
+                        print(String(pending[..<newline]))
+                        fflush(stdout)
+                        exit(0)
+                    }
+                } else {
                     print(str)
                     fflush(stdout)
-                } else {
-                    exit(1, err: "Can't convert bytes to utf8 String")
                 }
             case .failure(let e):
                 exit(1, err: "runSubscribe error: \(e)")
