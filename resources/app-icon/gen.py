@@ -92,12 +92,17 @@ def composer_foreground():
 
 def mono():
     # Single-colour layer for macOS 26 Tinted: alpha carries the drawing,
-    # the system supplies the tint. No .icon bundle yet (see README.md).
-    return """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img">
-  <rect x="150" y="170" width="122" height="172" rx="20" fill="#000000"/>
-  <rect x="286" y="170" width="76" height="80" rx="17" fill="#000000" fill-opacity="0.38"/>
-  <rect x="286" y="262" width="76" height="80" rx="17" fill="#000000" fill-opacity="0.24"/>
+    # the system supplies the tint. Same 1024-canvas transform as the
+    # composer foreground so the Tinted rendition lines up with Default.
+    scale = 1024 / 400
+    offset = -56 * scale
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img">
+  <g transform="translate({offset:.2f} {offset:.2f}) scale({scale:.4f})">
+  <rect x="150" y="170" width="122" height="172" rx="20" fill="#ffffff"/>
+  <rect x="286" y="170" width="76" height="80" rx="17" fill="#ffffff" fill-opacity="0.38"/>
+  <rect x="286" y="262" width="76" height="80" rx="17" fill="#ffffff" fill-opacity="0.24"/>
   <circle cx="324" cy="302" r="9" fill="#ffffff" fill-opacity="0.9"/>
+  </g>
 </svg>
 """
 

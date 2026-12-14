@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- As Mac-like as possible (ADR-020): Cmd+, with the Mapa open closes it
+  and opens Settings (plain comma still types into the filter), Cmd+W
+  closes the Mapa like a window restoring focus, and the tray menu's
+  Settings…/Quit items carry the standard Cmd+, / Cmd+Q key equivalents.
+  Cmd+Q and Cmd+H keep their system meanings; Cmd+M in the Mapa is a
+  documented deferred deviation (the panel is not minimizable).
+
+- macOS 26 icon appearances: `resources/AppIcon.icon` (Icon Composer
+  bundle, Everforest foreground + mono Tinted layer) is wired into the
+  XcodeGen project as an explicit file reference, so Default/Dark/
+  Clear/Tinted renditions compile into `Assets.car`. The legacy
+  `AppIcon.appiconset` PNGs are dropped; icon source artwork no longer
+  ships inside the app bundle.
+
 - Local diagnostic log and doctor cause hints: a private, size-rotated
   `diagnostics.log` in Application Support records launch/clean-exit
   markers and startup/config failures (local only, no telemetry, no

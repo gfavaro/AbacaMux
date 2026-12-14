@@ -27,7 +27,10 @@ restart or crash. It is a personal fork by gfavaro (formerly WinMuxX), based on
 sidebar-first, and its tab groups and intent zones live on here; the Mapa,
 Dwindle, HoverBar, Tray actions, ScratchPad, explicit external-monitor workspace
 choice and the macOS-close UI are AbacaMux's own layer. The icon is Everforest
-"Dwindle Mapa": the active space as a tall sage tile beside quiet neighbours.
+"Dwindle Mapa": the active space as a tall sage tile beside quiet neighbours,
+shipping in Default, Dark, Clear and Tinted renditions. Guiding principle: as
+Mac-like as possible — when in doubt, AbacaMux does what macOS does (Cmd-Tab
+switches apps, Cmd+, opens Settings, Cmd+W closes the Mapa; see ADR-020).
 For continuity, the bundle ID (`com.gfavaro.winmuxx`), config
 path (`~/.config/winmuxx/winmux.toml`) and CLI name (`winmuxx`, also `abacamux`)
 keep their legacy names, so Accessibility permission and existing config carry over.
