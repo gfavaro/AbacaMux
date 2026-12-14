@@ -664,6 +664,33 @@ private func layoutWorkspaces() async throws {
     try await measuredRuntimeStage(.layoutWorkspaces) { try await performLayoutWorkspaces() }
 }
 
+/// Reveal-first switch ordering: incoming windows are revealed and laid
+/// out before outgoing windows park, so a switch never flashes the empty
+/// desktop the old park-first order showed between the two phases. The
+/// outgoing windows cover the incoming ones until they park, which is
+/// the same perceived completion point without the gap.
+///
+/// Rollback: a reveal that fails for a reason other than cancellation
+/// still parks the outgoing workspaces before the error propagates, so
+/// the desktop stays consistent with the model (active workspace
+/// showing, hidden workspaces hidden) and the next refresh retries the
+/// reveal — the same repair-on-next-refresh contract the rest of the
+/// session machinery relies on. Cancellation means a newer session owns
+/// the state; parking here could park its target, so it never parks.
+@MainActor
+func runRevealFirstWorkspaceSwitch(reveal: @MainActor () async throws -> Void,
+                                   park: @MainActor () async throws -> Void) async throws {
+    do {
+        try await reveal()
+    } catch is CancellationError {
+        throw CancellationError()
+    } catch {
+        try? await park()
+        throw error
+    }
+    try await park()
+}
+
 @MainActor
 private func performLayoutWorkspaces() async throws {
     if WindowRecoveryController.shared.suppressAutomaticFrameWrites { return }
@@ -676,77 +703,82 @@ private func performLayoutWorkspaces() async throws {
     }
 
     // Stage timings count only refreshes that park or reveal something, as workspace switches do.
-    let parkingStarted = CACurrentMediaTime()
-    // Parking is one blocking AX write per window. Windows are independent
-    // and each app answers on its own AX thread, so park concurrently: a
-    // switch used to pay the sum of every outgoing window's write latency
-    // (doctor: park p50 25.7ms) instead of the slowest app's. The phase
-    // boundary is unchanged — every park still completes before any reveal.
-    var parkJobs: [(window: MacWindow, corner: OptimalHideCorner, force: Bool)] = []
-    for workspace in Workspace.all where !workspace.isVisible {
-        let corner = monitorToOptimalHideCorner[workspace.workspaceMonitor.rect.topLeftCorner] ?? .bottomRightCorner
-        let shouldReassertHiddenWindows = refreshSessionEvent?.requiresHiddenWindowsReassertion == true
-        for window in workspace.allLeafWindowsRecursive {
-            guard let macWindow = window as? MacWindow, WindowPresentation(window).parksWithWorkspace else { continue }
-            macWindow.lastAppliedLayoutPhysicalRect = nil
-            macWindow.lastAppliedLayoutVirtualRect = nil
-            parkJobs.append((macWindow, corner, shouldReassertHiddenWindows))
+    try await runRevealFirstWorkspaceSwitch {
+        let revealStarted = CACurrentMediaTime()
+        var revealed = 0
+        defer {
+            if revealed > 0 { WorkspaceMotionDiagnostics.record("Reveal and lay out visible workspaces", milliseconds: (CACurrentMediaTime() - revealStarted) * 1000) }
         }
-    }
-    let parked = parkJobs.count(where: { !$0.window.isHiddenInCorner })
-    try await withThrowingTaskGroup(of: Void.self) { group in
-        for job in parkJobs {
-            group.addTask { @Sendable @MainActor in
-                try checkCancellation()
-                // A nil cached rect means a geometry event arrived since the window was last
-                // observed — including our own parking move, but also an app repositioning its
-                // parked window (document restore, [NSWindow center], ...). Re-observe and
-                // re-park exactly those windows: this keeps the drift self-heal the old
-                // reassert-everything-on-every-event behavior provided, while windows with a
-                // confirmed parked position cost nothing.
-                if job.window.lastKnownActualRect == nil {
-                    _ = try? await job.window.getAxRect()
+        for monitor in monitors {
+            let workspace = monitor.activeWorkspace
+            let fullscreenTarget = workspace.fullscreenLayoutTarget
+            // Floating reveals are blocking AX writes, tiled ones only arm
+            // the snap, and no window's reveal depends on another's, so
+            // reveal concurrently. Layout still runs after every reveal.
+            let revealJobs = workspace.allLeafWindowsRecursive.compactMap { window -> MacWindow? in
+                guard let macWindow = window as? MacWindow,
+                      WindowPresentation(window).revealsWithWorkspace(fullscreenTarget: fullscreenTarget)
+                else { return nil }
+                return macWindow
+            }
+            revealed += revealJobs.count(where: \.isHiddenInCorner)
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for macWindow in revealJobs {
+                    group.addTask { @Sendable @MainActor in
+                        try checkCancellation()
+                        try await skippingUnansweredApp { try await macWindow.unhideFromCorner() }
+                    }
                 }
-                // Geometry invalidation also follows our own parking notifications. Let
-                // hideInCorner confirm native placement, including safe OS clamping,
-                // instead of forcing the same rejected position on every refresh.
-                try await skippingUnansweredApp { try await job.window.hideInCorner(job.corner, force: job.force) }
+                try await group.waitForAll()
+            }
+            try await workspace.layoutWorkspace()
+            try checkCancellation()
+            // Layout-ready is recorded before parking: selection-to-layout
+            // no longer includes the outgoing park it used to wait behind.
+            if monitor.activeWorkspace === workspace { WorkspaceMotionDiagnostics.layoutReady(workspace) }
+        }
+    } park: {
+        let parkingStarted = CACurrentMediaTime()
+        // Parking is one blocking AX write per window. Windows are
+        // independent and each app answers on its own AX thread, so park
+        // concurrently: a switch pays the slowest app's write latency
+        // instead of the sum of every outgoing window's.
+        // Jobs are computed here, after reveal, so a selection that
+        // changed mid-reveal parks the workspaces hidden *now*.
+        var parkJobs: [(window: MacWindow, corner: OptimalHideCorner, force: Bool)] = []
+        for workspace in Workspace.all where !workspace.isVisible {
+            let corner = monitorToOptimalHideCorner[workspace.workspaceMonitor.rect.topLeftCorner] ?? .bottomRightCorner
+            let shouldReassertHiddenWindows = refreshSessionEvent?.requiresHiddenWindowsReassertion == true
+            for window in workspace.allLeafWindowsRecursive {
+                guard let macWindow = window as? MacWindow, WindowPresentation(window).parksWithWorkspace else { continue }
+                macWindow.lastAppliedLayoutPhysicalRect = nil
+                macWindow.lastAppliedLayoutVirtualRect = nil
+                parkJobs.append((macWindow, corner, shouldReassertHiddenWindows))
             }
         }
-        try await group.waitForAll()
-    }
-    if parked > 0 { WorkspaceMotionDiagnostics.record("Park outgoing windows", milliseconds: (CACurrentMediaTime() - parkingStarted) * 1000) }
-    // Reveal incoming windows only after outgoing workspaces are parked.
-    let revealStarted = CACurrentMediaTime()
-    var revealed = 0
-    defer {
-        if revealed > 0 { WorkspaceMotionDiagnostics.record("Reveal and lay out visible workspaces", milliseconds: (CACurrentMediaTime() - revealStarted) * 1000) }
-    }
-    for monitor in monitors {
-        let workspace = monitor.activeWorkspace
-        let fullscreenTarget = workspace.fullscreenLayoutTarget
-        // Same concurrency as parking: floating reveals are blocking AX
-        // writes, tiled ones only arm the snap, and no window's reveal
-        // depends on another's. Layout still runs after every reveal.
-        let revealJobs = workspace.allLeafWindowsRecursive.compactMap { window -> MacWindow? in
-            guard let macWindow = window as? MacWindow,
-                  WindowPresentation(window).revealsWithWorkspace(fullscreenTarget: fullscreenTarget)
-            else { return nil }
-            return macWindow
-        }
-        revealed += revealJobs.count(where: \.isHiddenInCorner)
+        let parked = parkJobs.count(where: { !$0.window.isHiddenInCorner })
         try await withThrowingTaskGroup(of: Void.self) { group in
-            for macWindow in revealJobs {
+            for job in parkJobs {
                 group.addTask { @Sendable @MainActor in
                     try checkCancellation()
-                    try await skippingUnansweredApp { try await macWindow.unhideFromCorner() }
+                    // A nil cached rect means a geometry event arrived since the window was last
+                    // observed — including our own parking move, but also an app repositioning its
+                    // parked window (document restore, [NSWindow center], ...). Re-observe and
+                    // re-park exactly those windows: this keeps the drift self-heal the old
+                    // reassert-everything-on-every-event behavior provided, while windows with a
+                    // confirmed parked position cost nothing.
+                    if job.window.lastKnownActualRect == nil {
+                        _ = try? await job.window.getAxRect()
+                    }
+                    // Geometry invalidation also follows our own parking notifications. Let
+                    // hideInCorner confirm native placement, including safe OS clamping,
+                    // instead of forcing the same rejected position on every refresh.
+                    try await skippingUnansweredApp { try await job.window.hideInCorner(job.corner, force: job.force) }
                 }
             }
             try await group.waitForAll()
         }
-        try await workspace.layoutWorkspace()
-        try checkCancellation()
-        if monitor.activeWorkspace === workspace { WorkspaceMotionDiagnostics.layoutReady(workspace) }
+        if parked > 0 { WorkspaceMotionDiagnostics.record("Park outgoing windows", milliseconds: (CACurrentMediaTime() - parkingStarted) * 1000) }
     }
 }
 

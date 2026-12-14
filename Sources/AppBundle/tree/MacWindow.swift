@@ -344,8 +344,9 @@ final class MacWindow: Window {
             if !wasHiddenInCorner { prevUnhiddenProportionalPositionInsideWorkspaceRect = nil }
             return
         }
-        // Complete parking before another workspace is revealed. AX frame writes
-        // are otherwise queued, allowing outgoing windows to overlap the destination.
+        // Parking completes synchronously (blocking write below) even
+        // though the switch reveals first: a queued park write could
+        // land after a later reveal of this same window and hide it.
         workspaceReveal.park()
         WindowBorderController.shared.remove(windowId: windowId)
         let parkingGeneration = workspaceReveal.generation
