@@ -1,4 +1,7 @@
 # Settings tiering audit
+> Historical audit, kept as a record: it predates the mapa-first
+> retirement of the sidebar/palette and the Sidebar Settings page.
+> Sidebar rows below describe that older surface, not current AbacaMux.
 
 Status: Steps 1–2 implemented (Tier B collapses, then Tier C removals
 with search repointed to Config & Reference). Step 3 (optional page

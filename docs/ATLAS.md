@@ -99,7 +99,7 @@ an unknown outcome blindly.
 | Case | Action in the helper | Pass condition |
 | --- | --- | --- |
 | Launch and Settings | Inspect the menu-bar entry, open Settings and close it | Settings responds and the app stays in the helper. The main desktop keeps its own focus and window geometry |
-| Selection and tiling | Create two disposable TextEdit windows. Use the sidebar to select a second workspace and return to the original | The expected windows reappear with their original grouping and layout. Main-session windows stay untouched |
+| Selection and tiling | Create two disposable TextEdit windows. Use the Mapa to select a second workspace and return to the original | The expected windows reappear with their original grouping and layout. Main-session windows stay untouched |
 | Explicit movement | Where a second display is visible to the helper and the task needs this case, explicitly move a workspace and move it back | Ownership changes only for the explicit moves. Projects, tabs and nested layout travel together |
 | Native follow-ups | Validate hotkeys, physical gestures, permissions, private window APIs, or hot-plug separately when changed | Record real hardware and OS coverage. Mark unavailable cases SKIP with the reason |
 
@@ -107,7 +107,7 @@ For first contact, observe the main account during both launch and the first
 window manipulation. Stop if focus, input, layout or other state crosses
 sessions. Use Atlas Stop for further agent input and quit the affected test
 app as the operator. Atlas Stop alone does not terminate an already-running
-WinMuxX. The current WinMuxX uses its own workspaces. Native Spaces are
+AbacaMux. AbacaMux uses its own workspaces. Native Spaces are
 tracked separately in SpaceMuxX.
 
 ## Collect and close

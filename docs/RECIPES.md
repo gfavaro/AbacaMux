@@ -47,7 +47,7 @@ Replace the example bundle ID with the app's actual ID. Set `enabled = false` to
 disable following for every app, or remove its ID to restore the default behavior.
 A floating window on a hidden workspace is not followed: activating its app brings
 it to the current workspace, unless you explicitly moved that window to its
-workspace (`move-node-to-workspace` or a sidebar drag) — an explicit assignment
+workspace (`move-node-to-workspace` or a Mapa drag) — an explicit assignment
 sticks, and activation switches to its workspace instead. One shown on another
 display is focused there.
 

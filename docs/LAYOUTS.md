@@ -35,7 +35,7 @@ Dwindle places them. Floating windows keep their own position. The bar shows eve
 with tab strips off, since it is how you switch windows there.
 
 The bar is the original WinMux tab strip: drag a tab along it to reorder, or away to
-drop the window on another window, a sidebar workspace or another display; right-click
+drop the window on another window, a Mapa card or another display; right-click
 for Move Tab Left and Right. `move left` and `move right` reorder too, and `focus
 tab-next`, `tab-prev` and `--tab-index` follow the bar. One border encloses the bar and
 the window, and the bar's surface continues behind the window.
@@ -113,7 +113,7 @@ left/right scrolls the strip with your fingers and focuses the column nearest th
 when you lift them.
 Columns off the display preview up to `scrolling.edge-preview` points at an open edge.
 A partially visible column takes priority over the preview. At an edge with a neighboring
-display, columns are parked behind the visible windows. Widths account for the resting sidebar and configured window gaps. Two half-width columns
+display, columns are parked behind the visible windows. Widths account for the configured window gaps (no sidebar reserves space). Two half-width columns
 or three one-third columns fit side by side when their minimum widths allow it.
 `balance-sizes` gives the scrollable columns equal shares, leaving any pinned column in
 place. Column widths and the strip's position survive a restart.

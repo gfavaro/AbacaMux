@@ -1,4 +1,7 @@
 # Settings necessity audit
+> Historical audit, kept as a record: it predates the mapa-first
+> retirement of the sidebar/palette and the Sidebar Settings page.
+> Sidebar rows below describe that older surface, not current AbacaMux.
 
 Status: review complete; follow-ups (a) clock-detail picker and
 (b) `menu-bar-background`/`enable-focus` to TOML-only implemented.

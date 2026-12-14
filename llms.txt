@@ -1,17 +1,17 @@
-# WinMuxX
+# AbacaMux
 
-> WinMuxX is a sidebar tiling window manager for macOS 26 or later: Dwindle by default, workspaces in an always-available sidebar, tab groups, window borders, a window search palette, per-app rules, and layout recovery across restarts. It is a personal fork of WinMux (MIT), opened to power users. It moves ordinary windows through the Accessibility API — no SIP changes, no Screen Recording, no telemetry; there is no automatic updater and the app makes no network requests; updates are manual downloads. Builds are signed with a local identity and are not notarized yet.
+> AbacaMux is a mapa-first tiling window manager for macOS 26 or later: Dwindle by default, every workspace on one fullscreen schematic map (the Mapa — geometry, icons and titles only, never screen capture; no sidebar, no separate search palette), tab groups, window borders, HoverBar, ScratchPad, per-app rules, and layout recovery across restarts. It is gfavaro's personal fork (formerly WinMuxX) of WinMux (MIT), itself a fork of AeroSpace, opened to power users. WinMux is sidebar-first; AbacaMux replaces the sidebar and palette with the Mapa. The icon is Everforest "Dwindle Mapa". It moves ordinary windows through the Accessibility API — no SIP changes, no Screen Recording, no telemetry; there is no automatic updater and the app makes no network requests; updates are manual downloads. Builds are signed with a local identity and are not notarized yet.
 
-Source, downloads, and docs: https://github.com/gfavaro/WinMuxX
+Source, downloads, and docs: https://github.com/gfavaro/AbacaMux
 
 ## Install
 
 - Requirements: macOS 26+, quit any other window manager first (AeroSpace, yabai, Rectangle, Magnet) — two managers moving the same windows fight.
-- Download the ZIP from https://github.com/gfavaro/WinMuxX/releases , move `WinMuxX.app` to `/Applications`.
-- Gatekeeper: right-click → Open on first launch, or `xattr -dr com.apple.quarantine /Applications/WinMuxX.app`.
-- Grant Accessibility in Privacy & Security › Accessibility (WinMuxX keeps running without it and explains the fix in Settings → General → Setup Check and its menu).
-- Optional CLI link: `ln -s /Applications/WinMuxX.app/Contents/MacOS/winmuxx-cli /opt/homebrew/bin/winmuxx`
-- Uninstall: quit the app, remove `/Applications/WinMuxX.app`, optionally `~/.config/winmuxx/` and `~/Library/Application Support/WinMux-GF/`, and the Accessibility entry. Full steps: docs/QUICK_START.md#6-uninstall.
+- Download the ZIP from https://github.com/gfavaro/AbacaMux/releases , move `AbacaMux.app` to `/Applications`.
+- Gatekeeper: right-click → Open on first launch, or `xattr -dr com.apple.quarantine /Applications/AbacaMux.app`.
+- Grant Accessibility in Privacy & Security › Accessibility (AbacaMux keeps running without it and explains the fix in Settings → General → Setup Check and its menu).
+- Optional CLI link: `ln -s /Applications/AbacaMux.app/Contents/MacOS/winmuxx-cli /opt/homebrew/bin/winmuxx` (legacy CLI name kept; `abacamux` helper also ships)
+- Uninstall: quit the app, remove `/Applications/AbacaMux.app`, optionally `~/.config/winmuxx/` and `~/Library/Application Support/WinMux-GF/`, and the Accessibility entry. Full steps: docs/QUICK_START.md#6-uninstall.
 
 ## Key facts
 
@@ -32,8 +32,8 @@ Source, downloads, and docs: https://github.com/gfavaro/WinMuxX
 - SECURITY.md — permissions, network, persisted-data model, vulnerability reporting
 - docs/CONCEPTS.md — workspaces, displays
 - docs/LAYOUTS.md , docs/WINDOWS.md — layouts, lone windows, tab groups, floating
-- docs/WORKSPACES.md , docs/SIDEBAR.md , docs/APPEARANCE.md — workspaces/displays, sidebar, borders
-- docs/SHORTCUTS.md , docs/COMMANDS.md — shortcuts, palette, full CLI reference
+- docs/WORKSPACES.md , docs/MAPA.md , docs/APPEARANCE.md — workspaces/displays, the Mapa, borders
+- docs/SHORTCUTS.md , docs/COMMANDS.md — shortcuts, opening the Mapa, full CLI reference
 - docs/CONFIGURATION.md — TOML reference
 - docs/MENU_BAR.md — menu, `doctor`, recovery
 - docs/ACCESSORY_WINDOWS.md — window classification (tile/float/ignore)

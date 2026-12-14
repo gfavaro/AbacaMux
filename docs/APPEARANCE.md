@@ -22,7 +22,7 @@ Changes apply on config reload. Borders hide with their windows and in fullscree
 started an external border tool in `after-startup-command`, remove that command and stop the external `borders`
 process to avoid drawing two sets of borders.
 
-## Window and sidebar spacing
+## Window spacing
 
 Settings → Windows & Layout → Window spacing offers six sliders and numeric fields:
 space between windows horizontally/vertically, plus the four display edges. The
@@ -35,10 +35,11 @@ preserved.
 
 The `[gaps]` settings control the visible borders around tiled windows. `inner.horizontal`
 and `inner.vertical` set the space between neighboring windows. The outer gaps set the space
-at each display edge; when the sidebar is enabled, `outer.left` is the space between the
-sidebar and the tiled windows on the selected sidebar edge. Any of these values can be reduced or set to zero independently.
+at each display edge. (No sidebar reserves space: AbacaMux is mapa-first, and
+legacy `[workspace-sidebar]` width keys reserve no layout inset.) Any of
+these values can be reduced or set to zero independently.
 
-For borderless tiling, including no border beside the sidebar:
+For borderless tiling right up to the display edges:
 
 ```toml
 [gaps]
@@ -52,10 +53,11 @@ For borderless tiling, including no border beside the sidebar:
 
 ## Chrome surfaces follow the theme
 
-Every WinMuxX chrome surface — sidebar, palette, tabs, Notice, leader hint HUD,
+Every AbacaMux chrome surface — Mapa, tabs, Notice, leader hint HUD,
 scrolling minimap, hover bar and the Secure Input indicator — follows the
-selected theme (`appearance = 'system' | 'light' | 'dark'`) and the sidebar
-chrome style, including custom solid colors. No surface is always dark.
+selected theme (`appearance = 'system' | 'light' | 'dark'`) and the shared
+chrome style (`chrome-style`, kept in the legacy `[workspace-sidebar]` table),
+including custom solid colors. No surface is always dark.
 Reduce Transparency replaces translucent materials with an opaque fill, and
 Increase Contrast strengthens borders and promotes secondary text, on HUD
-surfaces exactly as on the sidebar and palette.
+surfaces exactly as on the Mapa.

@@ -1,6 +1,6 @@
 ---
 name: winmuxx-workspaces
-description: Implement or review WinMuxX workspace lifecycle, selection, display ownership, summon, and whole-workspace moves. Use for changes to these behaviors, including sidebar routing.
+description: Implement or review AbacaMux workspace lifecycle, selection, display ownership, summon, and whole-workspace moves. Use for changes to these behaviors, including Mapa routing.
 ---
 
 # Workspace and display changes
@@ -8,7 +8,7 @@ description: Implement or review WinMuxX workspace lifecycle, selection, display
 Read [core principles](../../../docs/PRINCIPLES.md) and the ownership section in
 [HACKING](../../../HACKING.md). Resolve these paths from this skill directory.
 
-Trace the requested action from its command or sidebar adapter into
+Trace the requested action from its command or Mapa adapter into
 `Sources/AppBundle/tree/WorkspaceMonitorAssignment.swift`. Distinguish ordinary
 selection, explicit relocation, configured assignment and startup restoration.
 An already-owned hidden workspace also retains its display during selection. A
@@ -21,7 +21,7 @@ Read [workspace behavior examples](../../../docs/WORKSPACE_BEHAVIOR.md) for conc
 selection, movement, rejection and topology cases. These describe today's behavior,
 not a prohibition on an explicitly requested change. Bring Here already exists;
 check the code before assuming a new action is needed. Workspace order within a
-project is user-editable (sidebar header drag, `move-workspace-order`,
+project is user-editable (Mapa card-header drag, `move-workspace-order`,
 `moveWorkspaceInOrder` in `tree/WorkspaceLifecycle.swift`); automatic numbers follow
 it, and `adoptPresentedWorkspaceOrder` keeps numbers stable when restored numbers
 are dropped. The

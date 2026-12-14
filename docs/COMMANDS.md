@@ -14,7 +14,7 @@ subcommand.
 | Scrolling | `scrolling-focus`, `scrolling-move`, `scrolling-width`, `scrolling-center`, `scrolling-pan`, `scrolling-pin`, `scrolling-minimap` | Act on the columns of a Scrolling workspace. See [layouts](LAYOUTS.md#scrolling) |
 | Workspace | `workspace`, `workspace-back-and-forth`, `project`, `move-node-to-workspace`, `move-node-to-project`, `move-workspace-to-monitor`, `move-workspace-order`, `summon-workspace` | The `move-*` commands and `summon-workspace` explicitly change ownership or placement |
 | Display | `focus-monitor`, `move-node-to-monitor`, `list-monitors`, `move-mouse` | A workspace switch never moves the workspace |
-| Interface | `open-sidebar`, `palette`, `retile`, `undo-layout`, `scratchpad` | Detailed below and in [shortcuts](SHORTCUTS.md#window-search-palette) |
+| Interface | `open-sidebar`, `palette` (both open the Mapa), `retile`, `undo-layout`, `scratchpad` | Detailed below and in [Mapa](MAPA.md) |
 | Inspect and maintain | `state`, `list-workspaces`, `list-windows`, `list-apps`, `list-modes`, `list-exec-env-vars`, `config`, `doctor`, `reload-config`, `enable`, `agent` | `state` reads a versioned snapshot; see the [State API](STATE_API.md). `agent` (experimental, kept for agent-driven workflows) validates and applies agent-oriented layout JSON; read its help first |
 | Automation | `trigger-binding`, `mode`, `subscribe`, `debug-windows` | `debug-windows` records Accessibility details; review before sharing |
 

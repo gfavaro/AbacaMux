@@ -3,7 +3,11 @@
 AbacaMux is gfavaro's personal fork of ZimengXiong/WinMux, itself a fork of
 nikitabobko/AeroSpace. It was developed as WinMuxX and replayed onto current
 upstream/main in logical batches (identity/build, vendor, config/commands, core,
-layouts, sidebar/UI, Settings, doctor, tests, docs) on branch `replay/abacamux`.
+layouts, UI, Settings, doctor, tests, docs) on branch `replay/abacamux`,
+pushed to `abacamux/main` (github.com/gfavaro/AbacaMux). AbacaMux is
+mapa-first: WinMux's sidebar and the separate palette were replaced by the
+Mapa, a fullscreen schematic overview (geometry, icons and titles only,
+never Screen Recording).
 Identity decision: the app displays and installs as AbacaMux (`AbacaMux.app`), but
 the bundle ID stays `com.gfavaro.winmuxx` and the config stays at
 `~/.config/winmuxx/winmux.toml`, so macOS Accessibility permission, login item,
@@ -14,16 +18,19 @@ working alongside `abacamux://`.
 
 This fork integrates the six upstream contributions and retains personal defaults
 (automatic dwindle and enabled built-in borders). Workspace persistence, display topology handling, learned minimum-size constraints
-and sidebar appearance remain fork changes. Minimum-size observations persist
+and the Mapa remain fork changes. Minimum-size observations persist
 through the frozen-world state and constrain tile/dwindle fitting; interactive
 validation is tracked in the roadmap.
 
 ## Repository workflow
 
-- `origin`: https://github.com/gfavaro/WinMuxX.git
+- `abacamux`: https://github.com/gfavaro/AbacaMux.git (the fork's home;
+  local branch `replay/abacamux` tracks `abacamux/main`)
+- `origin`: https://github.com/gfavaro/WinMuxX.git (the pre-replay archive;
+  do not push AbacaMux work there)
 - `upstream`: https://github.com/ZimengXiong/WinMux.git
-- `main`: where all fork work happens. Commit directly to it and push once
-  `make check` passes; there are no fork feature branches or pull requests. Never
+- Fork work commits on `replay/abacamux` and pushes to `abacamux/main` once
+  checks pass; there are no fork feature branches or pull requests. Never
   rebase or force-push it.
 - `contrib/*`: clean upstream contributions, based on `upstream/main`.
 
@@ -33,20 +40,22 @@ conflict stops synchronization for manual resolution. If upstream squash-merges
 a contribution, check for duplicate or altered implementations during integration.
 
 ```sh
-git switch main && git pull --ff-only
+git switch replay/abacamux && git pull --ff-only
 # ...commit, run make check, then:
-git push origin main
+git push abacamux HEAD:main
 # For an upstream contribution instead:
 git fetch upstream && git switch -c contrib/my-fix upstream/main
 ```
 
 ## App isolation
 
-Release app: `WinMuxX.app`, bundle ID `com.gfavaro.winmuxx`.
-Debug app: `WinMuxX-Debug`, bundle ID `com.gfavaro.winmuxx.debug`.
-The CLI packaged in the release is `Contents/MacOS/winmuxx-cli`; it connects to the
-fork socket, not the original app. Debug CLI builds connect to the debug fork.
-The app's displayed name and bundle identity are WinMuxX. Configuration lives in the dedicated `winmuxx` folder. The previous
+Release app: `AbacaMux.app`, bundle ID `com.gfavaro.winmuxx` (legacy, kept
+so Accessibility permission carries over).
+Debug app: `AbacaMux-Debug`, bundle ID `com.gfavaro.winmuxx.debug`.
+The CLI packaged in the release is `Contents/MacOS/winmuxx-cli` (with an
+`abacamux` helper symlink); it connects to the fork socket, not the original
+app. Debug CLI builds connect to the debug fork.
+The app's displayed name is AbacaMux. Configuration lives in the dedicated `winmuxx` folder. The previous
 `winmux-gf/winmux.toml` is copied on first launch when the new file is absent.
 Application Support retains `WinMux-GF` to preserve layout and recovery state. Login registration,
 diagnostics, and sockets remain separate. No original launch agents are deleted.
@@ -64,7 +73,7 @@ at once: distinct bundle IDs do not prevent competing window manipulation.
 
 Selecting a workspace already visible on another monitor now focuses it there,
 without exchanging workspaces or changing either monitor's history. This applies
-to shortcuts, explicit `workspace --monitor`, back-and-forth, and ordinary activation commands. Sidebar clicks likewise focus the workspace on its owning display.
+to shortcuts, explicit `workspace --monitor`, back-and-forth, and ordinary activation commands. Mapa selection likewise focuses the workspace on its owning display; showing it on a chosen display is an explicit Mapa action.
 Hidden workspaces also retain their assigned display during ordinary selection.
 Only unassigned/new workspaces use the requested/focused display. Explicit move
 and summon commands relocate workspaces. With WinMuxX workspaces, forced assignments
@@ -77,18 +86,21 @@ Borders use the private WindowServer renderer when available. If border creation
 is unavailable, the app uses a nonactivating, click-through AppKit panel and
 keeps updating its geometry without repeatedly retrying the private renderer.
 
-### Sidebar appearance
+### Chrome appearance (Mapa, tabs, HUDs)
 
-The active Settings screen is `ShortcutSettingsView`, whose Appearance destination
-is `ShortcutAppearanceSettingsView`; sidebar placement and content live in Sidebar. The old SwiftUI tray renderer and General
-screen have been removed; the tray is owned by `NativeActionMenu`.
+There is no sidebar: AbacaMux is mapa-first, and the Mapa, tab chrome and
+HUDs share one chrome theme. The active Settings screen is
+`ShortcutSettingsView`, whose Appearance destination is
+`ShortcutAppearanceSettingsView`; there is no Sidebar settings page. The
+old SwiftUI tray renderer and General screen have been removed; the tray
+is owned by `NativeActionMenu`.
 
 `chrome-style = 'liquid-glass'` chooses native glass. The deployment target
 is macOS 26, so there is no supported older-system fallback; `solid` is the
-non-glass style. `solid` uses opaque preset/custom colors.
-The expanded glass sidebar always uses a frosted surface. `menu-bar-background`
-adds regular glass to the compact rail; it defaults to transparent. Reduce
-Transparency has priority and makes it opaque.
+non-glass style. `solid` uses opaque preset/custom colors. The key still
+lives in the legacy `[workspace-sidebar]` table, which parses for labels
+and chrome keys; no sidebar panel is created and no layout inset is
+reserved. Reduce Transparency has priority and makes it opaque.
 Legacy appearance/background/frosted-tint fields remain parseable, but the current
 style selector determines the runtime appearance. Solid text adapts to color
 luminance. Wallpaper contrast samples local files off the UI actor, using the
@@ -96,16 +108,6 @@ selected edge of each monitor; no screen capture or network access is involved.
 Display, Space, wake and appearance events refresh the cached analysis without a
 permanent polling timer. A valid static wallpaper sample takes priority over the
 shared menu-bar appearance; unsupported dynamic variants use the native fallback.
-
-`position = 'left' | 'right'` selects the display edge. Expansion remains anchored
-to that edge; persistent width is reserved on the same side for tiled windows.
-`height-mode = 'standard' | 'centered' | 'full'` controls vertical geometry.
-Every mode protects the menu bar and notch, including the auto-hide reveal area.
-Centered fits natural content up to 90% of the safe height; Standard and Full
-currently have the same geometry. Every mode reserves the measured menu bar,
-or a fixed 28-point fallback when it auto-hides, including when a height mode
-is configured explicitly; the retired `menu-bar-reserve-height` key cannot
-reduce that reservation.
 
 Settings → Appearance → Menu bar chooses Icon, Workspace or All displays. Workspace shows the
 initial of a configured label, otherwise the workspace number, on the focused
@@ -126,13 +128,13 @@ make check
 make fork-build BUILD_NUMBER=1
 ```
 
-Outputs: `.release/WinMuxX.app` and a version/build-number ZIP. The build is not
+Outputs: `.release/AbacaMux.app` and a version/build-number ZIP. The build is not
 notarized. By default it uses an ad hoc signature. To keep macOS privacy permissions
 across local builds, the script reads a signing identity name from
 `${XDG_CONFIG_HOME:-~/.config}/winmuxx/signing-identity` (or `CODESIGN_IDENTITY`);
 the same certificate and bundle ID must be retained. CI builds use ad hoc signing;
 release builds import the persistent identity from Actions secrets.
-Quit the original window manager, then copy the app to `/Applications/WinMuxX.app`
+Quit the original window manager, then copy the app to `/Applications/AbacaMux.app`
 and open it. The build command does not install, launch, or replace any app.
 The old upstream `make install` target is intentionally disabled.
 

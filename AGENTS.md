@@ -1,4 +1,4 @@
-# Working in WinMuxX
+# Working in AbacaMux
 
 Read [core principles](docs/PRINCIPLES.md) and [CONTRIBUTING](CONTRIBUTING.md)
 before substantive changes. Use the [task map](docs/CONTRIBUTOR_TASKS.md)

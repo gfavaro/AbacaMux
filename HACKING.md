@@ -1,13 +1,13 @@
-# Developing WinMuxX
+# Developing AbacaMux
 
 Start with [core principles](docs/PRINCIPLES.md) and [CONTRIBUTING](CONTRIBUTING.md)
 for product expectations and the contribution workflow. Coding agents enter through
 [AGENTS.md](AGENTS.md) and its repository-local skill.
 
-WinMuxX uses its own workspaces and parks hidden windows offscreen. The experimental
+AbacaMux uses its own workspaces and parks hidden windows offscreen. The experimental
 native Spaces backend lives in the separate SpaceMuxX project.
 
-WinMuxX is a personal fork of WinMux. Read [fork maintenance](docs/FORK.md) for
+AbacaMux (formerly WinMuxX) is gfavaro's personal fork of WinMux, itself a fork of AeroSpace. It is mapa-first: the sidebar and palette surfaces are retired in favour of the Mapa. Read [fork maintenance](docs/FORK.md) for
 bundle identity, configuration ownership, upstream integration and signing policy.
 Current user-facing options are described in the [guides](docs/README.md). Historical
 investigations and reviews are listed in the [documentation index](docs/README.md).
@@ -35,7 +35,7 @@ make fork-build BUILD_NUMBER=26
 
 Choose a fresh build number for each installed build. `make fork-build` generates
 the Xcode project from `project.yml`, builds the release app and CLI, verifies the
-signature and fork metadata, and writes `.release/WinMuxX.app` and a ZIP. It also
+signature and fork metadata, and writes `.release/AbacaMux.app` and a ZIP. It also
 links version/hash build info into the binaries through a linker section
 (see `Sources/Common/buildInfo.swift`); building never rewrites a tracked
 source file, so there is no generated diff to review or commit. `WinMux.xcodeproj` and build outputs are generated artifacts.
@@ -58,11 +58,11 @@ granting permissions once more.
 The build does not install. `script/install_fork.py` automates installing
 and launching a signed local fork build (run it with `--help`); otherwise
 quit the current fork, save a ZIP backup, copy the new
-bundle to `/Applications/WinMuxX.app`, verify it with
-`codesign --verify --deep --strict /Applications/WinMuxX.app`, then open it.
-Never rename an old bundle to `WinMuxX.app-previous-*`: archive it outside
+bundle to `/Applications/AbacaMux.app`, verify it with
+`codesign --verify --deep --strict /Applications/AbacaMux.app`, then open it.
+Never rename an old bundle to `AbacaMux.app-previous-*`: archive it outside
 Applications instead. `make install` is intentionally disabled. The installed
-CLI is `WinMuxX.app/Contents/MacOS/winmuxx-cli`; `--version` compares client and
+CLI is `AbacaMux.app/Contents/MacOS/winmuxx-cli`; `--version` compares client and
 server versions. Installation and validation of interactive behavior are separate
 from compilation and automated tests.
 
@@ -81,7 +81,7 @@ coverage, regression requirements and CI reports.
 
 Within AppBundle, `tree` owns windows, workspaces and containers; `layout` computes
 geometry; `command` implements actions; `focus` and `mouse` handle input policy;
-`config` parses TOML. `ui` groups native features such as settings, sidebar, borders,
+`config` parses TOML. `ui` groups native features such as settings, the Mapa, borders,
 tabs and the menu bar. Keep pure geometry/policy separate from AppKit side effects.
 
 Settings saves are owned by a model-local `SettingsSaveQueue`. Scalar/document,
@@ -144,12 +144,12 @@ names skip it, and reconciliation moves one showing elsewhere to its display.
 
 `WorkspaceGestureCoordinator` wires the gestures to their configuration.
 `DockWorkspaceSwipeSource` reads macOS's three-finger up/down Dock swipe events when
-macOS assigns Mission Control to three fingers: workspaces stack like the sidebar, so up
+macOS assigns Mission Control to three fingers: workspaces stack in presentation order, so up
 and down move to the workspace below or above. Left/right goes to
 `DockScrollingSwipeReceiver` when the workspace under the pointer uses Scrolling, and
-otherwise stays with macOS. WinMuxX does
+otherwise stays with macOS. AbacaMux does
 not read raw touches.
-`DockSwipeTracker` decides which swipes WinMuxX keeps from the Dock and replays the rest;
+`DockSwipeTracker` decides which swipes AbacaMux keeps from the Dock and replays the rest;
 vertical progress follows Natural scrolling, so its sign alone says which way the content
 moves. On macOS 27 the Dock must still receive the physical Ended event (motion
 zeroed), or its gesture state stays open.
@@ -159,7 +159,7 @@ behavior out of startup/configuration/observer entry points beyond delegation.
 
 A swipe shows nothing while the fingers move; it switches workspace on release.
 Async completions must check their generation before affecting a newer interaction.
-WinMuxX never reads other apps' window contents.
+AbacaMux never reads other apps' window contents, and the Mapa never captures pixels (no Screen Recording).
 
 Settings navigation lives in `ui/settings/ShortcutSettingsView.swift`. Each config
 pane has a `Settings*View.swift` file; controls and TOML persistence are shared in
@@ -169,13 +169,11 @@ preferences use `[menu-bar]` in TOML and publish through TrayMenuModel.
 UserDefaults is restricted to session/cache data and one-time legacy preference import. Add controls to
 the destination used by navigation, not to a detached alternative screen.
 
-The sidebar panel controller owns panel instances and monitor-local models. Its
-extensions separate lifecycle, geometry, animation, hover, hit testing, edge
-trapping and menu tracking. Sidebar views receive a snapshot and action adapter;
-the native panel handles screen positioning and input capture. Pointer-driven
-hover uses events and deferred rechecks, not a permanent polling timer. Centered
-height measurement is independent of the proposed panel height to prevent layout
-feedback loops.
+The Mapa panel (`ui/mapa/MapaPanel.swift`) owns the fullscreen schematic
+overview: model, snapshot cards, reorganize actions and keyboard handling live
+beside it in `ui/mapa/`. It draws geometry, icons and titles only. Shared
+chrome (theme, wallpaper contrast) lives in `ui/core/`; the retired sidebar
+and palette internals are deleted, and their commands open the Mapa.
 
 ## Making changes
 
@@ -184,7 +182,7 @@ feedback loops.
 - Keep behavior fixes separate from file moves and refactoring.
 - Use existing tests first; add tests for meaningful behavior or regression cases.
 - For UI changes, verify the active navigation path and inspect the installed app.
-- Test both monitor edges, multiple displays and accessibility settings when changing sidebar geometry or materials.
+- Test both monitor edges, multiple displays, notch insets and accessibility settings when changing Mapa geometry or materials.
 - Keep README/FORK current; label historical investigations rather than treating them as current configuration guides.
 - Make commits independently understandable. Reorganize unpublished history only; preserve published commits and upstream contribution branches.
 
@@ -195,17 +193,12 @@ state. Schedule refresh work through the originating runtime's `throwingTask`;
 this preserves its TaskLocal binding across suspension. Replacing a test runtime
 invalidates its coordinator before installing the next one.
 
-Palette item loading and outside-click callbacks belong to a presentation
-generation. Dismissal invalidates that generation before releasing monitors.
-A late completion must never populate or dismiss the next presentation. Sidebar
-search adoption follows the panel's reveal generation and retirement state.
+Mapa presentation is owned by `MapaPanel` and its model; dismissal clears
+query, rename and undo state, and Esc restores focus while app switches
+(Cmd-Tab) close it without restoring. Do not introduce another owner for
+selection, search, rename or gesture state.
 
-`ChromeAppearanceInputs` is the shared policy for expanded sidebar and overlay
-colors. Pass wallpaper tone, system scheme and accessibility state explicitly;
-do not create a full sidebar snapshot to resolve an overlay color. Native glass
-still requires desktop inspection because offscreen bitmaps cannot verify the
-WindowServer's backdrop composition.
-
-`WorkspaceSidebarView` retains its SwiftUI state. Paging, controls and surface
-composition live in separate extension files; moving presentation code must not
-introduce another owner for selection, search, rename or gesture state.
+`ChromeAppearanceInputs` is the shared policy for Mapa and overlay colors.
+Pass wallpaper tone, system scheme and accessibility state explicitly.
+Native glass still requires desktop inspection because offscreen bitmaps
+cannot verify the WindowServer's backdrop composition.

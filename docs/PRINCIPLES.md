@@ -1,7 +1,8 @@
-# WinMuxX core principles
+# AbacaMux core principles
 
-WinMuxX organizes work into workspaces in one flat list, with a sidebar for finding
-and moving that work. Its defining capability is bringing an entire workspace
+AbacaMux organizes work into workspaces in one flat list, with the Mapa — a
+fullscreen schematic overview, never screen capture — for finding and moving
+that work. There is no sidebar; mapa-first is the identity. Its defining capability is bringing an entire workspace
 to another display while retaining its windows and layout. Contributors should
 evaluate changes against that workflow.
 
@@ -22,7 +23,7 @@ Ordinary selection preserves display ownership, including for hidden workspaces.
 Selecting a workspace visible on another display focuses it there. Explicit move
 and summon actions change ownership. A configured assignment (`workspace-to-monitor-force-assignment`)
 holds while its display is connected, as in AeroSpace: the workspace shows only there, and moves elsewhere are refused.
-The sidebar's existing bring-here confirmation is an explicit relocation path.
+The Mapa's explicit show-on-display actions are the relocation path.
 Do not make ordinary navigation silently exchange workspaces between displays.
 
 Keep destination displacement and source fallback behavior consistent with
@@ -31,9 +32,9 @@ that was already at the destination, rather than checking only the moved windows
 
 ## Preserve organization and user choices
 
-Persistent workspace identity, sidebar labels, nested layouts and tab
+Persistent workspace identity, workspace labels, nested layouts and tab
 groups are part of the product. Display policies and new layout algorithms must
-respect them. A sidebar label is not necessarily the internal command name.
+respect them. A workspace label is not necessarily the internal command name.
 Restart recovery should retain assignments and layout state; failures must not
 silently discard the user's organization.
 
@@ -54,11 +55,11 @@ See [HACKING](../HACKING.md).
 
 ## The backend serves these behaviors
 
-Today WinMuxX uses its own workspaces and parks hidden windows offscreen; these are
+Today AbacaMux uses its own workspaces and parks hidden windows offscreen; these are
 distinct from native macOS Spaces. That mechanism is the current implementation,
 not the product's defining principle.
 
-The experimental native Spaces backend lives in the separate SpaceMuxX project; WinMuxX has one backend.
+The experimental native Spaces backend lives in the separate SpaceMuxX project; AbacaMux has one backend.
 
 ## Evidence matters
 

@@ -4,27 +4,31 @@
 
 <h1 align="center">AbacaMux</h1>
 
-<p align="center">A sidebar window manager for macOS, with Dwindle tiling and room to work on ultrawide displays.</p>
+<p align="center">A mapa-first tiling window manager for macOS: every workspace on one schematic map — geometry, icons and titles only, never screen capture — with Dwindle tiling and room to work on ultrawide displays.</p>
 
 <p align="center">
-  <a href="https://github.com/gfavaro/WinMuxX/releases">Download</a> ·
+  <a href="https://github.com/gfavaro/AbacaMux/releases">Download</a> ·
   <a href="docs/QUICK_START.md">Quick start</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="docs/FORK.md">Fork guide</a> ·
   <a href="HACKING.md">Development</a>
 </p>
 
-<p align="center">
-  <img src="site/assets/overview.jpg" width="49%" alt="AbacaMux expanded sidebar with workspaces beside tiled, tabbed windows">
-  <img src="site/assets/compact.jpg" width="49%" alt="The same windows beside the collapsed sidebar rail">
-</p>
-
-AbacaMux is a native macOS tiling window manager built around a persistent sidebar. It groups windows into workspaces, tiles them with Dwindle by default, and restores layouts after restart or crash. It is a personal fork by gfavaro (formerly WinMuxX), based on
+AbacaMux is a native macOS tiling window manager built around the **Mapa**: a
+fullscreen schematic overview of every workspace, grouped by monitor, where each
+window is a rectangle at its real layout geometry with its app icon and title.
+There is no sidebar and no separate search palette — navigation, search and
+reorganizing all happen on the map, and because it draws geometry, icons and
+titles only, it never needs Screen Recording permission. AbacaMux groups windows
+into workspaces, tiles them with Dwindle by default, and restores layouts after
+restart or crash. It is a personal fork by gfavaro (formerly WinMuxX), based on
 [ZimengXiong/WinMux](https://github.com/ZimengXiong/WinMux), itself a fork of
-[nikitabobko/AeroSpace](https://github.com/nikitabobko/AeroSpace). The sidebar-first
-design, tab groups and intent zones come from WinMux; Dwindle, HoverBar, Tray actions,
-ScratchPad, explicit external-monitor workspace choice and the macOS-close UI are
-AbacaMux's own layer. For continuity, the bundle ID (`com.gfavaro.winmuxx`), config
+[nikitabobko/AeroSpace](https://github.com/nikitabobko/AeroSpace). WinMux is
+sidebar-first, and its tab groups and intent zones live on here; the Mapa,
+Dwindle, HoverBar, Tray actions, ScratchPad, explicit external-monitor workspace
+choice and the macOS-close UI are AbacaMux's own layer. The icon is Everforest
+"Dwindle Mapa": the active space as a tall sage tile beside quiet neighbours.
+For continuity, the bundle ID (`com.gfavaro.winmuxx`), config
 path (`~/.config/winmuxx/winmux.toml`) and CLI name (`winmuxx`, also `abacamux`)
 keep their legacy names, so Accessibility permission and existing config carry over.
 
@@ -38,13 +42,15 @@ Status: daily-use personal fork, opened to power users. Expect rough edges.
   tabbed and Scrolling layouts. See [layouts](docs/LAYOUTS.md).
 - **Ultrawide friendly.** A lone window keeps a centered width you choose.
   See [windows](docs/WINDOWS.md#lone-windows-and-fullscreen-width).
-- **Sidebar** with workspaces and windows, in Liquid Glass or a solid
-  color. See [sidebar](docs/SIDEBAR.md).
+- **Mapa** — one fullscreen schematic map of all workspaces and windows:
+  type to filter, arrows/Tab/Enter to navigate, drag rectangles between
+  cards to reorganize, Cmd+R to rename. Geometry, icons and titles only;
+  no Screen Recording, ever. See [Mapa](docs/MAPA.md).
 - **Persistent workspaces** with the names and order you pick, and
   display. See [workspaces](docs/WORKSPACES.md).
 - **Tab groups** that share one tile, with a tab bar above them.
-- **Window search palette**, tap-only shortcuts and per-side modifiers. See
-  [shortcuts](docs/SHORTCUTS.md).
+- **Tap-only shortcuts** (a right-Option tap can open the Mapa) and
+  per-side modifiers. See [shortcuts](docs/SHORTCUTS.md).
 - **Recovery.** Windows return to their saved layout after a restart, and the menu
   can restore original frames after a crash. See [menu bar](docs/MENU_BAR.md).
 
@@ -54,7 +60,7 @@ Status: daily-use personal fork, opened to power users. Expect rough edges.
 users: expect rough edges, and please file issues with `winmuxx doctor` output
 attached (see [known issues](docs/KNOWN_ISSUES.md) first).
 
-1. Download the ZIP from [releases](https://github.com/gfavaro/WinMuxX/releases)
+1. Download the ZIP from [releases](https://github.com/gfavaro/AbacaMux/releases)
    and move `AbacaMux.app` to `/Applications`.
 2. Builds are not notarized yet, so Gatekeeper blocks the first launch. Either
    right-click (or Control-click) the app and choose **Open**, then confirm, or
@@ -93,7 +99,7 @@ network requests. The upstream Homebrew cask installs WinMux, not AbacaMux.
 AbacaMux writes `~/.config/winmuxx/winmux.toml` on first launch. Without Accessibility permission it stays running, does not tile, and explains the fix in Setup Check and the menu.
 
 1. Open two ordinary windows. AbacaMux tiles them in the current workspace.
-2. Hover the screen edge to reveal the sidebar; drag workspace headers to reorder them and double-click a header to rename it.
+2. Press `ctrl-f` (or swipe three fingers bottom-to-top) to open the Mapa; type to filter, Enter to enter a space, drag a card header to reorder, Cmd+R to rename, Esc to close.
 3. Open **Settings** from the AbacaMux menu for detailed configuration. Everyday pages are always visible; Automation and Config & Reference sit under Advanced. **Find settings** searches by name, TOML key, or description.
 4. If something misbehaves, open Settings → General → **Setup Check**, or run `winmuxx doctor`.
 
@@ -105,7 +111,6 @@ Help works without the app running. The [command guide](docs/COMMANDS.md) groups
 | General | Setup Check, pause/resume, start at login, config reload, display assignments |
 | Workspaces | Persistent names and order, workspace shortcuts |
 | Windows & Layout | New-window behavior, layout, ultrawide width, pointer focus, tab strips |
-| Sidebar | Visibility, placement, widths, display mode, clock |
 | Appearance | Glass or solid style, menu-bar indicator, motion, spacing, borders |
 | Shortcuts | Editable window-management shortcuts |
 | Automation | Startup and event commands |
@@ -120,8 +125,10 @@ retried. See [configuration](docs/CONFIGURATION.md).
 AbacaMux has its own identity, CLI, configuration and recovery state. Releases use
 `gf-v` tags in this repository.
 
-- Selecting a workspace already visible on another display focuses it there.
-  Sidebar clicks on another display ask before bringing it over.
+- Selecting a workspace already visible on another display focuses it there;
+  it is never relocated as a side effect. In the Mapa, showing a workspace
+  on a chosen display is an explicit action (display menu, drag, or
+  Cmd+Option+arrows) with Cmd+Z undo.
 - Learned application minimum sizes constrain layouts. Borders fall back to AppKit
   when the private renderer is unavailable.
 - The menu starts with Go to Workspace, Send Window To and Arrange Windows
@@ -158,7 +165,7 @@ explicit file. See [configuration ownership](docs/FORK.md#app-isolation).
 | [Quick start](docs/QUICK_START.md) | [Configuration](docs/CONFIGURATION.md) | [Principles](docs/PRINCIPLES.md) |
 | [Concepts](docs/CONCEPTS.md) | [Windows](docs/WINDOWS.md) | [Contributing](CONTRIBUTING.md) |
 | [Layouts](docs/LAYOUTS.md) | [Workspaces](docs/WORKSPACES.md) | [HACKING](HACKING.md) |
-| [Recipes](docs/RECIPES.md) | [Sidebar](docs/SIDEBAR.md) | [Testing](docs/TESTING.md) |
+| [Recipes](docs/RECIPES.md) | [Mapa](docs/MAPA.md) | [Testing](docs/TESTING.md) |
 | [Commands](docs/COMMANDS.md) | [Shortcuts](docs/SHORTCUTS.md) | [Roadmap](docs/ROADMAP.md) |
 
 The [documentation index](docs/README.md) lists everything else.

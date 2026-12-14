@@ -1,4 +1,4 @@
-# Contributing to WinMuxX
+# Contributing to AbacaMux
 
 Start with [core principles](docs/PRINCIPLES.md) and the short
 [workspace concepts](docs/CONCEPTS.md). Bringing an entire workspace to another
@@ -24,7 +24,7 @@ once `make check` passes; upstream contributions use `contrib/*` from `upstream/
 
 For workspace and monitor changes, start with
 `Sources/AppBundle/tree/WorkspaceMonitorAssignment.swift`, the relevant command
-in `Sources/AppBundle/command/impl`, and the corresponding command tests. Sidebar
+in `Sources/AppBundle/command/impl`, and the corresponding command tests. Mapa
 actions should reach the same policy rather than implement competing ownership
 rules. Consult the architecture section in HACKING for other subsystems.
 

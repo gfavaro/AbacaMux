@@ -19,9 +19,9 @@ Start with the [project README](../README.md), then pick a path.
 | [Configuration](CONFIGURATION.md) | TOML preferences, persistent names, legacy import |
 | [Windows](WINDOWS.md) | Lone-window width, tab groups, stacks, tiling and floating |
 | [Workspaces and displays](WORKSPACES.md) | Persistent slots, navigation, monitors, swipes |
-| [Sidebar](SIDEBAR.md) | Placement, appearance, auto-hide, clock |
+| [Mapa](MAPA.md) | The fullscreen schematic overview: triggers, keyboard, drag, displays |
 | [Borders and spacing](APPEARANCE.md) | Window borders and gaps |
-| [Shortcuts and launching](SHORTCUTS.md) | Launching apps, modifier sides, the palette |
+| [Shortcuts and launching](SHORTCUTS.md) | Launching apps, modifier sides, opening the Mapa |
 | [Menu bar and recovery](MENU_BAR.md) | Indicator, menu, `doctor`, restart and crash recovery |
 | [Displays and window rules](SETTINGS_DISPLAYS_AND_RULES.md) | Live placement, startup assignments, rules |
 | [Configuration reload](CONFIG_RELOAD.md) | File watching and what a failed reload keeps |

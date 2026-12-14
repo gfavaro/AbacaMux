@@ -1,6 +1,6 @@
 # Shortcuts and launching
 
-Launching apps, modifier sides, the window palette and example scripts.
+Launching apps, modifier sides, opening the Mapa and example scripts.
 
 ## Launching apps
 
@@ -51,50 +51,35 @@ lists each app and its known width and height; unknown axes are shown explicitly
 Forget an app there, or use **Forget All…** to clear saved and current observations. When an explicit resize reaches a
 confirmed app minimum, WinMuxX shows a brief nonactivating notice.
 
-## Window search palette
+## Opening the Mapa
 
-The window search palette lists windows across workspaces. Filter
-the list by typing, then select a window to focus it. It is bound to `alt-o` by
-default, available from the tray menu ("Search Windows…"), and can also be
-bound to a tap-only shortcut:
+There is no separate window-search palette: search fused into the
+[Mapa](MAPA.md), the fullscreen schematic overview of every workspace.
+The old palette and sidebar commands both open it, so existing bindings
+keep working. The starter config binds `ctrl-f = 'open-sidebar'` and
+`alt-o = 'palette'`; a tap-only modifier works too:
 
 ```toml
 [mode.main.binding]
     alt-o = 'palette'
 
 [mode.main.binding-tap]
-    right-cmd = 'palette'
+    right-alt = 'palette'
 ```
 
-The right Command tap opens the palette when it is closed and closes it when
-it is open. Press `Escape` to close it. A modifier tap does not run when you
-use that modifier as part of another shortcut.
+Pressing the shortcut again closes the Mapa, as does Esc (restoring
+focus). A modifier tap does not run when you use that modifier as part
+of another shortcut. The menu-bar menu's **Search Windows…** also opens
+it, and by default a three-finger bottom-to-top swipe does too
+(`[mapa] gesture`).
 
-Inside the palette, ⇧⌘R toggles Recent windows and ⇧⌘G toggles grouping —
-the toolbar toggles are reachable without the pointer. Use
-`winmuxx palette --group-by-workspace` (or bind
-`palette --group-by-workspace`) to group matches under workspace headings.
-The palette's **Group by workspace** button switches between grouped and flat
-results for the current opening. Groups follow the sidebar (presentation) order.
-Workspaces without a Go key use their number or label. Matches keep fuzzy ranking within each group.
-Headings show workspace display labels. Up/Down, Return and
-⌘1–⌘9 count window rows only. Bare `palette` retains the flat list.
-Search uses a native macOS search field, including its clear button and standard
-text-editing commands. Input-method composition keeps priority over navigation
-and quick-select shortcuts. Results use standard selectable rows and adaptive
-system colors; glass follows system appearance, while opaque custom chrome
-keeps its configured color with a contrasting light or dark appearance.
-
-The **Recent windows** button orders results by accepted focus history for the
-current session. Use `palette --recent` to open in this mode from a shortcut.
-Typing still ranks matches by search relevance. The button resets on each open.
-Each result shows what selection does, such as **Focus in Workspace 1**, **Go to Workspace B**,
-**Restore on Workspace 5**, or **Show here**. **Go to** includes the display name when
-the window is on another display. Search for `minimized` to find minimized windows.
-Select a minimized result to restore it on its original workspace and focus it. Selecting a
-stashed result reveals that specific window without advancing the scratchpad
-queue. If another scratchpad window is already shown on the destination, it is
-parked first.
+Inside the Mapa, typing filters by workspace, app or window title;
+arrow keys select a card, Tab cycles its windows, Enter enters the
+space or focuses the searched/Tab-selected window, Cmd+R or F2 renames,
+and Cmd+Z undoes reorganizing. `--group-by-workspace` and `--recent`
+flags on `palette` are accepted for config compatibility; the Mapa
+always groups by monitor. Full keyboard, drag and display-assignment
+reference: [Mapa](MAPA.md).
 
 ## Example launch scripts
 
@@ -125,10 +110,9 @@ end tell
 
 ## Your own shortcuts in Settings
 
-You can also record a workspace's Go shortcut right in the sidebar: open its
-rename editor (double-click the header, or right-click → Set Shortcut…) and
-use the **Go shortcut** recorder. It creates the same personal binding
-described here, aimed at that workspace by internal name.
+Per-workspace Go shortcuts are recorded in Settings → Shortcuts (see
+Workspace shortcuts below); they create personal bindings aimed at the
+workspace by internal name.
 
 Settings → Shortcuts ends with **Your shortcuts**: every binding in
 `[mode.main.binding]` and `[mode.main.binding-tap]` that is not a curated
@@ -234,8 +218,8 @@ winmuxx://move-window/3          → move current window to workspace 3
 winmuxx://mode/leader            → enter a configured mode (must exist)
 winmuxx://focus/left             → focus left|right|up|down
 winmuxx://layout/scrolling       → workspace-layout dwindle|master|tabbed|scrolling
-winmuxx://palette                → palette (?recent=1, ?group=1)
-winmuxx://open-sidebar           → open-sidebar
+winmuxx://palette                → palette (opens the Mapa; ?recent=1, ?group=1 accepted)
+winmuxx://open-sidebar           → open-sidebar (opens the Mapa)
 ```
 
 Test any route from Terminal: `open "winmuxx://workspace/2"`.
@@ -283,7 +267,7 @@ under a group in `~/Library/Application Support/Leader Key/config.json`:
         { "key": "2", "type": "url", "label": "Workspace 2", "value": "winmuxx://workspace/2" }
       ]
     },
-    { "key": "p", "type": "url", "label": "Palette", "value": "winmuxx://palette" }
+    { "key": "p", "type": "url", "label": "Mapa", "value": "winmuxx://palette" }
   ]
 }
 ```

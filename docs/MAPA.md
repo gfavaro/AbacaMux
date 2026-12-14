@@ -1,0 +1,138 @@
+# Mapa
+
+The Mapa is AbacaMux's navigation surface: a fullscreen schematic overview
+of every workspace, grouped by monitor. AbacaMux is mapa-first — there is
+no sidebar and no separate window-search palette; both fused into the
+Mapa. Each card is one workspace; each window is a rectangle at its real
+relative layout geometry, with its app icon, title and state (focused,
+floating, minimized, tab group).
+
+The Mapa never captures pixels. It draws geometry, icons and titles only,
+so it needs **no Screen Recording permission** — AbacaMux never asks for
+one. Accessibility is the only permission it needs.
+
+## Opening and closing
+
+- **Keyboard.** Any binding that used to open the palette or the sidebar
+  opens the Mapa: the `palette` and `open-sidebar` commands both land
+  here, so existing bindings keep working. The starter config binds
+  `ctrl-f = 'open-sidebar'` and `alt-o = 'palette'`; a tap-only modifier
+  works too, for example:
+
+  ```toml
+  [mode.main.binding-tap]
+      right-alt = 'palette'
+  ```
+
+  Pressing the same shortcut again closes the Mapa.
+- **Gesture.** By default a three-finger bottom-to-top swipe opens the
+  Mapa and top-to-bottom closes it (`[mapa] gesture = 'vertical'`),
+  while horizontal three-finger swipes switch workspaces, the macOS
+  arrangement. In a Scrolling workspace left/right still pans the strip.
+- **Menu.** The menu-bar menu's **Search Windows…** opens it.
+- **Esc** closes and restores focus to the window you came from.
+  **Cmd-Tab** (and other app switches) also close it, without fighting
+  the system switcher for focus.
+
+## Keyboard
+
+| Key | Action |
+| --- | --- |
+| Type | Filter cards by workspace, app or window title |
+| Arrow keys | Move the selection between cards |
+| Tab / Shift+Tab | Cycle windows inside the selected card |
+| Enter | Enter the selected workspace, or focus the searched/Tab-selected window |
+| Esc | Close, restoring focus (cancels rename/close confirmation first) |
+| Cmd+R, F2, pencil, double-click name | Rename the workspace inline (persisted as its label) |
+| Cmd+N | Create an empty workspace |
+| Cmd+Backspace (or the ×) | Close the selected workspace; with windows it asks first, and the windows move to the neighbouring workspace |
+| Cmd+Z | Undo the last reorganize action of this Mapa session |
+| Shift+arrows | Reorder the selected workspace |
+| Option+arrows | Move the Tab-selected window to the adjacent card |
+| Cmd+Option+arrows | Show the selected workspace on the display in that direction |
+
+Option+Right past the last card, or Option+Down from the last row,
+creates a new workspace holding the Tab-selected window, like dropping it
+on the "+" ghost card (not while filtering, when the ghost card is
+hidden).
+
+## Dragging and reorganizing
+
+The Mapa is also the reorganizer:
+
+- Drag a window rectangle onto another card. The miniature shows the
+  same intent zones as a real window drag: edges split
+  left/right/above/below, the centre swaps, the top joins as a tab, and
+  dropping on the card itself appends. A tab group moves whole.
+- Drop a window on the dashed "+" ghost card to create a brand-new
+  workspace holding it, on the window's own monitor and project, so it
+  never jumps displays.
+- Drag a card header to reorder spaces; the ghost card (or Cmd+N)
+  creates an empty space.
+- Cmd+Z undoes the last reorganize action of the session (move, reorder,
+  create, close, rename). Undoing a drop on "+" returns the window and
+  removes the created workspace once it is empty again.
+
+## Which display shows which workspace
+
+Which workspace shows on which display is an explicit choice, never a
+side effect of selecting one. A card's display menu, dragging a card
+onto another display's name, or Cmd+Option+arrows shows that workspace
+on the chosen display: the display it leaves keeps a workspace, the
+displaced one becomes an ordinary hidden space, and Cmd+Z returns both.
+With one display connected these are graceful no-ops, and a workspace
+pinned by `[workspace-to-monitor-force-assignment]` refuses other
+displays. Ordinary selection (Enter, shortcuts, menus) still focuses a
+workspace where it lives and never relocates it.
+
+## Rename
+
+Cmd+R (configurable, see below), F2, the pencil, or double-clicking the
+workspace name renames it inline. The name persists as the workspace
+label in `[workspace-sidebar.workspace-labels]` — the legacy table name
+is kept so existing labels carry over. Esc cancels the edit.
+
+## Notch and menu bar
+
+The Mapa background is fullscreen, but its content insets below the
+display's visible frame, so the header clears the notch on a notched
+MacBook and only the menu bar on an external display — including the
+auto-hide reveal strip when the menu bar hides, which is reserved so it
+cannot land on the search field. Opening glides in following
+`[animations]` and Reduce Motion; closing is instant.
+
+Window titles inside the rectangles are budgeted to the rectangle (two
+lines, one line, or icon-only when small, with middle truncation so
+same-prefix titles stay distinguishable). The full title is in the
+tooltip, the selection line under the search field, and VoiceOver, and
+filtering always matches the full title.
+
+## Configuration
+
+```toml
+[mapa]
+hover-trigger = false     # edge-hover opening; not wired yet, off by default
+gesture = 'vertical'      # off, vertical (bottom-to-top opens) or horizontal
+rename-shortcut = 'cmd-r' # modifiers cmd/ctrl/alt/shift plus one key, or an F-key
+```
+
+Both swipe axes are configurable; `gesture = 'off'` disables the Mapa
+swipe. If the Mapa gesture and workspace swipes claim the same axis,
+workspace swipes keep it, the Mapa gesture stays inactive and
+`winmuxx doctor` warns. The swipes read macOS's own three-finger
+gestures, so Mission Control (vertical) and Swipe between full-screen
+applications (horizontal) must be assigned to three fingers in Trackpad
+settings; Setup Check verifies this.
+
+Color follows the shared chrome theme: the root `accent-color` (or the
+system accent) plus the `chrome-style` surface settings. There is no
+separate Mapa palette to keep in sync.
+
+## Legacy sidebar keys
+
+The `[workspace-sidebar]` table still parses: `workspace-labels` keep
+naming workspaces and chrome keys feed the shared theme, but no sidebar
+panel is created and no layout inset is reserved for a rail. Doctor
+warns while `enabled = true` remains in the table; remove the table or
+set `enabled = false` to silence it. See
+[configuration](CONFIGURATION.md#mapa) for the full reference.

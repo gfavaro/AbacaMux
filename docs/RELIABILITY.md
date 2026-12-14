@@ -61,8 +61,8 @@ winmuxx move-workspace-to-monitor --workspace 5 'uuid:AAAAAAAA-0000-4000-8000-00
 ```
 
 Replace the sample UUID with the value printed on your machine. `--workspace`
-takes the internal workspace name reported by `list-workspaces`; automatic sidebar
-numbers can differ. UUIDs are case-insensitive; malformed UUID selectors are errors,
+takes the internal workspace name reported by `list-workspaces`; automatic
+positional numbers can differ. UUIDs are case-insensitive; malformed UUID selectors are errors,
 and a disconnected or ambiguous UUID never silently selects a different display.
 The same selector strings work in existing per-monitor config values and assignment
 lists. Existing main/secondary/index/name selectors retain their behavior. UUID
@@ -70,7 +70,7 @@ support does not enable automatic workspace relocation or change startup default
 
 ## Config and saved state
 
-Settings, shortcut and sidebar edits share a synchronous MainActor write boundary.
+Settings, shortcut and Mapa rename edits share a synchronous MainActor write boundary.
 Structured edits operate on fresh disk text, preserve unrelated content, and validate
 the exact resulting config before writing. Raw editor drafts retain the disk baseline
 they were edited against, including when Settings is reopened; a stale save is refused

@@ -49,7 +49,7 @@ Settings → Windows & Layout edits the global `fullscreen-width` percentage and
 current workspace's resolved width and monitor. Settings → General → Displays can give each
 connected display its own width, written as `[display."uuid:<UUID>"]`
 `fullscreen-width`. Width applies to lone tiles and WinMuxX fullscreen, which stay
-centered. The available width excludes sidebar space and outer gaps. Hand-written
+centered. The available width excludes the outer gaps (no sidebar reserves space). Hand-written
 `[display.<selector>]`, `[workspace.<internal-name>]` and nested workspace/display
 tables also work. Omitted keys inherit through workspace/display → workspace →
 display → global. Changing the global control preserves override tables.

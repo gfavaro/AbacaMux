@@ -14,7 +14,7 @@ Snapshots contain no window titles, screen images, config contents, or keystroke
 | displays | monitor cache / reconciliation completion | UUID (null if unknown), current index, geometry, active workspace, focused |
 | windows/focus | managed tree / command and refresh completion | id, app identity, workspace, tiled/floating/minimized/fullscreen/popup; native unknowns are null |
 | layout | tiling tree / command and refresh completion | root layout, focused container layout/orientation; structured containers list describes mixed layouts |
-| runtime/UI | config, tray and presentation owners / change notifications | enabled, suspended, appearance preference/effective scheme, sidebar expansion, palette/overview visibility, successful config revision |
+| runtime/UI | config, tray and presentation owners / change notifications | enabled, suspended, appearance preference/effective scheme, Mapa (overview) visibility, successful config revision |
 
 The envelope includes `_event: state-changed`, `schemaVersion: 1`, `instanceId`
 (unique per runtime), monotonic `revision`, and `state`. Revisions may have gaps.

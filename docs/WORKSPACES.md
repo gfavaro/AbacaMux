@@ -15,12 +15,9 @@ Persistent and explicit names display verbatim — a persistent numeric name
 shows its number and reserves nothing in automatic numbering, so mixed sets
 can display repeated or out-of-sequence numbers. Use `workspace --name <name>`
 to address a workspace by identity. Renaming in the
-sidebar saves the custom label to TOML. Internal workspace IDs remain unchanged.
-The sidebar rename editor (double-click a header, or right-click → Rename
-Workspace / Set Shortcut…) also carries a **Go shortcut** recorder: record a
-chord such as `alt-w` and it is saved as a binding that jumps straight to
-that workspace, whatever its position or label. Remove clears only a
-shortcut owned by that workspace, never a positional `alt-N` binding.
+Mapa (Cmd+R, F2, the pencil, or double-clicking the name) saves the custom
+label to TOML. Internal workspace IDs remain unchanged. Per-workspace Go
+shortcuts live in Settings → Shortcuts.
 
 Settings → Workspaces → Persistent workspaces saves the names to keep, in array
 order. Other empty workspaces are collected when no longer needed. Each active display retains a usable workspace, and a temporary blank can stay
@@ -30,7 +27,7 @@ visible while you open a window there.
 persistent-workspaces = ["1", "3", "5", "7"]
 ```
 
-The sidebar lists those persistent slots in that order, displaying their
+The Mapa lists those persistent slots in that order, displaying their
 configured numbers. Automatic workspaces are numbered by position among
 themselves, independently of the persistent numbers. Named entries such as
 `"Code"` keep their name; use `workspace --name Code` to select the internal
@@ -83,8 +80,8 @@ select an internal workspace name directly.
 
 ### Reordering workspaces
 
-Drag a workspace's header in the sidebar above or below another workspace;
-a line shows where it will land. `move-workspace-order up|down`
+Drag a workspace card's header in the Mapa above or below another workspace
+(or Shift+arrows on the selected card); a line shows where it will land. `move-workspace-order up|down`
 does the same from the keyboard (Settings → Shortcuts → Workspace Order has no
 default keys). Numbers follow the new position: moving the second workspace to
 the top makes it workspace 1. Windows and display ownership stay as
@@ -106,10 +103,11 @@ without relocating it. Use `move-workspace-to-monitor` or `summon-workspace` exp
 to move it; subsequent switches remember that display. New, unassigned workspaces
 use the focused display or an explicit `--monitor` target.
 `workspace next` and `workspace prev` skip workspaces owned by other displays; numbering is global. `workspace-back-and-forth` and `--auto-back-and-forth` use each display's own history.
-Clicking a workspace in the sidebar focuses it on its owning display, whether
-it was visible or hidden.
-For a workspace on another display, its sidebar context menu offers **Bring Here**:
-bring it to the display containing that sidebar. On a secondary display, the previous
+Selecting a workspace in the Mapa focuses it on its owning display, whether
+it was visible or hidden; ordinary selection never relocates it.
+Showing a workspace on a chosen display is explicit: a card's display menu,
+dragging the card onto another display's name, or Cmd+Option+arrows in the
+Mapa (Cmd+Z undoes). On a secondary display, the previous
 workspace returns to main, hidden and reachable by shortcuts or swipes. Main can own
 multiple workspaces; each secondary is replaced by the explicitly brought workspace.
 Reconciliation also returns hidden secondary assignments to main after restoration
@@ -128,8 +126,9 @@ The toggle only affects launch, not configuration reloads or normal switching.
 
 ## Multiple monitors
 
-All monitors share the flat workspace list. Each display has its own
-sidebar and selects its own workspace; each must show a different workspace.
+All monitors share the flat workspace list. The Mapa groups cards by owning
+display; each display shows its own workspace, and each must show a
+different one.
 
 ## Workspace swipes
 
@@ -153,11 +152,11 @@ gesture = "vertical"  # bottom-to-top opens the Mapa; 'off' disables
 ```
 
 When **System Settings → Trackpad → More Gestures → Mission Control** uses three
-fingers, macOS recognizes the swipe and WinMuxX acts on it,
+fingers, macOS recognizes the swipe and AbacaMux acts on it,
 so starting, resting thumbs and palms, flicks and taking a swipe back behave exactly
-as in macOS. WinMuxX keeps the swipe from the Dock;
+as in macOS. AbacaMux keeps the swipe from the Dock;
 past the first or last workspace the swipe does nothing. Over a native full-screen
-app, while Mission Control is open or while WinMuxX is not taking swipes, macOS gets
+app, while Mission Control is open or while AbacaMux is not taking swipes, macOS gets
 the swipe as usual. Mission Control stays on its keyboard shortcut. In a Scrolling
 workspace, three-finger left/right scrolls its strip: the columns follow your fingers,
 and on release focus goes to the column nearest the middle (with Swipe between
@@ -170,14 +169,14 @@ waits for it, then continues from the workspace it reached. Natural
 scrolling sets the direction as it does for scrolling: the content follows your
 fingers. An event tap reads macOS's
 private Dock swipe events (the approach of InstantSpaceSwitcher and iss); it needs
-the Accessibility permission WinMuxX already has.
+the Accessibility permission AbacaMux already has.
 
 A short quick flick or a longer drag followed by release switches to the adjacent
 workspace; pulling back before release cancels it. Nothing moves during the gesture:
 the switch happens on release. Window dragging/resizing blocks it. With Mission
-Control on four fingers or off, WinMuxX does not take the swipe.
+Control on four fingers or off, AbacaMux does not take the swipe.
 
-Settings → Workspaces → Workspace gesture reports which directions WinMuxX can
+Settings → Workspaces → Workspace gesture reports which directions AbacaMux can
 currently read. Vertical switching uses the macOS Mission Control gesture.
 Horizontal panning in Scrolling uses the gesture for switching between
 full-screen applications. Each direction requires its own three-finger assignment.

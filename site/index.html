@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WinMuxX — sidebar window manager for macOS</title>
-  <meta name="description" content="WinMuxX is a sidebar-first tiling window manager for macOS with workspaces, Dwindle tiling and room to work on ultrawide displays.">
-  <meta property="og:title" content="WinMuxX">
-  <meta property="og:description" content="A sidebar window manager for macOS, with Dwindle tiling and room to work on ultrawide displays.">
-  <meta property="og:image" content="https://gfavaro.github.io/WinMuxX/assets/overview.jpg">
+  <title>AbacaMux — mapa-first tiling window manager for macOS</title>
+  <meta name="description" content="AbacaMux is a mapa-first tiling window manager for macOS: every workspace on one schematic map — geometry, icons and titles only, never screen capture — with Dwindle tiling and room to work on ultrawide displays.">
+  <meta property="og:title" content="AbacaMux">
+  <meta property="og:description" content="A mapa-first tiling window manager for macOS: every workspace on one schematic map, with Dwindle tiling and room to work on ultrawide displays.">
+  <meta property="og:image" content="https://gfavaro.github.io/AbacaMux/assets/app-icon.svg">
   <link rel="icon" href="assets/app-icon-small.svg" type="image/svg+xml">
   <style>
     :root {
@@ -16,22 +16,22 @@
       --text: #161827;
       --muted: #5b6074;
       --border: #e3e4ee;
-      --accent: #5b4fe0;
+      --accent: #5c7a3f;
       --accent-text: #ffffff;
       --code-bg: #eeeef6;
-      --hero-glow: rgba(91, 79, 224, .16);
+      --hero-glow: rgba(167, 192, 128, .28);
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #0e0f1a;
-        --surface: #171928;
+        --bg: #232a2e;
+        --surface: #2d353b;
         --text: #ecedf7;
         --muted: #a2a6bd;
-        --border: #2a2d42;
-        --accent: #8b80ff;
+        --border: #374145;
+        --accent: #a7c080;
         --accent-text: #0e0f1a;
-        --code-bg: #1f2235;
-        --hero-glow: rgba(139, 128, 255, .22);
+        --code-bg: #2d353b;
+        --hero-glow: rgba(167, 192, 128, .18);
       }
     }
     * { box-sizing: border-box; }
@@ -103,13 +103,13 @@
 <body>
   <header class="wrap">
     <nav>
-      <a class="brand" href="#"><img src="assets/app-icon-small.svg" alt="">WinMuxX</a>
+      <a class="brand" href="#"><img src="assets/app-icon-small.svg" alt="">AbacaMux</a>
       <ul>
         <li><a href="#features">Features</a></li>
         <li class="hide-sm"><a href="#layouts">Layouts</a></li>
         <li><a href="#install">Install</a></li>
         <li class="hide-sm"><a href="#docs">Docs</a></li>
-        <li><a href="https://github.com/gfavaro/WinMuxX">GitHub</a></li>
+        <li><a href="https://github.com/gfavaro/AbacaMux">GitHub</a></li>
       </ul>
     </nav>
   </header>
@@ -117,31 +117,28 @@
   <main>
     <div class="hero">
       <div class="wrap">
-        <img class="logo" src="assets/app-icon.svg?v=3" alt="WinMuxX logo">
-        <h1>WinMuxX</h1>
-        <p>A sidebar window manager for macOS, with Dwindle tiling and room to work on ultrawide displays.</p>
+        <img class="logo" src="assets/app-icon.svg?v=3" alt="AbacaMux logo: the active space as a tall sage tile beside quiet neighbours, Everforest Dwindle Mapa">
+        <h1>AbacaMux</h1>
+        <p>A mapa-first tiling window manager for macOS: every workspace on one schematic map — geometry, icons and titles only, never screen capture — with Dwindle tiling and room to work on ultrawide displays.</p>
         <div class="buttons">
-          <a class="btn primary" href="https://github.com/gfavaro/WinMuxX/releases/latest">Download for macOS</a>
-          <a class="btn" href="https://github.com/gfavaro/WinMuxX">View on GitHub</a>
+          <a class="btn primary" href="https://github.com/gfavaro/AbacaMux/releases/latest">Download for macOS</a>
+          <a class="btn" href="https://github.com/gfavaro/AbacaMux">View on GitHub</a>
         </div>
         <small>Free and open source · MIT licensed</small>
-        <div class="shot">
-          <img src="assets/overview.jpg?v=2" width="1920" height="1080" alt="WinMuxX sidebar listing Website, Docs and Research workspaces beside a tiled editor tab group, browser and notes">
-        </div>
       </div>
     </div>
 
     <section id="features">
       <div class="wrap">
         <h2>Organise windows by workspace</h2>
-        <p class="lead">Group windows into workspaces and switch between them from a sidebar. WinMuxX tiles windows automatically and keeps whole workspaces intact when you move them between displays.</p>
+        <p class="lead">Group windows into workspaces and see them all on the Mapa: a fullscreen schematic overview, grouped by monitor. AbacaMux tiles windows automatically and keeps whole workspaces intact when you move them between displays.</p>
         <div class="grid">
-          <div class="card"><figure><img src="assets/compact.jpg" width="1920" height="1080" alt="Tiled windows beside the collapsed sidebar rail"></figure><h3>Sidebar-first</h3><p>A native sidebar lists workspaces and their windows in one flat list. It can stay expanded, collapse to a compact rail, or hide and reveal from the display edge.</p></div>
+          <div class="card"><h3>Mapa-first</h3><p>No sidebar, no separate search palette: one fullscreen map of every workspace and window. Type to filter, arrows and Tab to navigate, Enter to enter, drag rectangles between cards to reorganize, Cmd+R to rename. It draws geometry, icons and titles only, so it never asks for Screen Recording.</p></div>
           <div class="card"><h3>Workspaces</h3><p>Keep the named workspaces you choose, in the order you set, in one flat list.</p></div>
           <div class="card"><h3>Dwindle tiling by default</h3><p>New windows split the focused area along its longer side. Master, tiles and tab layouts are a command away.</p></div>
           <div class="card"><h3>Made for ultrawide</h3><p>Limit a lone window to a share of the width, centered, with per-display and per-workspace overrides.</p></div>
           <div class="card"><h3>Multiple displays</h3><p>Move a whole workspace to another display, including its nested layout and tabs. Selecting a workspace visible elsewhere focuses it there.</p></div>
-          <div class="card"><h3>Tab groups and borders</h3><p>Stack windows into tab groups with a shared glass or solid style. Window borders are built in.</p></div>
+          <div class="card"><h3>Tab groups, HoverBar, ScratchPad</h3><p>Stack windows into tab groups, act on a window from its top edge, or stash one in the ScratchPad and bring it back with a keystroke. Window borders are built in.</p></div>
           <div class="card"><h3>Settings and TOML</h3><p>Every option lives in one TOML file. The Settings window edits that file, validates it and reloads it, including a full configuration editor.</p></div>
           <div class="card"><h3>Scriptable CLI</h3><p>The <code>winmuxx</code> command drives layouts, focus, workspaces and launch scripts, and remains compatible with AeroSpace-style configs.</p></div>
           <div class="card"><h3>Recovery built in</h3><p>Diagnostics in the menu bar, <code>winmuxx doctor</code>, and recovery of original window frames after an interrupted session.</p></div>
@@ -165,19 +162,18 @@
     <section id="install">
       <div class="wrap">
         <h2>Install</h2>
-        <p class="lead">WinMuxX runs on macOS. Release builds are signed locally and not notarised.</p>
+        <p class="lead">AbacaMux runs on macOS 26 or later. Release builds are signed locally and not notarised.</p>
         <ol class="steps">
-          <li><h3>Download</h3><p>Get the latest ZIP from <a href="https://github.com/gfavaro/WinMuxX/releases/latest">GitHub releases</a>, extract <code>WinMuxX.app</code> and move it to Applications.</p></li>
-          <li><h3>Grant Accessibility access</h3><p>Open WinMuxX and allow Accessibility access when macOS asks; WinMuxX uses it to read and position windows. WinMuxX never asks for Screen Recording.</p></li>
+          <li><h3>Download</h3><p>Get the latest ZIP from <a href="https://github.com/gfavaro/AbacaMux/releases/latest">GitHub releases</a>, extract <code>AbacaMux.app</code> and move it to Applications.</p></li>
+          <li><h3>Grant Accessibility access</h3><p>Open AbacaMux and allow Accessibility access when macOS asks; AbacaMux uses it to read and position windows. It never asks for Screen Recording — the Mapa is schematic, not a screenshot.</p></li>
           <li><h3>Add the CLI to your PATH</h3><p>Optional. The link follows future app updates.</p>
-<pre><code>ln -s /Applications/WinMuxX.app/Contents/MacOS/winmuxx-cli /opt/homebrew/bin/winmuxx
+<pre><code>ln -s /Applications/AbacaMux.app/Contents/MacOS/winmuxx-cli /opt/homebrew/bin/winmuxx
 winmuxx doctor</code></pre></li>
-          <li><h3>Make it yours</h3><p>Open Settings from the WinMuxX menu, or edit <code>~/.config/winmuxx/winmux.toml</code>. On first launch WinMuxX can copy an existing WinMux configuration without changing it.</p>
+          <li><h3>Make it yours</h3><p>Open Settings from the AbacaMux menu, or edit <code>~/.config/winmuxx/winmux.toml</code> (legacy path, kept so config and permissions carry over). On first launch AbacaMux can copy an existing WinMux configuration without changing it.</p>
 <pre><code>fullscreen-width = 0.70
 
-[workspace-sidebar]
-    position = 'left'
-    chrome-style = 'liquid-glass'</code></pre></li>
+[mapa]
+    gesture = 'vertical' # three fingers bottom-to-top opens the Mapa</code></pre></li>
         </ol>
       </div>
     </section>
@@ -187,12 +183,12 @@ winmuxx doctor</code></pre></li>
         <h2>Documentation</h2>
         <p class="lead">Guides live in the repository alongside the code.</p>
         <div class="grid">
-          <a class="card" href="https://github.com/gfavaro/WinMuxX/blob/main/docs/QUICK_START.md"><h3>Quick start</h3><p>Install, grant permissions and tile your first windows.</p></a>
-          <a class="card" href="https://github.com/gfavaro/WinMuxX/blob/main/docs/CONCEPTS.md"><h3>Concepts</h3><p>Workspaces, displays and how they relate.</p></a>
-          <a class="card" href="https://github.com/gfavaro/WinMuxX/blob/main/docs/LAYOUTS.md"><h3>Layouts</h3><p>Dwindle, master, tiles and tabs.</p></a>
-          <a class="card" href="https://github.com/gfavaro/WinMuxX/blob/main/docs/RECIPES.md"><h3>Recipes</h3><p>Common setups and launch scripts.</p></a>
-          <a class="card" href="https://github.com/gfavaro/WinMuxX/blob/main/docs/COMMANDS.md"><h3>Commands</h3><p>The <code>winmuxx</code> CLI reference.</p></a>
-          <a class="card" href="https://github.com/gfavaro/WinMuxX/blob/main/docs/CONFIGURATION.md"><h3>Configuration</h3><p>Every TOML option and how to migrate.</p></a>
+          <a class="card" href="https://github.com/gfavaro/AbacaMux/blob/main/docs/QUICK_START.md"><h3>Quick start</h3><p>Install, grant permissions and tile your first windows.</p></a>
+          <a class="card" href="https://github.com/gfavaro/AbacaMux/blob/main/docs/CONCEPTS.md"><h3>Concepts</h3><p>Workspaces, displays and how they relate.</p></a>
+          <a class="card" href="https://github.com/gfavaro/AbacaMux/blob/main/docs/LAYOUTS.md"><h3>Layouts</h3><p>Dwindle, master, tiles and tabs.</p></a>
+          <a class="card" href="https://github.com/gfavaro/AbacaMux/blob/main/docs/RECIPES.md"><h3>Recipes</h3><p>Common setups and launch scripts.</p></a>
+          <a class="card" href="https://github.com/gfavaro/AbacaMux/blob/main/docs/COMMANDS.md"><h3>Commands</h3><p>The <code>winmuxx</code> CLI reference.</p></a>
+          <a class="card" href="https://github.com/gfavaro/AbacaMux/blob/main/docs/CONFIGURATION.md"><h3>Configuration</h3><p>Every TOML option and how to migrate.</p></a>
         </div>
       </div>
     </section>
@@ -200,8 +196,8 @@ winmuxx doctor</code></pre></li>
 
   <footer>
     <div class="wrap">
-      <span>WinMuxX is a fork of <a href="https://github.com/ZimengXiong/WinMux">WinMux</a> by Zimeng Xiong. MIT License.</span>
-      <span><a href="https://github.com/gfavaro/WinMuxX">GitHub</a> · <a href="https://github.com/gfavaro/WinMuxX/releases">Releases</a> · <a href="https://github.com/gfavaro/WinMuxX/issues">Issues</a></span>
+      <span>AbacaMux (formerly WinMuxX) is gfavaro's fork of <a href="https://github.com/ZimengXiong/WinMux">WinMux</a> by Zimeng Xiong, itself a fork of <a href="https://github.com/nikitabobko/AeroSpace">AeroSpace</a>. WinMux is sidebar-first; AbacaMux replaces the sidebar and palette with the Mapa. MIT License.</span>
+      <span><a href="https://github.com/gfavaro/AbacaMux">GitHub</a> · <a href="https://github.com/gfavaro/AbacaMux/releases">Releases</a> · <a href="https://github.com/gfavaro/AbacaMux/issues">Issues</a></span>
     </div>
   </footer>
 </body>
