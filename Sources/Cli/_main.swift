@@ -162,26 +162,18 @@ func runSubscribe(_ connection: NWConnection, _ args: StrArrSlice, windowId: UIn
     }
 
     // Subscriptions are open-ended streams: no read timeout, ends on disconnect or Ctrl-C.
-    // --once buffers until the first complete line, prints exactly that
-    // line, and exits, so one-shot consumers never leak a subscription.
-    var pending = ""
+    // Each framed read is one event payload (no trailing newline on the
+    // wire; print adds the line terminator). --once prints the first
+    // event and exits, so one-shot consumers never leak a subscription.
     while true {
         switch await connection.readNonAtomic() {
             case .success(let data):
                 guard let str = String(data: data, encoding: .utf8) else {
                     exit(1, err: "Can't convert bytes to utf8 String")
                 }
-                if once {
-                    pending += str
-                    if let newline = pending.firstIndex(of: "\n") {
-                        print(String(pending[..<newline]))
-                        fflush(stdout)
-                        exit(0)
-                    }
-                } else {
-                    print(str)
-                    fflush(stdout)
-                }
+                print(str)
+                fflush(stdout)
+                if once { exit(0) }
             case .failure(let e):
                 exit(1, err: "runSubscribe error: \(e)")
         }
