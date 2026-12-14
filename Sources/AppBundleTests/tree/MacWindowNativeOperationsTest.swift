@@ -130,6 +130,21 @@ final class MacWindowNativeOperationsTest: WorkspaceTestCase {
         XCTAssertEqual(app.writes.count, 1)
     }
 
+    func testParkingExemptWindowIsNotReparkedEvenWhenForced() async throws {
+        let window = try await register()
+        try await window.hideInCorner(.bottomRightCorner)
+        XCTAssertEqual(app.writes.count, 1)
+        // The app pulls its parked window back on screen, twice.
+        let pulledBack = CGRect(x: 100, y: 100, width: app.rect.width, height: app.rect.height)
+        runtime.windowServer = WindowServerQueries(exists: { _ in true }, frame: { _ in pulledBack })
+        try await window.hideInCorner(.bottomRightCorner)
+        XCTAssertEqual(app.writes.count, 2, "First self-unpark is reparked")
+        try await window.hideInCorner(.bottomRightCorner)
+        XCTAssertEqual(app.writes.count, 2, "Second self-unpark exempts the window for the session")
+        try await window.hideInCorner(.bottomRightCorner, force: true)
+        XCTAssertEqual(app.writes.count, 2, "Wake/startup force does not restart the fight")
+    }
+
     func testUnansweredParkingDoesNotRecordCompletionAndRetries() async throws {
         let window = try await register()
         app.writeFailure = .cannotComplete

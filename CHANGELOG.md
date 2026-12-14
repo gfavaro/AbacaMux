@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A window whose app pulls it back from the parking corner twice within
+  five minutes is now parking-exempt for the session: each hide still
+  attempts its initial park once, but AbacaMux stops re-parking a window
+  its app insists on unparking (the old budget's tries renewed, so the
+  fight resumed on later refreshes forever).
+
 - Shake to toggle tiling is now a Labs feature (`[labs]
   shake-to-toggle-tiling`, off by default, Settings → Windows & Layout →
   Labs). An explicit legacy root `enable-shake-to-toggle-tiling = true`

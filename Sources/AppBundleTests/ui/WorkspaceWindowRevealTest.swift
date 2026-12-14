@@ -4,21 +4,47 @@ import AppKit
 
 final class WorkspaceWindowRevealTest: XCTestCase {
     /// iPhone Mirroring kept pulling its parked window 17 pt left and 46 pt up, back on screen;
-    /// re-parking it on every refresh its move caused ran about 45 refreshes a second.
-    func testAppThatKeepsUnparkingItsWindowGetsBoundedRetries() {
+    /// re-parking it on every refresh its move caused ran about 45 refreshes a second. The
+    /// budget bounded each burst but its tries renewed, so the fight resumed forever; now the
+    /// second self-unpark within five minutes exempts the window for the session.
+    func testAppThatKeepsUnparkingItsWindowBecomesParkingExempt() {
         let display = CGRect(x: 0, y: 0, width: 1710, height: 1112)
         let requested = CGPoint(x: 1709, y: 1080)
         let pulledBack = CGRect(x: 1692, y: 1034, width: 476, height: 1044)
         var budget = FrameRecoveryBudget()
+        var exemption = ParkingExemption()
         let start = ContinuousClock.now
         func repark(_ parked: CGRect?, after seconds: Int = 0) -> Bool {
             workspaceShouldRepark(parked: parked, requested: requested, displays: [display], budget: &budget,
-                                  now: start + .seconds(seconds))
+                                  exemption: &exemption, now: start + .seconds(seconds))
         }
         XCTAssertTrue(repark(nil), "The first park is not counted")
         XCTAssertFalse(repark(CGRect(origin: requested, size: pulledBack.size)), "Parked where asked")
-        XCTAssertEqual((0..<5).map { _ in repark(pulledBack) }, [true, true, true, false, false])
-        XCTAssertTrue(repark(pulledBack, after: 11), "Tries renew after the budget window, bounding the fight")
+        XCTAssertFalse(exemption.isExempt, "Staying parked never counts as a self-unpark")
+        XCTAssertEqual((0..<5).map { _ in repark(pulledBack) }, [true, false, false, false, false],
+                       "First self-unpark is reparked, second exempts")
+        XCTAssertTrue(exemption.isExempt)
+        XCTAssertFalse(repark(pulledBack, after: 11), "No budget renewal revives the fight")
+        XCTAssertFalse(repark(pulledBack, after: 3600), "Exemption lasts the session")
+        XCTAssertTrue(repark(nil, after: 3600), "A fresh hide still attempts its initial park once")
+    }
+
+    func testSelfUnparksMoreThanFiveMinutesApartDoNotExempt() {
+        let display = CGRect(x: 0, y: 0, width: 1710, height: 1112)
+        let requested = CGPoint(x: 1709, y: 1080)
+        let pulledBack = CGRect(x: 1692, y: 1034, width: 476, height: 1044)
+        var budget = FrameRecoveryBudget()
+        var exemption = ParkingExemption()
+        let start = ContinuousClock.now
+        func repark(after seconds: Int) -> Bool {
+            workspaceShouldRepark(parked: pulledBack, requested: requested, displays: [display], budget: &budget,
+                                  exemption: &exemption, now: start + .seconds(seconds))
+        }
+        XCTAssertTrue(repark(after: 0))
+        XCTAssertTrue(repark(after: 301), "Outside the five-minute window this is a first self-unpark again")
+        XCTAssertFalse(exemption.isExempt)
+        XCTAssertFalse(repark(after: 302), "Two within five minutes exempt")
+        XCTAssertTrue(exemption.isExempt)
     }
 
     func testWindowThatReappearedOnScreenIsNotConfirmedParked() {

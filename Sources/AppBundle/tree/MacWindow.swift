@@ -51,8 +51,11 @@ final class MacWindow: Window {
     /// monitor), the old corner position is wrong and the window must be re-parked even
     /// though the corner still matches. One value so the two can't desync.
     private var hiddenInCorner: (corner: OptimalHideCorner, monitorVisibleRect: Rect)?
-    /// Re-parking tries for an app that keeps moving its parked window back.
+    /// Re-parking tries for an app that keeps moving its parked window back,
+    /// and the session exemption once it has self-unparked twice in five
+    /// minutes (see ParkingExemption).
     private var reparkBudget = FrameRecoveryBudget()
+    private var parkingExemption = ParkingExemption()
 
     @MainActor
     private init(_ id: UInt32, _ actor: any WindowApplication, lastFloatingSize: CGSize?, parent: NonLeafTreeNodeObject, adaptiveWeight: CGFloat, index: Int) {
@@ -286,6 +289,10 @@ final class MacWindow: Window {
     @MainActor
     func hideInCorner(_ corner: OptimalHideCorner, force: Bool = false) async throws {
                 guard let nodeMonitor else { return }
+        // A parking-exempt window that is already logically hidden is left
+        // alone even when a wake/startup pass forces reassertion; only a
+        // fresh hide (not hidden yet) attempts its initial park.
+        if force, isHiddenInCorner, parkingExemption.isExempt { return }
         let wasHiddenInCorner = isHiddenInCorner
         // Don't accidentally override prevUnhiddenEmulationPosition in case of subsequent `hideInCorner` calls
         if !isHiddenInCorner {
@@ -332,7 +339,8 @@ final class MacWindow: Window {
         // A queued animation must not write its visible destination after parking.
         runtime.windowMotion.cancel(windowId)
         guard workspaceShouldRepark(parked: parkedFrame, requested: p,
-            displays: monitors.map { CGRect(origin: $0.rect.topLeftCorner, size: $0.rect.size) }, budget: &reparkBudget) else {
+            displays: monitors.map { CGRect(origin: $0.rect.topLeftCorner, size: $0.rect.size) },
+            budget: &reparkBudget, exemption: &parkingExemption) else {
             if !wasHiddenInCorner { prevUnhiddenProportionalPositionInsideWorkspaceRect = nil }
             return
         }

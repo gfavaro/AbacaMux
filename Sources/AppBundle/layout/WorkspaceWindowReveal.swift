@@ -39,16 +39,47 @@ func isKnownWorkspaceParkingFrame(_ observed: CGRect, visibleRects: [CGRect], di
     }
 }
 
-/// Whether a parked window must be parked again. The first park is not counted. An app that
-/// keeps pulling its window back from the corner (iPhone Mirroring keeps part of itself on
-/// screen) would otherwise be re-parked on every refresh its own move causes, a loop of
-/// refreshes; it gets the same bounded tries as a tiled window its app keeps moving.
+/// Session parking exemption for a window whose app keeps pulling it back
+/// from the parking corner. The repark budget alone only bounds each burst:
+/// its tries renew, so a determined app (iPhone Mirroring keeping part of
+/// itself on screen) is fought again on a later refresh, forever. Two
+/// self-unparks within five minutes prove the app will not stay parked, so
+/// the window becomes exempt from re-parking for the rest of the session
+/// (the MacWindow's lifetime): the initial park on each hide is still
+/// attempted once, but if the app pulls it back again it is left where the
+/// app put it instead of starting another fight. A single self-unpark, or
+/// two more than five minutes apart, never exempts.
+struct ParkingExemption {
+    static let limit = 2
+    static let window: Duration = .seconds(300)
+    private var selfUnparks: [ContinuousClock.Instant] = []
+    private(set) var isExempt = false
+
+    /// Record one observed self-unpark; returns whether the window is now exempt.
+    mutating func recordSelfUnpark(now: ContinuousClock.Instant = .now) -> Bool {
+        if isExempt { return true }
+        selfUnparks.removeAll { now - $0 >= Self.window }
+        selfUnparks.append(now)
+        if selfUnparks.count >= Self.limit { isExempt = true }
+        return isExempt
+    }
+}
+
+/// Whether a parked window must be parked again. The first park is not
+/// counted and is always attempted, even for an exempt window: exemption
+/// stops the re-parking fight, it does not strand a window visible across
+/// workspaces without trying. A drifted parked frame is a self-unpark: the
+/// first gets a repark within the same bounded budget a tiled window its
+/// app keeps moving gets; the second within five minutes exempts the
+/// window for the session and it is left alone.
 func workspaceShouldRepark(
     parked: CGRect?, requested: CGPoint, displays: [CGRect],
-    budget: inout FrameRecoveryBudget, now: ContinuousClock.Instant = .now,
+    budget: inout FrameRecoveryBudget, exemption: inout ParkingExemption,
+    now: ContinuousClock.Instant = .now,
 ) -> Bool {
     guard let parked else { return true }
     if workspaceParkingFrameIsAcceptable(parked, requested: requested, displays: displays) { return false }
+    if exemption.recordSelfUnpark(now: now) { return false }
     let target = Rect(topLeftX: requested.x, topLeftY: requested.y, width: parked.width, height: parked.height)
     return budget.shouldReapply(tile: target, resting: false, now: now)
 }
