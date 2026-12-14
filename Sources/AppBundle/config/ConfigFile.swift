@@ -149,45 +149,62 @@ func starterConfigText() -> String {
     )
 }
 
+/// How the owned config came to exist at bootstrap. Only `.starter`
+/// is a genuinely new user: imported configs belong to someone who
+/// already ran a window manager, and first-run guidance must not nag
+/// them (or anyone whose config already existed).
+enum BootstrapConfigKind: Equatable {
+    case starter
+    case importedLegacy
+    case importedAeroSpace
+}
+
 @MainActor
 func ensureBootstrapConfigExistsIfNeeded() throws -> URL? {
+    try ensureBootstrapConfigWithKindIfNeeded()?.url
+}
+
+@MainActor
+func ensureBootstrapConfigWithKindIfNeeded() throws -> (url: URL, kind: BootstrapConfigKind)? {
     guard serverArgs.configLocation == nil else { return nil }
     let targetUrl = generatedConfigUrl()
     let existingLegacyUrls = preferredLegacyConfigImportUrl().map { [$0] } ?? []
     let aerospaceImportUrl = preferredAerospaceConfigImportUrl()
-    if try materializeBootstrapConfigIfNeeded(
+    guard let kind = try materializeBootstrapConfigIfNeeded(
         targetUrl: targetUrl,
         existingLegacyUrls: existingLegacyUrls,
         aerospaceImportUrl: aerospaceImportUrl,
-    ) {
-        return targetUrl
-    } else {
-        return nil
-    }
+    ) else { return nil }
+    return (targetUrl, kind)
 }
 
+/// Creates the owned config when absent. Returns how it was created,
+/// or nil when a config already existed (the common case: existing
+/// users, whose file is never touched here).
 @MainActor
 func materializeBootstrapConfigIfNeeded(
     targetUrl: URL,
     existingLegacyUrls: [URL],
     aerospaceImportUrl: URL? = nil,
-) throws -> Bool {
-    guard !FileManager.default.fileExists(atPath: targetUrl.path) else { return false }
+) throws -> BootstrapConfigKind? {
+    guard !FileManager.default.fileExists(atPath: targetUrl.path) else { return nil }
     let parentUrl = targetUrl.deletingLastPathComponent()
     if parentUrl.path != targetUrl.path {
         try FileManager.default.createDirectory(at: parentUrl, withIntermediateDirectories: true)
     }
     if let legacyUrl = existingLegacyUrls.first {
         try ConfigFileStore.installBootstrap(String(contentsOf: legacyUrl, encoding: .utf8), at: targetUrl, legacy: true)
+        return .importedLegacy
     } else if let aerospaceImportUrl {
         let migratedConfig = try migrateAerospaceConfigForWinMux(
             try String(contentsOf: aerospaceImportUrl, encoding: .utf8),
         )
         try ConfigFileStore.installBootstrap(migratedConfig, at: targetUrl)
+        return .importedAeroSpace
     } else {
         try ConfigFileStore.installBootstrap(starterConfigText(), at: targetUrl)
+        return .starter
     }
-    return true
 }
 
 func migrateAerospaceConfigForWinMux(_ rawToml: String) throws -> String {

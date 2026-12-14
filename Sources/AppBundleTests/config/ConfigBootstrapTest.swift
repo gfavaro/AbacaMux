@@ -14,9 +14,9 @@ final class ConfigBootstrapTest: XCTestCase {
         let original = Data("# user configuration\nconfig-version = 2\n".utf8)
         try original.write(to: target)
         try Data("# replacement".utf8).write(to: legacy)
-        XCTAssertFalse(try materializeBootstrapConfigIfNeeded(
+        XCTAssertNil(try materializeBootstrapConfigIfNeeded(
             targetUrl: target, existingLegacyUrls: [legacy], aerospaceImportUrl: legacy
-        ))
+        ), "existing config: no bootstrap, no first-run guidance")
         XCTAssertEqual(try Data(contentsOf: target), original)
     }
 
@@ -28,7 +28,7 @@ final class ConfigBootstrapTest: XCTestCase {
         let link = directory.appending(path: "winmux.toml")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
 
-        XCTAssertTrue(try materializeBootstrapConfigIfNeeded(targetUrl: link, existingLegacyUrls: []))
+        XCTAssertEqual(try materializeBootstrapConfigIfNeeded(targetUrl: link, existingLegacyUrls: []), .starter)
 
         let attributes = try FileManager.default.attributesOfItem(atPath: link.path)
         XCTAssertEqual(attributes[.type] as? FileAttributeType, .typeSymbolicLink)
@@ -238,7 +238,7 @@ final class ConfigBootstrapTest: XCTestCase {
             existingLegacyUrls: [legacyUrl],
         )
 
-        XCTAssertTrue(didMaterialize)
+        XCTAssertEqual(didMaterialize, .importedLegacy)
         let copiedText = try String(contentsOf: targetUrl, encoding: .utf8)
         XCTAssertEqual(copiedText, legacyText)
     }
@@ -272,7 +272,7 @@ final class ConfigBootstrapTest: XCTestCase {
             existingLegacyUrls: [preferredLegacyUrl, secondaryLegacyUrl],
         )
 
-        XCTAssertTrue(didMaterialize)
+        XCTAssertEqual(didMaterialize, .importedLegacy)
         let copiedText = try String(contentsOf: targetUrl, encoding: .utf8)
         XCTAssertEqual(copiedText, preferredText)
     }
@@ -308,7 +308,7 @@ final class ConfigBootstrapTest: XCTestCase {
             aerospaceImportUrl: aerospaceUrl,
         )
 
-        XCTAssertTrue(didMaterialize)
+        XCTAssertEqual(didMaterialize, .importedAeroSpace)
         let migratedText = try String(contentsOf: targetUrl, encoding: .utf8)
         XCTAssertTrue(migratedText.contains("# Migrated from AeroSpace config by WinMux."))
         XCTAssertTrue(migratedText.contains("default-root-container-layout = 'dwindle'"))

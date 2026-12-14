@@ -16,6 +16,7 @@ struct ShortcutGeneralSettingsView: View, SettingsPersisting {
 
     var body: some View {
         SettingsScrollView {
+            FirstRunWelcomeView()
             SettingsSection("Setup Check") {
                 SetupCheckView()
             }

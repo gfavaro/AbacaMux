@@ -92,6 +92,35 @@ func setupCheckSummary(_ items: [SetupCheckItem]) -> String {
 
 private let setupCheckDismissedKey = "setupCheck.shown.virtual"
 
+/// First-run guidance state. `pending` is set only when bootstrap just
+/// wrote a starter config (genuinely new user — never for existing or
+/// imported configs), so existing installs are never nagged. The
+/// welcome card stays in Settings › General until dismissed; Settings
+/// auto-opens only on that first launch.
+enum FirstRunOnboarding {
+    static let pendingKey = "onboarding.firstRun.pending"
+    static let dismissedKey = "onboarding.firstRun.dismissed"
+
+    static func shouldShow(pending: Bool, dismissed: Bool) -> Bool {
+        pending && !dismissed
+    }
+
+    @MainActor static var shouldShow: Bool {
+        shouldShow(pending: UserDefaults.standard.bool(forKey: pendingKey),
+                   dismissed: UserDefaults.standard.bool(forKey: dismissedKey))
+    }
+
+    @MainActor static func markPending() {
+        guard !isUnitTest else { return }
+        UserDefaults.standard.set(true, forKey: pendingKey)
+    }
+
+    @MainActor static func dismiss() {
+        UserDefaults.standard.set(true, forKey: dismissedKey)
+        UserDefaults.standard.set(false, forKey: pendingKey)
+    }
+}
+
 @MainActor func openSettingsPage(_ item: SettingsSidebarItem) {
     UserDefaults.standard.set(item.rawValue, forKey: "settings.selectedPage")
     ShortcutSettingsModel.shared.requestWindowOpen()
@@ -101,11 +130,16 @@ private let setupCheckDismissedKey = "setupCheck.shown.virtual"
     openSettingsPage(.general)
 }
 
-/// Opens Settings › General while something needs attention, until the user
-/// dismisses it (the flag is set by the Dismiss button, not by opening) or
-/// every check passes.
-@MainActor func showSetupCheckIfNeeded() {
+/// Opens Settings › General on a genuine first run (welcome card plus
+/// Setup Check), and afterwards only while something needs attention,
+/// until the user dismisses it or every check passes. Existing users
+/// with a healthy setup see no change.
+@MainActor func showSetupCheckIfNeeded(firstRun: Bool = false) {
     guard !isUnitTest else { return }
+    if firstRun {
+        openSettingsGeneralPage()
+        return
+    }
     let items = setupCheckItems(.current)
     guard items.contains(where: { !$0.ok }) else {
         UserDefaults.standard.set(true, forKey: setupCheckDismissedKey)
@@ -155,6 +189,32 @@ struct SetupCheckView: View {
         .onAppear { items = setupCheckItems(.current) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             items = setupCheckItems(.current)
+        }
+    }
+}
+
+
+/// Minimal first-run guidance, shown above Setup Check until dismissed:
+/// the one permission, how to open the Mapa, and where config lives.
+struct FirstRunWelcomeView: View {
+    @State private var visible = FirstRunOnboarding.shouldShow
+
+    var body: some View {
+        if visible {
+            VStack(alignment: .leading, spacing: SpacingToken.s) {
+                Text("Welcome to AbacaMux").font(.headline)
+                Text("AbacaMux tiles your windows into workspaces. The Mapa is its map of everything: press ctrl-f (or swipe three fingers bottom-to-top) to open it, type to filter, Enter to enter a space, Esc to close. It draws geometry, icons and titles only — never screen capture, so no Screen Recording permission.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Grant Accessibility below so AbacaMux can move windows; it is the only permission needed. Your config lives at \(configUrl.path) — Settings edits that same file. Tip: bind a tap-only modifier such as right-alt to 'palette' in Settings → Shortcuts to open the Mapa with one tap.")
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button("Got it") {
+                        FirstRunOnboarding.dismiss()
+                        visible = false
+                    }
+                }
+            }
         }
     }
 }

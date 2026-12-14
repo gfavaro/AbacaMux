@@ -61,3 +61,14 @@ final class SetupCheckTest: XCTestCase {
         XCTAssertNil(setupCheckItems(input).first { $0.id == "three-finger-swipe-horizontal" })
     }
 }
+
+@MainActor
+final class FirstRunOnboardingTest: XCTestCase {
+    func testWelcomeShowsOnlyForPendingUndismissedFirstRun() {
+        XCTAssertTrue(FirstRunOnboarding.shouldShow(pending: true, dismissed: false))
+        XCTAssertFalse(FirstRunOnboarding.shouldShow(pending: false, dismissed: false),
+                       "existing users never get pending set, so never see the card")
+        XCTAssertFalse(FirstRunOnboarding.shouldShow(pending: true, dismissed: true))
+        XCTAssertFalse(FirstRunOnboarding.shouldShow(pending: false, dismissed: true))
+    }
+}

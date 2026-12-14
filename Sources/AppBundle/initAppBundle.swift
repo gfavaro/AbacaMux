@@ -23,8 +23,14 @@ import Foundation
     AssistiveTechnology.startObserving()
     initServerArgs()
     var bootstrappedConfigUrl: URL? = nil
+    var isGenuineFirstRun = false
     do {
-        bootstrappedConfigUrl = try ensureBootstrapConfigExistsIfNeeded()
+        let bootstrapped = try ensureBootstrapConfigWithKindIfNeeded()
+        bootstrappedConfigUrl = bootstrapped?.url
+        // Only a starter config means a new user. Imported configs and
+        // existing installs never see first-run guidance.
+        isGenuineFirstRun = bootstrapped?.kind == .starter
+        if isGenuineFirstRun { FirstRunOnboarding.markPending() }
         let editable = bootstrappedConfigUrl ?? preferredEditableConfigUrl()
         if FileManager.default.fileExists(atPath: editable.path) {
             try migrateLegacyConfiguration(at: editable)
@@ -61,7 +67,7 @@ import Foundation
     await runStartupSessions(restoredWorld: didLoadPersistedFrozenWorld)
     reloadConfigIfSavedDuringStartup()
     schedulePersistedFrozenWorldSave()
-    showSetupCheckIfNeeded()
+    showSetupCheckIfNeeded(firstRun: isGenuineFirstRun)
 }
 
 /// Discovers the open windows, applies the startup layout, then lets native events through.
