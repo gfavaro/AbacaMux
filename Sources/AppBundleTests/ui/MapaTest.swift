@@ -160,7 +160,7 @@ final class MapaTest: XCTestCase {
         var closed = 0
         let receiver = MapaDockSwipeReceiver(axis: .vertical,
             isMapaOpen: { open },
-            openMapa: { opened += 1; open = true },
+            openMapa: { _ in opened += 1; open = true },
             closeMapa: { closed += 1; open = false })
         // Bottom-to-top (negative progress) opens on commit.
         XCTAssertEqual(receiver.dockSwipeBegan(positive: false, progress: 0.2, timestamp: 0), .started)
@@ -982,3 +982,5 @@ final class MapaDropIntentAuditTest: WorkspaceTestCase {
         XCTAssertTrue(main.activeWorkspace === shown)
     }
 }
+
+

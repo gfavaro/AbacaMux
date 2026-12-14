@@ -29,6 +29,11 @@ one. Accessibility is the only permission it needs.
   Mapa and top-to-bottom closes it (`[mapa] gesture = 'vertical'`),
   while horizontal three-finger swipes switch workspaces, the macOS
   arrangement. In a Scrolling workspace left/right still pans the strip.
+  Gestures act where the cursor is: the opening swipe lands the Mapa
+  on the display under the pointer (selecting that display's visible
+  workspace), and workspace swipes switch the display under the
+  pointer — focus only decides where keyboard/menu opens land. The
+  closing swipe closes the open Mapa from any display.
 - **Menu.** The menu-bar menu's **Search Windows…** opens it.
 - **Esc** closes and restores focus to the window you came from.
   **Cmd-Tab** (and other app switches) also close it, without fighting

@@ -283,23 +283,35 @@ func mapaEffectiveGesture(_ config: Config) -> MapaGesture {
 /// it). Vertical: bottom-to-top opens — negative progress, the content
 /// moving up, as in Mission Control; top-to-bottom closes an open Mapa
 /// and otherwise stays with macOS. Horizontal mirrors it: swipe left
-/// (positive) opens, right closes.
+/// (positive) opens, right closes. Opening follows the cursor: the
+/// Mapa lands on the display under the pointer when the gesture
+/// begins, not the focused display, matching workspace swipes (which
+/// switch the display under the pointer) and the Scrolling strip pan.
+/// Closing is display-agnostic: the reverse swipe closes the one open
+/// Mapa wherever the cursor is, as Mission Control does.
 @MainActor
 final class MapaDockSwipeReceiver: DockSwipeReceiver {
     private let axis: MapaGesture
     private let isMapaOpen: @MainActor () -> Bool
-    private let openMapa: @MainActor () -> Void
+    private let openMapa: @MainActor (String?) -> Void
     private let closeMapa: @MainActor () -> Void
+    private let cursorMonitorKey: @MainActor () -> String?
     private var pendingAction: (() -> Void)?
 
     init(axis: MapaGesture,
          isMapaOpen: @escaping @MainActor () -> Bool = { MapaPanel.shared.isMapaActive },
-         openMapa: @escaping @MainActor () -> Void = { Task { @MainActor in await MapaPanel.shared.show() } },
-         closeMapa: @escaping @MainActor () -> Void = { MapaPanel.shared.dismiss(restoreFocus: true) }) {
+         openMapa: @escaping @MainActor (String?) -> Void = { monitorKey in
+             Task { @MainActor in await MapaPanel.shared.show(onMonitorKey: monitorKey) }
+         },
+         closeMapa: @escaping @MainActor () -> Void = { MapaPanel.shared.dismiss(restoreFocus: true) },
+         cursorMonitorKey: @escaping @MainActor () -> String? = {
+             sortedMonitors.first { $0.rect.contains(mouseLocation) }.map(mapaMonitorKey)
+         }) {
         self.axis = axis
         self.isMapaOpen = isMapaOpen
         self.openMapa = openMapa
         self.closeMapa = closeMapa
+        self.cursorMonitorKey = cursorMonitorKey
     }
 
     /// Whether this direction is the opening swipe for the axis.
@@ -321,7 +333,11 @@ final class MapaDockSwipeReceiver: DockSwipeReceiver {
     func dockSwipeBegan(positive: Bool, progress: Double, timestamp: Double) -> DockSwipeStart {
         if Self.isOpeningSwipe(axis: axis, positive: positive) {
             guard !isMapaOpen() else { return .ignored }
-            pendingAction = openMapa
+            // Capture the cursor's display now, at gesture start: the
+            // pointer may drift to another display before the swipe
+            // commits, and the Mapa belongs where the gesture began.
+            let monitorKey = cursorMonitorKey()
+            pendingAction = { [openMapa] in openMapa(monitorKey) }
             return .started
         }
         guard isMapaOpen() else { return .unavailable }

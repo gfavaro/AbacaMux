@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The Mapa swipe now opens where the cursor is. A three-finger
+  bottom-to-top swipe lands the Mapa on the display under the
+  pointer (captured when the gesture begins) and selects that
+  display's visible workspace, instead of opening on the focused
+  display; keyboard and menu opens still land on the focused
+  display, and the reverse swipe still closes the open Mapa from
+  any display. This matches workspace swipes and the Scrolling
+  strip pan, which already act on the display under the pointer.
+  Swipe detection and calibration are unchanged.
+
 - Agents get a safer, discoverable CLI surface. `agent query
   --no-titles` omits window/tab titles (`titlesIncluded: false`),
   `agent check`/`apply --json` print a receipt (failures print

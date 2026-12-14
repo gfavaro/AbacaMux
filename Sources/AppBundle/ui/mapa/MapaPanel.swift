@@ -118,7 +118,13 @@ final class MapaPanel: NSPanelHud {
         if isMapaActive { dismiss(restoreFocus: true) } else { await show() }
     }
 
-    func show() async {
+    /// Opens the Mapa. Keyboard/menu opens land on the focused
+    /// display; the swipe gesture passes the display under the cursor
+    /// (`onMonitorKey`, a `mapaMonitorKey`), because a gesture acts
+    /// where the hand is, not where focus happens to be — the same
+    /// rule workspace swipes already follow. An unknown key (display
+    /// unplugged mid-gesture) falls back to the focused display.
+    func show(onMonitorKey preferredMonitorKey: String? = nil) async {
         guard !isMapaActive else { return }
         let showStarted = CACurrentMediaTime()
         defer {
@@ -142,12 +148,14 @@ final class MapaPanel: NSPanelHud {
         model.statusMessage = nil
         model.undoDescription = nil
         undoStack.clear()
-        model.selection = cards.firstIndex(where: \.isFocused) ?? 0
+        model.selection = mapaInitialSelection(cards: cards, preferredMonitorKey: preferredMonitorKey)
         guard nativePresentation else { return }
-        // Fullscreen on the focused monitor, schematic only. The
+        // Fullscreen on the chosen monitor, schematic only. The
         // background covers the notch/menu-bar strip; content insets
         // below the visible frame so nothing hides under the notch.
-        let monitor = focus.workspace.workspaceMonitor
+        let monitor = preferredMonitorKey.flatMap { key in
+            sortedMonitors.first { mapaMonitorKey($0) == key }
+        } ?? focus.workspace.workspaceMonitor
         // Reserve the menu-bar height even when it auto-hides (visible
         // frame then starts at the top): the reveal strip must not land
         // on the search field. 28pt fallback, as the retired sidebar
@@ -523,4 +531,17 @@ func runMapaSession(_ body: @escaping @MainActor () async throws -> Void) {
             )
         }
     }
+}
+
+
+/// Which card is selected when the Mapa opens. A gesture open selects
+/// the visible workspace of the display under the cursor, so Enter
+/// lands where the hand already is; otherwise the focused workspace.
+/// Falls back to the focused card, then the first card.
+func mapaInitialSelection(cards: [MapaWorkspaceCard], preferredMonitorKey: String?) -> Int {
+    if let preferredMonitorKey,
+       let visible = cards.firstIndex(where: { $0.monitorKey == preferredMonitorKey && $0.isVisible }) {
+        return visible
+    }
+    return cards.firstIndex(where: \.isFocused) ?? 0
 }

@@ -250,3 +250,93 @@ final class DockSwipeSensitivityTest: XCTestCase {
         XCTAssertFalse(parseConfig("[workspace-swipe]\nsensitivity = 'high'\n").errors.isEmpty)
     }
 }
+
+
+/// The Mapa swipe opens where the cursor is, not where focus is —
+/// the same display rule workspace swipes already follow.
+@MainActor
+final class MapaDockSwipeReceiverTest: XCTestCase {
+    func testOpeningSwipeOpensOnCursorDisplayCapturedAtGestureStart() {
+        var openedOn: [String?] = []
+        var cursorKey: String? = "1920,0"
+        let receiver = MapaDockSwipeReceiver(
+            axis: .vertical,
+            isMapaOpen: { false },
+            openMapa: { openedOn.append($0) },
+            closeMapa: {},
+            cursorMonitorKey: { cursorKey })
+        // Vertical opening swipe is negative progress (bottom-to-top).
+        XCTAssertEqual(receiver.dockSwipeBegan(positive: false, progress: -0.1, timestamp: 0), .started)
+        // The pointer drifts to the other display before commit; the
+        // Mapa still belongs to the display the gesture began on.
+        cursorKey = "0,0"
+        receiver.dockSwipeEnded(commit: true, progress: -0.7, velocity: 0, timestamp: 0.2)
+        XCTAssertEqual(openedOn, ["1920,0"])
+    }
+
+    func testUncommittedOpeningSwipeOpensNothing() {
+        var opened = 0
+        let receiver = MapaDockSwipeReceiver(
+            axis: .vertical, isMapaOpen: { false },
+            openMapa: { _ in opened += 1 }, closeMapa: {},
+            cursorMonitorKey: { "0,0" })
+        _ = receiver.dockSwipeBegan(positive: false, progress: -0.1, timestamp: 0)
+        receiver.dockSwipeEnded(commit: false, progress: -0.2, velocity: 0, timestamp: 0.2)
+        XCTAssertEqual(opened, 0)
+    }
+
+    func testClosingSwipeClosesRegardlessOfCursorDisplay() {
+        var closed = 0
+        let receiver = MapaDockSwipeReceiver(
+            axis: .vertical, isMapaOpen: { true },
+            openMapa: { _ in XCTFail("closing swipe must not open") },
+            closeMapa: { closed += 1 },
+            cursorMonitorKey: { "1920,0" })
+        XCTAssertEqual(receiver.dockSwipeBegan(positive: true, progress: 0.1, timestamp: 0), .started)
+        receiver.dockSwipeEnded(commit: true, progress: 0.7, velocity: 0, timestamp: 0.2)
+        XCTAssertEqual(closed, 1)
+    }
+
+    func testHorizontalOpeningSwipeAlsoFollowsCursor() {
+        var openedOn: [String?] = []
+        let receiver = MapaDockSwipeReceiver(
+            axis: .horizontal, isMapaOpen: { false },
+            openMapa: { openedOn.append($0) }, closeMapa: {},
+            cursorMonitorKey: { "-908,-1440" })
+        XCTAssertEqual(receiver.dockSwipeBegan(positive: true, progress: 0.1, timestamp: 0), .started)
+        receiver.dockSwipeEnded(commit: true, progress: 0.7, velocity: 0, timestamp: 0.2)
+        XCTAssertEqual(openedOn, ["-908,-1440"])
+    }
+}
+
+/// Gesture opens select the cursor display's visible workspace;
+/// keyboard opens keep selecting the focused workspace.
+@MainActor
+final class MapaInitialSelectionTest: XCTestCase {
+    private func card(_ id: String, monitor: String, focused: Bool = false,
+                      visible: Bool = false) -> MapaWorkspaceCard {
+        MapaWorkspaceCard(id: id, displayName: id, monitorName: monitor, monitorKey: monitor,
+                          isFocused: focused, isVisible: visible, tiles: [])
+    }
+
+    func testPreferredDisplaySelectsItsVisibleWorkspaceOverFocus() {
+        let cards = [
+            card("1", monitor: "0,0", focused: true, visible: true),
+            card("2", monitor: "1920,0"),
+            card("3", monitor: "1920,0", visible: true),
+        ]
+        XCTAssertEqual(mapaInitialSelection(cards: cards, preferredMonitorKey: "1920,0"), 2)
+    }
+
+    func testNoPreferenceSelectsFocusedWorkspace() {
+        let cards = [card("1", monitor: "0,0", visible: true),
+                     card("2", monitor: "1920,0", focused: true, visible: true)]
+        XCTAssertEqual(mapaInitialSelection(cards: cards, preferredMonitorKey: nil), 1)
+    }
+
+    func testUnknownDisplayFallsBackToFocusedWorkspace() {
+        let cards = [card("1", monitor: "0,0", focused: true, visible: true),
+                     card("2", monitor: "1920,0", visible: true)]
+        XCTAssertEqual(mapaInitialSelection(cards: cards, preferredMonitorKey: "9999,9999"), 0)
+    }
+}
