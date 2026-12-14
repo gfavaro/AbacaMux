@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Workspace switches reveal first and park after: incoming windows are
+  revealed and laid out before outgoing windows park, so a switch no
+  longer flashes the empty desktop between the two. Selection-to-layout
+  timing in doctor no longer includes the outgoing park. A reveal that
+  fails still parks the outgoing workspaces, keeping the desktop
+  consistent with the model for the next refresh to repair.
+- The Mapa "+" ghost now sits in the main display's group only. It used
+  to render below every display group — reading as part of the last
+  (often ultrawide) group — while creating on the focused display.
+  Clicking it, or dropping a window on it, creates the workspace on
+  the main display; Cmd+N creates on the selected card's display.
+- Settings gains an About & Doctor pane (version, Diagnostics, activity
+  recording, promoted out of General), and the Mouse and trackpad
+  gesture reference moves from Windows & Layout to Gestures. Search
+  finds both by their old and new terms; no config key changed.
+- Count labels pluralize correctly ("1 window", not "1 windows") in the
+  Mapa, drag previews, recovery prompts and doctor.
+
 - Settings → Configuration gains a Changed from defaults list: every
   scalar setting that differs from its default, with its current and
   default values and a per-item Reset that removes the key from the
