@@ -180,8 +180,15 @@ final class WindowBorderController {
         }
     }
     private func synchronizeNativeWindowSubscriptions() {
-        let watched = missionControlWindowIds.union(MacWindow.allWindowsMap.keys)
-        guard watched != watchedWindowIds else { return }
+        watchWindows(missionControlWindowIds.union(MacWindow.allWindowsMap.keys))
+    }
+
+    /// The one place that asks WindowServer for window notifications.
+    /// `refreshModel` used to re-request the identical set on every session
+    /// (twice per light session); the request is a WindowServer round-trip,
+    /// so an unchanged set now costs one set comparison.
+    func watchWindows(_ watched: Set<UInt32>) {
+        guard !isUnitTest, watched != watchedWindowIds else { return }
         watchedWindowIds = watched
         let ids = Array(watched)
         ids.withUnsafeBufferPointer { winmux_watch_windows($0.baseAddress, Int32($0.count)) }
@@ -222,31 +229,51 @@ final class WindowBorderController {
 
     /// `onScreenFrames` holds the on-screen frames of the visible workspaces' windows, read without
     /// listing every window; Mission Control is then known not to be showing.
+    /// With neither argument this used to list every on-screen window in the
+    /// system on every refresh session, only to keep the visible workspaces'
+    /// frames and spot Mission Control. It now describes just the border
+    /// candidates (the only frames the loop below reads) plus the known
+    /// Mission Control windows; the WindowServer watcher keeps that set and
+    /// `missionControlState` current, and a Mission Control opening still
+    /// arrives as its own full scan through `missionControlChanged`.
     func refresh(nativeSnapshot: [[String: Any]]? = nil, onScreenFrames: [UInt32: CGRect]? = nil) {
         guard !isUnitTest else { return }
         synchronizeNativeWindowSubscriptions()
         guard !missionControlState.active else { clear(); return }
         let settings = config.windowBorders
         guard TrayMenuModel.shared.isEnabled, settings.enabled, settings.width > 0 else { clear(); return }
+        let candidateIds = borderCandidateWindowIds
         var frames = onScreenFrames ?? [:]
         if onScreenFrames == nil {
-            let native = nativeSnapshot ?? (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? [])
-            guard !isMissionControlVisible(native, screenSizes: NSScreen.screens.map { $0.frame.size },
-                bundleIdentifierForPID: windowManagerBundleIdentifier) else {
-                clear()
-                return
-            }
-            for entry in native {
-                guard let number = entry[kCGWindowNumber as String] as? NSNumber,
-                      let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
-                      let frame = CGRect(dictionaryRepresentation: bounds) else { continue }
-                frames[number.uint32Value] = frame
+            if let nativeSnapshot {
+                guard !isMissionControlVisible(nativeSnapshot, screenSizes: NSScreen.screens.map { $0.frame.size },
+                    bundleIdentifierForPID: windowManagerBundleIdentifier) else {
+                    clear()
+                    return
+                }
+                for entry in nativeSnapshot {
+                    guard let number = entry[kCGWindowNumber as String] as? NSNumber,
+                          let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
+                          let frame = CGRect(dictionaryRepresentation: bounds) else { continue }
+                    frames[number.uint32Value] = frame
+                }
+            } else {
+                if !missionControlWindowIds.isEmpty {
+                    let missionControl = windowDescriptions(Array(missionControlWindowIds))
+                        .filter { ($0[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue == true }
+                    guard !isMissionControlVisible(missionControl, screenSizes: NSScreen.screens.map { $0.frame.size },
+                        bundleIdentifierForPID: windowManagerBundleIdentifier) else {
+                        clear()
+                        return
+                    }
+                }
+                frames = onScreenWindowFrames(candidateIds)
             }
         }
         var visible = Set<UInt32>()
         // A border whose window left the screen moves to the next window that needs one: creating
         // a border makes new WindowServer windows, and a workspace switch replaces every border.
-        let onVisibleWorkspaces = Set(borderCandidateWindowIds)
+        let onVisibleWorkspaces = Set(candidateIds)
         var reusable = borders.keys.filter { !onVisibleWorkspaces.contains($0) }
         for workspace in Workspace.all where workspace.isVisible && !shouldSuppressChromeForFullscreenContent(on: workspace.workspaceMonitor) {
             for window in workspace.allLeafWindowsRecursive {

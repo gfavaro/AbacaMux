@@ -1,5 +1,4 @@
 import AppKit
-import PrivateApi
 import Common
 import os
 
@@ -514,12 +513,8 @@ struct RunSessionGuard: Sendable {
 func refreshModel() {
     // Focus-only sessions skip AX enumeration, but must still free layout slots
     // for closed native windows. Hidden/minimized windows remain valid here.
-    if !isUnitTest {
-        let windowIds = Array(Set(MacWindow.allWindowsMap.keys).union(WindowBorderController.shared.missionControlWindowIds))
-        windowIds.withUnsafeBufferPointer {
-            winmux_watch_windows($0.baseAddress, Int32($0.count))
-        }
-    }
+    WindowBorderController.shared.watchWindows(
+        Set(MacWindow.allWindowsMap.keys).union(WindowBorderController.shared.missionControlWindowIds))
     for window in MacWindow.allWindows where !runtime.windowServer.exists(window.windowId) {
         window.garbageCollect(skipClosedWindowsCache: false)
         // WindowServer confirms it is gone, as when the native close notification was missed.
