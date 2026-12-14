@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+- Local diagnostic log and doctor cause hints: a private, size-rotated
+  `diagnostics.log` in Application Support records launch/clean-exit
+  markers and startup/config failures (local only, no telemetry, no
+  network). A previous session that ended without a clean exit is
+  detected at next launch, and `winmuxx doctor` prints the log path,
+  the previous-session verdict, and a "Likely causes / next steps"
+  section for Accessibility (including stale grants), config
+  parse/reload/missing, shortcut-tap/Secure Input, conflicting window
+  managers, and unclean previous sessions.
+
+- First-run onboarding, minimal: only when bootstrap writes a starter
+  config (genuinely new user — never for existing or imported configs)
+  Settings opens once with a dismissible welcome card above Setup
+  Check: Accessibility is the only permission, ctrl-f / three-finger
+  swipe opens the Mapa, config location, right-alt tap tip. Existing
+  installs see no change.
+
+- Mapa vs Cmd-Tab: app switches now close the Mapa instead of leaving it
+  fullscreen on top of the app switched to. Activation/Space observers
+  dismiss it without restoring focus (the switcher already chose), the
+  panel joins Cmd-` cycling exclusion, and system-exit keys that reach
+  the app (Cmd-Tab, Cmd-H, Mission Control keys) close it and fall
+  through to macOS. Esc still restores focus.
+
+- Mapa-first identity in docs and site: README/site/llms.txt now lead with
+  the Mapa (schematic, no Screen Recording), `docs/SIDEBAR.md` is replaced
+  by `docs/MAPA.md` (triggers, keyboard, gestures, drag/reorganize,
+  monitor assignment, rename, config keys, notch), the sidebar
+  screenshots are gone, and user-facing docs no longer describe the
+  sidebar or palette as current surfaces. Historical audits/ADRs keep
+  their record, labelled as such.
+
 - ScratchPad default binding: with `scratchpad-enabled = true` and no
   scratchpad binding anywhere, `alt-shift-s` now runs `scratchpad toggle`
   (injected in memory at config parse; the file is never rewritten, an
