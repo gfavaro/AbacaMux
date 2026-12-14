@@ -298,6 +298,75 @@ final class MapaTest: XCTestCase {
         XCTAssertTrue(mapaOptionArrowCreatesWorkspace(current: 0, dx: 1, dy: 0, count: 1, columns: 3))
     }
 
+    func testTileTextLayoutScalesWithRectangle() {
+        // Roomy tile: two lines, badges allowed.
+        let roomy = mapaTileTextLayout(frameSize: CGSize(width: 280, height: 160), hasBadges: true)
+        XCTAssertEqual(roomy.titleLines, 2)
+        XCTAssertTrue(roomy.showsBadges)
+        XCTAssertEqual(roomy.iconSize, 24)
+        // Half-height tile (two stacked windows): still two lines, no badges.
+        let half = mapaTileTextLayout(frameSize: CGSize(width: 280, height: 81), hasBadges: true)
+        XCTAssertEqual(half.titleLines, 2)
+        XCTAssertFalse(half.showsBadges)
+        // Short tile: one line.
+        let short = mapaTileTextLayout(frameSize: CGSize(width: 200, height: 60), hasBadges: true)
+        XCTAssertEqual(short.titleLines, 1)
+        XCTAssertFalse(short.showsBadges)
+        // Small tiles are icon-only, by width or by height.
+        XCTAssertEqual(mapaTileTextLayout(frameSize: CGSize(width: 40, height: 160), hasBadges: false).titleLines, 0)
+        XCTAssertEqual(mapaTileTextLayout(frameSize: CGSize(width: 280, height: 36), hasBadges: false).titleLines, 0)
+        XCTAssertEqual(mapaTileTextLayout(frameSize: CGSize(width: 24, height: 20), hasBadges: false).maxTitleCharacters, 0)
+        // Character budget grows with width.
+        let narrow = mapaTileTextLayout(frameSize: CGSize(width: 100, height: 100), hasBadges: false)
+        XCTAssertLessThan(narrow.maxTitleCharacters, roomy.maxTitleCharacters)
+    }
+
+    func testTileTitleTruncatesInTheMiddleToBudget() {
+        let layout = mapaTileTextLayout(frameSize: CGSize(width: 120, height: 100), hasBadges: false)
+        let long = "750-CustomerComplaints_V2 - SAP Analytics Cloud - a very long story title indeed"
+        let shown = mapaTruncatedTileTitle(long, layout: layout)
+        XCTAssertNotNil(shown)
+        XCTAssertLessThanOrEqual(shown!.count, layout.maxTitleCharacters)
+        XCTAssertTrue(shown!.contains("\u{2026}"))
+        XCTAssertTrue(shown!.hasPrefix("750-Customer"))
+        XCTAssertTrue(shown!.hasSuffix("indeed"), "tail survives: same-prefix titles stay distinguishable")
+        // Short titles pass through untouched; whitespace collapses.
+        XCTAssertEqual(mapaTruncatedTileTitle("Inbox", layout: layout), "Inbox")
+        XCTAssertEqual(mapaTruncatedTileTitle("a\n  b\tc", layout: layout), "a b c")
+        // Icon-only tiles show nothing, whatever the title.
+        let tiny = mapaTileTextLayout(frameSize: CGSize(width: 40, height: 40), hasBadges: false)
+        XCTAssertNil(mapaTruncatedTileTitle(long, layout: tiny))
+        // Filter still matches the full title, not the truncated fragment.
+        let cards = [card("1", "Leclerc", tiles: [tile(1, "Helium", long)])]
+        XCTAssertEqual(mapaFilterCards(cards, query: "indeed").map(\.id), ["1"])
+    }
+
+    func testMonitorAssignmentDecisionAndDirection() {
+        XCTAssertEqual(mapaMonitorAssignmentDecision(currentKey: "0,0", targetKey: "0,0", monitorCount: 1),
+                       .singleDisplay)
+        XCTAssertEqual(mapaMonitorAssignmentDecision(currentKey: "0,0", targetKey: "1920,0", monitorCount: 1),
+                       .singleDisplay, "one display: graceful no-op, never a move")
+        XCTAssertEqual(mapaMonitorAssignmentDecision(currentKey: "0,0", targetKey: "0,0", monitorCount: 2),
+                       .alreadyThere)
+        XCTAssertEqual(mapaMonitorAssignmentDecision(currentKey: "0,0", targetKey: "1920,0", monitorCount: 2),
+                       .assign)
+
+        let left = MapaMonitorInfo(key: "0,0", name: "Built-in",
+                                   frame: CGRect(x: 0, y: 0, width: 1512, height: 982), isMain: true)
+        let right = MapaMonitorInfo(key: "1512,0", name: "External",
+                                    frame: CGRect(x: 1512, y: 0, width: 2560, height: 1440), isMain: false)
+        let above = MapaMonitorInfo(key: "0,-982", name: "Above",
+                                    frame: CGRect(x: 0, y: -982, width: 1512, height: 982), isMain: false)
+        let monitors = [left, right, above]
+        XCTAssertEqual(mapaMonitorInDirection(from: "0,0", dx: 1, dy: 0, monitors: monitors)?.key, "1512,0")
+        XCTAssertEqual(mapaMonitorInDirection(from: "1512,0", dx: -1, dy: 0, monitors: monitors)?.key, "0,0")
+        XCTAssertEqual(mapaMonitorInDirection(from: "0,0", dx: 0, dy: -1, monitors: monitors)?.key, "0,-982")
+        XCTAssertNil(mapaMonitorInDirection(from: "0,0", dx: -1, dy: 0, monitors: monitors), "no wrap at the edge")
+        XCTAssertNil(mapaMonitorInDirection(from: "0,0", dx: 0, dy: 1, monitors: monitors))
+        XCTAssertNil(mapaMonitorInDirection(from: "0,0", dx: 1, dy: 0, monitors: [left]), "single display")
+        XCTAssertNil(mapaMonitorInDirection(from: "gone", dx: 1, dy: 0, monitors: monitors))
+    }
+
     func testTopContentInsetClearsNotchAndMenuBar() {
         // Notched MacBook: visible frame starts below the notch-height
         // menu bar. External display: menu bar only. Auto-hidden: zero.
@@ -305,6 +374,13 @@ final class MapaTest: XCTestCase {
         XCTAssertEqual(mapaTopContentInset(monitorTop: 0, visibleTop: 25), 25)
         XCTAssertEqual(mapaTopContentInset(monitorTop: 0, visibleTop: 0), 0)
         XCTAssertEqual(mapaTopContentInset(monitorTop: 100, visibleTop: 90), 0, "never negative")
+        // Menu bar auto-hidden: visible frame starts at the top, but the
+        // reveal strip is still reserved so it cannot land on the header.
+        XCTAssertEqual(mapaTopContentInset(monitorTop: 0, visibleTop: 0, menuBarHeight: 28), 28)
+        // Notch taller than the menu bar: the visible frame wins.
+        XCTAssertEqual(mapaTopContentInset(monitorTop: 0, visibleTop: 38, menuBarHeight: 28), 38)
+        // Scaled resolution (points, not pixels): same arithmetic.
+        XCTAssertEqual(mapaTopContentInset(monitorTop: 0, visibleTop: 19, menuBarHeight: 14), 19)
     }
 
     func testSidebarPanelsNeverShow() {
@@ -356,5 +432,83 @@ final class MapaNewWorkspaceTest: WorkspaceTestCase {
         XCTAssertNotNil(Workspace.existing(byName: move.workspaceName),
                         "a workspace that gained other windows is not evicted by undo")
         XCTAssertEqual(joined.nodeWorkspace?.name, move.workspaceName)
+    }
+}
+
+
+/// Explicit show-on-display against the live tree, two displays.
+@MainActor
+final class MapaMonitorAssignmentTest: WorkspaceTestCase {
+    private func twoDisplays() -> (main: TestMonitor, external: TestMonitor) {
+        let main = TestMonitor(monitorAppKitNsScreenScreensId: 1, name: "Built-in",
+                               rect: Rect(topLeftX: 0, topLeftY: 0, width: 1512, height: 982),
+                               visibleRect: Rect(topLeftX: 0, topLeftY: 38, width: 1512, height: 944),
+                               isMain: true)
+        let external = TestMonitor(monitorAppKitNsScreenScreensId: 2, name: "External",
+                                   rect: Rect(topLeftX: 1512, topLeftY: 0, width: 2560, height: 1440),
+                                   visibleRect: Rect(topLeftX: 1512, topLeftY: 25, width: 2560, height: 1415),
+                                   isMain: false)
+        setMonitorsForTests([main, external])
+        return (main, external)
+    }
+
+    func testShowVisibleWorkspaceOnExternalAndUndo() throws {
+        let (main, external) = twoDisplays()
+        let mine = Workspace.get(byName: "mapa-mine")
+        let other = Workspace.get(byName: "mapa-other")
+        XCTAssertTrue(main.setActiveWorkspace(mine))
+        XCTAssertTrue(external.setActiveWorkspace(other))
+        XCTAssertTrue(mine.focusWorkspace())
+
+        guard case .assigned(let entry) = mapaShowWorkspaceOnMonitor(mine, target: external) else {
+            return XCTFail("explicit choice shows the workspace on the external display")
+        }
+        XCTAssertTrue(external.activeWorkspace === mine)
+        XCTAssertTrue(main.activeWorkspace !== mine, "source display keeps a workspace")
+        XCTAssertFalse(other.isVisible, "displaced workspace becomes an ordinary hidden space")
+
+        XCTAssertTrue(entry.undo())
+        XCTAssertTrue(main.activeWorkspace === mine, "undo returns it to its display")
+        XCTAssertTrue(external.activeWorkspace === other, "undo shows the displaced workspace again")
+    }
+
+    func testShowHiddenWorkspaceOnExternalAndUndoHidesAgain() throws {
+        let (main, external) = twoDisplays()
+        let shown = Workspace.get(byName: "mapa-shown")
+        let hidden = Workspace.get(byName: "mapa-hidden")
+        let other = Workspace.get(byName: "mapa-other2")
+        XCTAssertTrue(main.setActiveWorkspace(shown))
+        XCTAssertTrue(external.setActiveWorkspace(other))
+        hidden.seedMonitorIfNeeded(main)
+        XCTAssertFalse(hidden.isVisible)
+
+        guard case .assigned(let entry) = mapaShowWorkspaceOnMonitor(hidden, target: external) else {
+            return XCTFail("hidden workspace can be chosen for the external display")
+        }
+        XCTAssertTrue(external.activeWorkspace === hidden)
+        XCTAssertTrue(main.activeWorkspace === shown, "main display is untouched")
+
+        XCTAssertTrue(entry.undo())
+        XCTAssertFalse(hidden.isVisible, "undo hides it again")
+        XCTAssertTrue(external.activeWorkspace === other)
+        XCTAssertEqual(hidden.preferredMonitorPoint, main.rect.topLeftCorner)
+    }
+
+    func testAlreadyThereAndForceAssignedAreRefusedWithoutChanges() {
+        let (main, external) = twoDisplays()
+        let mine = Workspace.get(byName: "mapa-mine2")
+        XCTAssertTrue(external.setActiveWorkspace(mine))
+        guard case .alreadyThere = mapaShowWorkspaceOnMonitor(mine, target: external) else {
+            return XCTFail("already showing there is a no-op")
+        }
+        XCTAssertTrue(external.activeWorkspace === mine)
+
+        config.workspaceToMonitorForceAssignment["mapa-forced"] = [.sequenceNumber(2)]
+        let forced = Workspace.get(byName: "mapa-forced")
+        XCTAssertTrue(external.setActiveWorkspace(forced))
+        guard case .refusedForceAssigned = mapaShowWorkspaceOnMonitor(forced, target: main) else {
+            return XCTFail("force-assigned workspace refuses other displays")
+        }
+        XCTAssertTrue(external.activeWorkspace === forced, "refusal changes nothing")
     }
 }

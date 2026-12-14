@@ -30,7 +30,7 @@ func buildMapaCards() async -> [MapaWorkspaceCard] {
             id: workspace.name,
             displayName: workspaceDisplayName(workspace.name),
             monitorName: monitors.count > 1 ? monitor.name : "",
-            monitorKey: "\(monitor.rect.topLeftCorner.x),\(monitor.rect.topLeftCorner.y)",
+            monitorKey: mapaMonitorKey(monitor),
             isFocused: workspace === focusedWorkspace,
             isVisible: workspace.isVisible,
             tiles: tiles,
@@ -59,4 +59,26 @@ private func makeMapaTile(_ window: Window, focusedWindowId: UInt32?, minimized:
         isMinimized: minimized,
         tabCount: tabCount,
     )
+}
+
+/// Card/display join key: the display's top-left corner, the same
+/// identity viewports use, stable across a Mapa session.
+@MainActor
+func mapaMonitorKey(_ monitor: Monitor) -> String {
+    "\(monitor.rect.topLeftCorner.x),\(monitor.rect.topLeftCorner.y)"
+}
+
+/// Connected displays for the explicit show-on-display choice, in the
+/// same sorted order the cards group by.
+@MainActor
+func buildMapaMonitors() -> [MapaMonitorInfo] {
+    sortedMonitors.map { monitor in
+        MapaMonitorInfo(
+            key: mapaMonitorKey(monitor),
+            name: monitor.name,
+            frame: CGRect(x: monitor.rect.topLeftX, y: monitor.rect.topLeftY,
+                          width: monitor.rect.width, height: monitor.rect.height),
+            isMain: monitor.isMain,
+        )
+    }
 }

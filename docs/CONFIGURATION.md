@@ -119,10 +119,24 @@ filtering, when the ghost card is hidden) —
 Shift+arrows reorder the selected space. Cmd+Z undoes the last
 reorganize action of the Mapa session (move, reorder, create, close,
 rename; undoing a drop on "+" returns the window and removes the
-created workspace once it is empty again). The Mapa background is
-fullscreen, but its content insets below the display's visible frame,
-so the header clears the notch on a notched MacBook and only the menu
-bar on an external display. Opening glides in on the WindowMotion spring, following
+created workspace once it is empty again).
+
+Which workspace shows on which display is an explicit choice, never a
+side effect of selecting: the display button on a card, dragging a card
+onto another display's name, or Cmd+Option+arrows shows that workspace
+on the chosen display (the display it leaves keeps a workspace, the
+displaced one becomes an ordinary hidden space, Cmd+Z returns both).
+With one display connected these are graceful no-ops, and a workspace
+pinned by `[workspace-to-monitor-force-assignment]` refuses other
+displays. Window titles inside the rectangles are budgeted to the
+rectangle (two lines, one line, or icon-only when small, middle
+truncation so same-prefix titles stay distinguishable); the full title
+is in the tooltip, the selection line under the search field, and
+VoiceOver, and filtering always matches the full title. The Mapa
+background is fullscreen, but its content insets below the display's
+visible frame, so the header clears the notch on a notched MacBook and
+only the menu bar on an external display — including the auto-hide
+reveal strip when the menu bar hides. Opening glides in on the WindowMotion spring, following
 `[animations]` and Reduce Motion; closing is instant. Color follows the shared
 chrome theme: root `accent-color` (or the system accent) plus
 `chrome-style` surface settings.

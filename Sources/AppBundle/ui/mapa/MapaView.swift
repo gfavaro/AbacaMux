@@ -99,6 +99,7 @@ struct MapaActions {
     var moveWindow: @MainActor (UInt32, Int, MapaDropTarget) -> Void = { _, _, _ in }
     var moveWindowToNewWorkspace: @MainActor (UInt32, Int) -> Void = { _, _ in }
     var reorder: @MainActor (String, String?) -> Void = { _, _ in }
+    var assignMonitor: @MainActor (String, String) -> Void = { _, _ in }
     var create: @MainActor () -> Void = {}
     var close: @MainActor (String) -> Void = { _ in }
     var undo: @MainActor () -> Void = {}
@@ -125,6 +126,15 @@ private struct MapaTileFramesKey: PreferenceKey {
 
 /// Frame of the dashed "+" ghost card, a drop target while dragging a
 /// window: dropping there creates a new workspace holding it.
+/// Frames of the display-group headers: dropping a dragged card on
+/// another display's header shows that workspace there.
+private struct MapaMonitorFramesKey: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
 private struct MapaNewWorkspaceFrameKey: PreferenceKey {
     static let defaultValue: CGRect? = nil
     static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
@@ -144,6 +154,7 @@ struct MapaView: View {
     @State private var newWorkspaceFrame: CGRect?
     @State private var draggingWindow: (tile: MapaWindowTile, cardId: String, location: CGPoint)?
     @State private var draggingCard: (cardId: String, location: CGPoint)?
+    @State private var monitorFrames: [String: CGRect] = [:]
 
     private var orderedCardFrames: [(id: String, frame: CGRect)] {
         model.filteredCards.compactMap { card in cardFrames[card.id].map { (card.id, $0) } }
@@ -165,6 +176,19 @@ struct MapaView: View {
 
     private var isNewWorkspaceDropTarget: Bool { dropDestination == .newWorkspace }
 
+    /// Display group whose header the dragged card is over, when it is
+    /// not the card's own display: dropping there shows it on that
+    /// display instead of reordering.
+    private var monitorDropTarget: MapaMonitorInfo? {
+        guard let draggingCard,
+              let card = model.cards.first(where: { $0.id == draggingCard.cardId })
+        else { return nil }
+        return model.monitors.first { monitor in
+            monitor.key != card.monitorKey
+                && monitorFrames[monitor.key]?.contains(draggingCard.location) == true
+        }
+    }
+
     private var reorderTarget: (targetId: String, placeAfter: Bool)? {
         guard let draggingCard else { return nil }
         return mapaReorderTarget(at: draggingCard.location,
@@ -177,6 +201,7 @@ struct MapaView: View {
         ZStack(alignment: .topLeading) {
             VStack(spacing: SpacingToken.l) {
                 header
+                selectionBar
                 if let status = model.statusMessage {
                     statusBar(status)
                 }
@@ -191,10 +216,7 @@ struct MapaView: View {
                             ForEach(mapaCardsByMonitor(filtered), id: \.monitorKey) { group in
                                 VStack(alignment: .leading, spacing: SpacingToken.s) {
                                     if !group.monitorName.isEmpty {
-                                        Text(group.monitorName)
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(.secondary)
-                                            .textCase(.uppercase)
+                                        monitorGroupHeader(group)
                                     }
                                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 300, maximum: 420), spacing: SpacingToken.l)],
                                               alignment: .leading, spacing: SpacingToken.l) {
@@ -218,6 +240,7 @@ struct MapaView: View {
         .onPreferenceChange(MapaCardFramesKey.self) { cardFrames = $0 }
         .onPreferenceChange(MapaTileFramesKey.self) { tileFrames = $0 }
         .onPreferenceChange(MapaNewWorkspaceFrameKey.self) { newWorkspaceFrame = $0 }
+        .onPreferenceChange(MapaMonitorFramesKey.self) { monitorFrames = $0 }
         // Background stays fullscreen; content starts below the visible
         // frame's top (menu bar / notch on a notched MacBook, menu bar
         // only on an external display).
@@ -266,9 +289,87 @@ struct MapaView: View {
                 .help("Undo \(undoDescription) (⌘Z)")
             }
             Spacer()
-            Text("←→↑↓ select · ↩ open · tab window · ⌘R rename · drag reorganizes (onto + = new workspace) · ⇧←→ reorder · ⌥←→ move window (past last card = new) · ⌘N new · ⌘⌫ close · ⌘Z undo · esc close")
+            Text("←→↑↓ select · ↩ open · tab window · ⌘R rename · drag reorganizes (onto + = new, onto display name = show there) · ⇧←→ reorder · ⌥←→ move window · ⌘⌥←→ show on display · ⌘N new · ⌘⌫ close · ⌘Z undo · esc")
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
+    }
+
+    /// Fixed-height line naming the current selection in full: the
+    /// Tab-selected/searched window's complete title (tiles truncate),
+    /// else the selected workspace and its display. Always present, so
+    /// nothing below shifts when the selection changes.
+    private var selectionBar: some View {
+        HStack(spacing: SpacingToken.s) {
+            if let tile = model.enterTile {
+                Image(systemName: "macwindow").foregroundStyle(.secondary)
+                Text("\(tile.appName) — \(tile.title)")
+                    .lineLimit(1).truncationMode(.tail)
+                    .help("\(tile.appName): \(tile.title)")
+            } else if let card = model.selectedCard {
+                Circle()
+                    .fill(card.isFocused ? mapaAccentColor : Color.secondary.opacity(0.35))
+                    .frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
+                Text(selectionSummary(card))
+                    .lineLimit(1).truncationMode(.tail)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .font(.callout)
+        .frame(height: 20)
+        .accessibilityHidden(model.enterTile == nil)
+    }
+
+    private func selectionSummary(_ card: MapaWorkspaceCard) -> String {
+        let windows = "\(card.tiles.count) \(card.tiles.count == 1 ? "window" : "windows")"
+        guard model.monitors.count > 1, !card.monitorName.isEmpty else {
+            return "\(card.displayName) · \(windows)"
+        }
+        return "\(card.displayName) · \(card.monitorName) · \(windows)"
+    }
+
+    /// Display group header; while a card drags, other displays' headers
+    /// become drop targets ("show this workspace here") and say so.
+    private func monitorGroupHeader(
+        _ group: (monitorKey: String, monitorName: String, cards: [MapaWorkspaceCard])
+    ) -> some View {
+        let isTarget = monitorDropTarget?.key == group.monitorKey
+        let draggingOtherCard = draggingCard != nil && !isTarget
+            && model.cards.first(where: { $0.id == draggingCard?.cardId })?.monitorKey != group.monitorKey
+        return HStack(spacing: SpacingToken.s) {
+            Image(systemName: "display").font(.caption)
+            Text(group.monitorName)
+                .font(.caption.weight(.semibold))
+                .textCase(.uppercase)
+            if isTarget || draggingOtherCard {
+                Text(isTarget ? "Release to show here" : "Drop a card here to show it on this display")
+                    .font(.caption)
+            }
+            Spacer()
+        }
+        .foregroundStyle(isTarget ? mapaAccentColor : .secondary)
+        .padding(.horizontal, SpacingToken.s)
+        .frame(minHeight: 28)
+        .background {
+            if isTarget || draggingOtherCard {
+                RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
+                    .fill(mapaAccentColor.opacity(isTarget ? 0.18 : 0.06))
+            }
+        }
+        .overlay {
+            if isTarget {
+                RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
+                    .strokeBorder(mapaAccentColor, lineWidth: 1.5)
+            }
+        }
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: MapaMonitorFramesKey.self,
+                                       value: [group.monitorKey: proxy.frame(in: .named("mapa"))])
+            }
+        }
+        .accessibilityLabel("Display \(group.monitorName)")
     }
 
     private func statusBar(_ status: String) -> some View {
@@ -370,7 +471,7 @@ struct MapaView: View {
         } else if let draggingCard {
             dragChip(
                 title: model.cards.first(where: { $0.id == draggingCard.cardId })?.displayName ?? draggingCard.cardId,
-                subtitle: reorderTarget.map { target in
+                subtitle: monitorDropTarget.map { "Show on \($0.name)" } ?? reorderTarget.map { target in
                     let name = model.cards.first(where: { $0.id == target.targetId })?.displayName ?? target.targetId
                     return target.placeAfter ? "After \(name)" : "Before \(name)"
                 },
@@ -380,7 +481,7 @@ struct MapaView: View {
 
     private func dragChip(title: String, subtitle: String?, location: CGPoint) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.callout.weight(.semibold)).lineLimit(1)
+            Text(title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
             if let subtitle {
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -488,6 +589,26 @@ struct MapaView: View {
                 .accessibilityLabel("Rename \(card.displayName)")
             }
             Spacer()
+            if model.monitors.count > 1 {
+                Menu {
+                    ForEach(model.monitors) { monitor in
+                        Button {
+                            actions.assignMonitor(card.id, monitor.key)
+                        } label: {
+                            Label(monitor.name,
+                                  systemImage: monitor.key == card.monitorKey ? "checkmark" : "display")
+                        }
+                        .disabled(monitor.key == card.monitorKey)
+                    }
+                } label: {
+                    Image(systemName: "display").font(.caption)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .foregroundStyle(.secondary)
+                .help("Show this workspace on a display (⌘⌥arrows, or drag the card onto a display name)")
+                .accessibilityLabel("Show \(card.displayName) on a display, currently \(card.monitorName)")
+            }
             Text("\(card.tiles.count) \(card.tiles.count == 1 ? "window" : "windows")")
                 .font(.caption).foregroundStyle(.secondary)
             Button {
@@ -510,6 +631,15 @@ struct MapaView: View {
                 }
                 .onEnded { value in
                     defer { draggingCard = nil }
+                    // Onto another display's header: show it there.
+                    // Anywhere else on cards: reorder, as before.
+                    if let monitor = model.monitors.first(where: { monitor in
+                        monitor.key != card.monitorKey
+                            && monitorFrames[monitor.key]?.contains(value.location) == true
+                    }) {
+                        actions.assignMonitor(card.id, monitor.key)
+                        return
+                    }
                     guard let target = mapaReorderTarget(at: value.location,
                                                          cardFrames: orderedCardFrames,
                                                          draggingId: card.id)
@@ -555,30 +685,45 @@ struct MapaView: View {
 
     private func tileView(_ tile: MapaWindowTile, in frame: CGRect, card: MapaWorkspaceCard, cardSelected: Bool) -> some View {
         let isEnterTarget = cardSelected && model.enterTile?.id == tile.id
+        // Text budget from the rectangle itself: long titles truncate
+        // in the middle to a character cap, small tiles go icon-only,
+        // and the content is clipped to the rectangle — nothing spills
+        // over neighbours. Full title: tooltip, selection bar, VoiceOver.
+        let layout = mapaTileTextLayout(
+            frameSize: frame.size,
+            hasBadges: tile.isFloating || tile.isMinimized || tile.tabCount > 1)
         return VStack(spacing: SpacingToken.xxs) {
             if let icon = tile.icon {
                 Image(nsImage: icon).resizable()
-                    .frame(width: min(36, max(16, frame.height * 0.4)),
-                           height: min(36, max(16, frame.height * 0.4)))
+                    .frame(width: layout.iconSize, height: layout.iconSize)
                     .accessibilityHidden(true)
             } else {
-                Image(systemName: "macwindow").accessibilityHidden(true)
+                Image(systemName: "macwindow")
+                    .font(.system(size: layout.iconSize * 0.8))
+                    .accessibilityHidden(true)
             }
-            if frame.height > 52 {
-                Text(tile.title)
+            if let displayedTitle = mapaTruncatedTileTitle(tile.title, layout: layout) {
+                Text(displayedTitle)
                     .font(.system(size: TypographyToken.footnote))
-                    .lineLimit(2)
+                    .lineLimit(layout.titleLines)
                     .multilineTextAlignment(.center)
                     .truncationMode(.middle)
+                    .frame(maxWidth: max(0, frame.width - 8),
+                           minHeight: CGFloat(layout.titleLines) * 14,
+                           alignment: .top)
             }
-            HStack(spacing: SpacingToken.xs) {
-                if tile.isFloating { badge("floating") }
-                if tile.isMinimized { badge("minimized") }
-                if tile.tabCount > 1 { badge("\(tile.tabCount) tabs") }
+            if layout.showsBadges {
+                HStack(spacing: SpacingToken.xs) {
+                    if tile.isFloating { badge("floating") }
+                    if tile.isMinimized { badge("minimized") }
+                    if tile.tabCount > 1 { badge("\(tile.tabCount) tabs") }
+                }
+                .lineLimit(1)
             }
         }
         .padding(SpacingToken.xs)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(width: frame.width, height: frame.height)
+        .clipped()
         .background {
             RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
                 .fill(Color.primary.opacity(tile.isFocused ? GlassToken.fillHover : GlassToken.fillResting))
@@ -629,7 +774,7 @@ struct MapaView: View {
                             actions.moveWindow(tile.id, tile.tabCount, target)
                     }
                 })
-        .help(tile.isMinimized ? "Minimized window" : "Drag to another workspace, or onto + for a new one · Tab selects, ⌥arrows move")
+        .help("\(tile.appName): \(tile.title)\(tile.isMinimized ? " (minimized)" : "")\nDrag to another workspace, or onto + for a new one · Tab selects, ⌥arrows move")
         .accessibilityLabel("\(tile.appName): \(tile.title)\(tile.isFocused ? ", focused" : "")\(tile.isMinimized ? ", minimized" : "")")
     }
 

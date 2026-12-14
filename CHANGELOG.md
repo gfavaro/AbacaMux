@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Mapa phase 3: window titles inside the schematic rectangles are now
+  budgeted to the rectangle (two lines, one line, or icon-only under
+  56x48pt, middle truncation, clipped; full title in the tooltip, the
+  new selection line, VoiceOver and filtering). Explicit display
+  choice inside the Mapa: a card's display menu, dragging a card onto
+  another display's name, or Cmd+Option+arrows shows that workspace on
+  the chosen display with Cmd+Z undo; single-display and
+  force-assigned workspaces are graceful no-ops, and ordinary
+  selection still never relocates a workspace. Mapa content also
+  reserves the menu-bar height when the menu bar auto-hides, so the
+  reveal strip cannot land on the search field.
+
 - Everforest app icon (A1 "Dwindle Mapa"): the active space as a tall sage
   tile with quiet cream neighbours and one gold dot on an Everforest dark
   squircle, replacing the colourful display artwork. Sources live in

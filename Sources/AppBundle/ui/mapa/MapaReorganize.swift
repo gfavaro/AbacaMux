@@ -159,6 +159,7 @@ extension MapaPanel {
 
     func reloadCards(selecting cardId: String?) async {
         guard isMapaActive else { return }
+        model.monitors = buildMapaMonitors()
         let cards = await loadCardsForReload()
         guard isMapaActive else { return }
         let tileBefore = model.selectedTileId
@@ -380,6 +381,38 @@ extension MapaPanel {
         }
     }
 
+    /// Explicit display choice: show the workspace on the chosen
+    /// display. This is the one Mapa action that relocates a workspace
+    /// between displays, and only ever on the user's say-so (display
+    /// menu, drag onto a display group, Cmd+Option+arrows) — ordinary
+    /// selection keeps ownership. Single display / already there /
+    /// force-assigned elsewhere are graceful no-ops with a status line,
+    /// never a silent move. Cmd+Z returns it.
+    func assignMapaWorkspace(cardId: String, monitorKey: String) {
+        let displayName = model.cards.first(where: { $0.id == cardId })?.displayName ?? cardId
+        guard let target = sortedMonitors.first(where: { mapaMonitorKey($0) == monitorKey }) else {
+            model.statusMessage = "That display is no longer connected."
+            return
+        }
+        performMapaMutation(description: "Showing \(displayName) on \(target.name)",
+                            selectCardId: cardId) { [weak self] in
+            guard let workspace = Workspace.existing(byName: cardId) else { return nil }
+            switch mapaShowWorkspaceOnMonitor(workspace, target: target) {
+                case .assigned(let entry):
+                    return entry
+                case .alreadyThere:
+                    self?.model.statusMessage = "\(displayName) is already on \(target.name)."
+                    return nil
+                case .refusedForceAssigned(let assignedName):
+                    self?.model.statusMessage = "\(displayName) is assigned to \(assignedName) in Settings, so it stays there."
+                    return nil
+                case .unavailable:
+                    self?.model.statusMessage = "Could not show \(displayName) on \(target.name)."
+                    return nil
+            }
+        }
+    }
+
     func renameMapaWorkspace(cardId: String, displayName: String) {
         let previousLabel = config.workspaceSidebar.workspaceLabels[cardId]
         let previousDisplay = model.cards.first(where: { $0.id == cardId })?.displayName ?? cardId
@@ -462,4 +495,66 @@ func mapaMoveWindowToNewWorkspace(sourceWindow: Window, tabCount: Int) -> MapaNe
         return node.nodeWorkspace?.name == sourceWorkspaceName
     }
     return MapaNewWorkspaceMove(workspaceName: createdName, undoEntry: undoEntry)
+}
+
+// MARK: - Explicit show-on-display
+
+enum MapaShowOnMonitorOutcome {
+    case assigned(MapaUndoEntry)
+    case alreadyThere
+    /// Configuration pins the workspace to another display; refused
+    /// without changes, as everywhere else.
+    case refusedForceAssigned(String)
+    case unavailable
+}
+
+/// Shows `workspace` on `target` — the explicit-move primitive the
+/// sidebar's Move to Display and the move-workspace-to-monitor command
+/// already use, so the source display keeps a workspace and the
+/// displaced one becomes an ordinary hidden space. Undo restores the
+/// exact prior arrangement: a visible workspace returns to its display
+/// and the displaced one shows again; a hidden workspace hides again
+/// (the displaced one returns) with its preferred display restored.
+@MainActor
+func mapaShowWorkspaceOnMonitor(_ workspace: Workspace, target: Monitor) -> MapaShowOnMonitorOutcome {
+    let targetPoint = target.rect.topLeftCorner
+    if workspace.visibleMonitor?.rect.topLeftCorner == targetPoint {
+        return .alreadyThere
+    }
+    if isAssignedElsewhere(workspace.name, than: target) {
+        return .refusedForceAssigned(workspace.forceAssignedMonitor?.name ?? "another display")
+    }
+    let workspaceName = workspace.name
+    let wasVisible = workspace.isVisible
+    let sourcePoint = workspace.workspaceMonitor.rect.topLeftCorner
+    let preferredPointBefore = workspace.preferredMonitorPoint
+    let displacedName = Workspace.all.first {
+        $0 !== workspace && $0.visibleMonitor?.rect.topLeftCorner == targetPoint
+    }?.name
+    guard activateWorkspaceOnMonitorPreservingSourceViewport(workspace, targetMonitor: target) else {
+        return .unavailable
+    }
+    let entry = MapaUndoEntry(description: "show \(workspaceDisplayName(workspaceName)) back") {
+        guard let workspace = Workspace.existing(byName: workspaceName),
+              let target = sortedMonitors.first(where: { $0.rect.topLeftCorner == targetPoint })
+        else { return false }
+        let displaced = displacedName.flatMap { Workspace.existing(byName: $0) }
+        if wasVisible {
+            guard let source = sortedMonitors.first(where: { $0.rect.topLeftCorner == sourcePoint }),
+                  activateWorkspaceOnMonitorPreservingSourceViewport(workspace, targetMonitor: source)
+            else { return false }
+            if let displaced, !displaced.isVisible {
+                _ = activateWorkspaceOnMonitorPreservingSourceViewport(displaced, targetMonitor: target)
+            }
+            return workspace.visibleMonitor?.rect.topLeftCorner == sourcePoint
+        }
+        if let displaced {
+            _ = activateWorkspaceOnMonitorPreservingSourceViewport(displaced, targetMonitor: target)
+        }
+        // Reconciliation may have reset the preference while it hid;
+        // restore the exact prior one last.
+        workspace.preferredMonitorPoint = preferredPointBefore
+        return !workspace.isVisible
+    }
+    return .assigned(entry)
 }

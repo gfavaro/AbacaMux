@@ -53,6 +53,7 @@ final class MapaPanel: NSPanelHud {
         let cards = await loadCards()
         guard isMapaActive else { return }
         model.cards = cards
+        model.monitors = buildMapaMonitors()
         model.query = ""
         model.selectedTileId = nil
         model.renamingCardId = nil
@@ -66,8 +67,15 @@ final class MapaPanel: NSPanelHud {
         // background covers the notch/menu-bar strip; content insets
         // below the visible frame so nothing hides under the notch.
         let monitor = focus.workspace.workspaceMonitor
-        model.topContentInset = mapaTopContentInset(monitorTop: monitor.rect.topLeftY,
-                                                    visibleTop: monitor.visibleRect.topLeftY)
+        // Reserve the menu-bar height even when it auto-hides (visible
+        // frame then starts at the top): the reveal strip must not land
+        // on the search field. 28pt fallback, as the retired sidebar
+        // reserved, when the system reports no height.
+        let menuBarHeight = NSApp.mainMenu?.menuBarHeight ?? 0
+        model.topContentInset = mapaTopContentInset(
+            monitorTop: monitor.rect.topLeftY,
+            visibleTop: monitor.visibleRect.topLeftY,
+            menuBarHeight: menuBarHeight > 0 ? menuBarHeight : 28)
         let monitorRect = monitor.rect
         setFrame(
             NSRect(x: monitorRect.topLeftX,
@@ -91,6 +99,9 @@ final class MapaPanel: NSPanelHud {
                 },
                 reorder: { [weak self] cardId, before in
                     self?.reorderMapaWorkspace(cardId: cardId, before: before)
+                },
+                assignMonitor: { [weak self] cardId, monitorKey in
+                    self?.assignMapaWorkspace(cardId: cardId, monitorKey: monitorKey)
                 },
                 create: { [weak self] in self?.createMapaWorkspace() },
                 close: { [weak self] cardId in self?.closeMapaWorkspace(cardId: cardId) },
@@ -209,6 +220,7 @@ final class MapaPanel: NSPanelHud {
     }
 
     /// Reorganize keyboard equivalents: Cmd+Z undo, Cmd+N new space,
+    /// Cmd+Option+arrows show the selected space on the display that way,
     /// Cmd+Backspace close, Shift+arrows reorder the selected space,
     /// Option+arrows move the Tab-selected window to the adjacent card —
     /// Option+Right past the last card or Option+Down from the last row
@@ -232,6 +244,23 @@ final class MapaPanel: NSPanelHud {
         }
         let arrows: [UInt16: (dx: Int, dy: Int)] = [123: (-1, 0), 124: (1, 0), 126: (0, -1), 125: (0, 1)]
         guard let arrow = arrows[event.keyCode], let card = model.selectedCard else { return false }
+        if flags == [.command, .option] {
+            // Explicit display choice for the selected workspace. No
+            // wrap and no auto-move: edge/single-display are status
+            // lines, not silent relocations.
+            guard model.monitors.count > 1 else {
+                model.statusMessage = "Only one display is connected; \(card.displayName) stays here."
+                return true
+            }
+            guard let target = mapaMonitorInDirection(from: card.monitorKey,
+                                                      dx: arrow.dx, dy: arrow.dy,
+                                                      monitors: model.monitors) else {
+                model.statusMessage = "No display in that direction."
+                return true
+            }
+            assignMapaWorkspace(cardId: card.id, monitorKey: target.key)
+            return true
+        }
         if flags == [.shift] {
             reorderMapaWorkspace(cardId: card.id, by: arrow.dx + arrow.dy)
             return true

@@ -31,6 +31,69 @@ struct MapaWorkspaceCard: Identifiable {
     var tiles: [MapaWindowTile]
 }
 
+/// One connected display the Mapa can show workspaces on. `key` matches
+/// `MapaWorkspaceCard.monitorKey` (the display's top-left corner), so a
+/// card and its display group join without a second identity scheme.
+struct MapaMonitorInfo: Identifiable, Equatable {
+    let key: String
+    let name: String
+    let frame: CGRect
+    let isMain: Bool
+    var id: String { key }
+}
+
+/// How much text a schematic window rectangle can carry. Pure geometry:
+/// the tile view renders exactly this, clipped to the rectangle, so a
+/// long title can never spill over neighbours or shift the layout.
+struct MapaTileTextLayout: Equatable {
+    let iconSize: CGFloat
+    /// 0 hides the title (icon only); the full title stays in the
+    /// tooltip, the selection bar and the VoiceOver label.
+    let titleLines: Int
+    let showsBadges: Bool
+    /// Character budget across all title lines at the footnote size.
+    let maxTitleCharacters: Int
+}
+
+/// Title budget scaled to the rectangle: wide/tall tiles get two lines,
+/// short ones one, and tiles under 56x48pt are icon-only — a truncated
+/// fragment that small reads as noise, and the icon already identifies
+/// the app. Badges (floating/minimized/tabs) need real room too.
+func mapaTileTextLayout(frameSize: CGSize, hasBadges: Bool) -> MapaTileTextLayout {
+    let width = max(0, frameSize.width)
+    let height = max(0, frameSize.height)
+    // Footnote (11pt) averages ~5.5pt per character; padding is 4pt/side.
+    let charactersPerLine = max(4, Int((width - 8) / 5.5))
+    if width < 56 || height < 48 {
+        return MapaTileTextLayout(iconSize: min(28, max(12, min(width, height) * 0.55)),
+                                  titleLines: 0, showsBadges: false, maxTitleCharacters: 0)
+    }
+    if width >= 64, height >= 78 {
+        return MapaTileTextLayout(iconSize: 24, titleLines: 2,
+                                  showsBadges: hasBadges && width >= 88 && height >= 98,
+                                  maxTitleCharacters: charactersPerLine * 2)
+    }
+    return MapaTileTextLayout(iconSize: 18, titleLines: 1, showsBadges: false,
+                              maxTitleCharacters: charactersPerLine)
+}
+
+/// The title as drawn inside the rectangle, or nil when the tile is
+/// icon-only. Middle truncation: window titles share long prefixes
+/// (paths, stories, documents), so keeping the tail distinguishes them
+/// where a tail ellipsis would leave identical fragments. Whitespace
+/// runs collapse so embedded newlines cannot break the line budget.
+/// Search/filter and VoiceOver always use the full, untouched title.
+func mapaTruncatedTileTitle(_ title: String, layout: MapaTileTextLayout) -> String? {
+    guard layout.titleLines > 0, layout.maxTitleCharacters > 0 else { return nil }
+    let collapsed = title.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    let characters = Array(collapsed)
+    guard characters.count > layout.maxTitleCharacters else { return collapsed }
+    let budget = layout.maxTitleCharacters - 1 // room for the ellipsis
+    let head = (budget * 3 + 4) / 5 // ~60% head, ~40% tail
+    let tail = budget - head
+    return String(characters.prefix(head)) + "\u{2026}" + String(characters.suffix(tail))
+}
+
 /// Filter fused from the palette: typing matches workspace name/label,
 /// app name or window title (fuzzy, same scorer the palette used).
 /// A card survives if it matches itself or any of its windows does.
@@ -114,6 +177,8 @@ final class MapaModel {
         didSet { if query != oldValue { selection = 0; selectedTileId = nil } }
     }
     var cards: [MapaWorkspaceCard] = []
+    /// Connected displays, for the explicit show-on-display choice.
+    var monitors: [MapaMonitorInfo] = []
     var selection = 0
     var columns = 3
     /// Explicitly Tab-selected window inside the selected card.
@@ -193,11 +258,53 @@ func mapaGlideProgress(elapsed: Double, baseline: Double) -> Double {
     return windowMotionSpringProgress(elapsed: elapsed, rate: windowMotionSpringRate(baselineDuration: baseline))
 }
 
+/// Whether an explicit show-on-display request does anything. Ordinary
+/// selection never moves a workspace; this is only for the deliberate
+/// Mapa choice (display menu, drag onto a display group, Cmd+Option+
+/// arrows), and it is a graceful no-op on a single display or when the
+/// workspace already shows there.
+enum MapaMonitorAssignmentDecision: Equatable {
+    case assign, alreadyThere, singleDisplay
+}
+
+func mapaMonitorAssignmentDecision(currentKey: String, targetKey: String,
+                                   monitorCount: Int) -> MapaMonitorAssignmentDecision {
+    if monitorCount < 2 { return .singleDisplay }
+    return currentKey == targetKey ? .alreadyThere : .assign
+}
+
+/// The display in a direction from the current one (Cmd+Option+arrows):
+/// nearest centre among displays whose centre lies that way, penalising
+/// sideways offset so a stacked pair does not steal a left/right move.
+/// Nil at the edge — no wrap, matching card navigation.
+func mapaMonitorInDirection(from currentKey: String, dx: Int, dy: Int,
+                            monitors: [MapaMonitorInfo]) -> MapaMonitorInfo? {
+    guard let current = monitors.first(where: { $0.key == currentKey }) else { return nil }
+    let origin = CGPoint(x: current.frame.midX, y: current.frame.midY)
+    return monitors
+        .filter { $0.key != currentKey }
+        .compactMap { monitor -> (MapaMonitorInfo, CGFloat)? in
+            let deltaX = monitor.frame.midX - origin.x
+            let deltaY = monitor.frame.midY - origin.y
+            let primary = dx != 0 ? deltaX * CGFloat(dx) : deltaY * CGFloat(dy)
+            let sideways = dx != 0 ? abs(deltaY) : abs(deltaX)
+            // 45-degree cone: a taller side-by-side display is not
+            // "below" just because its centre sits lower.
+            guard primary > sideways else { return nil }
+            return (monitor, primary + 2 * sideways)
+        }
+        .min { $0.1 < $1.1 }?.0
+}
+
 /// Notch/menu-bar clearance for Mapa content: how far the monitor's
 /// visible frame starts below its full frame. On a notched MacBook the
 /// visible frame already excludes the notch-height menu bar; on an
-/// external display it excludes only the menu bar (zero when it
-/// auto-hides). Never negative.
-func mapaTopContentInset(monitorTop: CGFloat, visibleTop: CGFloat) -> CGFloat {
-    max(0, visibleTop - monitorTop)
+/// external display it excludes only the menu bar. When the menu bar
+/// auto-hides the visible frame starts at the very top, so reserve the
+/// menu-bar height anyway: the reveal strip must not land on the search
+/// field. All values are points, so scaled resolutions need no special
+/// case. Never negative.
+func mapaTopContentInset(monitorTop: CGFloat, visibleTop: CGFloat,
+                         menuBarHeight: CGFloat = 0) -> CGFloat {
+    max(0, visibleTop - monitorTop, menuBarHeight)
 }
