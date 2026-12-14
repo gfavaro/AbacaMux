@@ -13,9 +13,51 @@ struct DiagnosticsReport {
     let hasError: Bool
 }
 
+/// What doctor found, distilled for cause hints. Pure input so the
+/// hint wording is testable without a live desktop.
+struct DoctorFindings {
+    var accessibilityTrusted = true
+    var configFileMissing = false
+    var configFileInvalid = false
+    var lastReloadFailed = false
+    var shortcutsUnavailable = false
+    var otherWindowManagers: [String] = []
+    var previousSessionEndedUncleanly = false
+}
+
+/// Likely causes and next steps for the failures doctor already
+/// detects, in the order a user should fix them. Empty when healthy:
+/// doctor stays quiet instead of inventing advice.
+func doctorCauseHints(_ findings: DoctorFindings) -> [String] {
+    var hints: [String] = []
+    if !findings.accessibilityTrusted {
+        hints.append("Accessibility is missing, so AbacaMux cannot read or move windows. Turn on AbacaMux in Privacy & Security › Accessibility. Screen Recording is never required. If AbacaMux is already listed and enabled, the grant is stale (signing identity changed): remove it, relaunch AbacaMux, and grant again.")
+    }
+    if findings.configFileInvalid {
+        hints.append("The config file on disk does not parse, so the running config was retained and your edits are not live. Fix the errors above, or restore the newest backup beside the config (winmux.toml.backup.1), then reload.")
+    }
+    if findings.lastReloadFailed {
+        hints.append("The last config reload failed and the previous config is still running. If you have since fixed the file, the next successful reload clears this; otherwise the reload error above names the offending line.")
+    }
+    if findings.configFileMissing {
+        hints.append("The config file is missing; the running config is retained in memory. Relaunching AbacaMux writes a starter config at the loaded path above, or restore your file there.")
+    }
+    if findings.shortcutsUnavailable {
+        hints.append("Side-filtered shortcuts, sequences or mode exit may be unavailable: the keyboard event tap could not be installed or was disabled (Secure Input from a password dialog, a stale binding, or another app holding the tap). Dismiss any password/auth dialog, check per-binding registration in Settings → Shortcuts, and reload the config.")
+    }
+    if !findings.otherWindowManagers.isEmpty {
+        hints.append("\(findings.otherWindowManagers.joined(separator: ", ")) is also moving windows; two managers fight over the same frames. Quit it (or AbacaMux) so only one manages windows.")
+    }
+    if findings.previousSessionEndedUncleanly {
+        hints.append("The previous AbacaMux session ended without a clean exit (crash, kill, or power loss); see the local diagnostic log above. Window recovery entries were kept, and the menu can restore original frames.")
+    }
+    return hints
+}
+
 @MainActor
 func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted()) async -> DiagnosticsReport {
     var hasError = false
+    var findings = DoctorFindings(accessibilityTrusted: accessibilityTrusted)
     let io = CmdIo(stdin: .emptyStdin)
     io.out("AbacaMux doctor — git \(gitShortHash)")
     io.out("")
@@ -23,10 +65,14 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted()) a
     io.out("Configuration:")
     io.out("  loaded: \(configUrl.path)")
     io.out("  active mode: \(activeMode ?? "none")")
+    findings.shortcutsUnavailable = TrayMenuModel.shared.shortcutHealth != .available
     io.out("  keyboard shortcuts: \(TrayMenuModel.shared.shortcutHealth == .available ? "available" : "WARNING — side-filtered shortcuts or mode exit may be unavailable")")
     io.out("  default root layout: \(config.defaultRootContainerLayout)")
     io.out("  enabled: \(TrayMenuModel.shared.isEnabled)")
     io.out("  crash recovery: \(WindowRecoveryController.shared.diagnosticSummary)")
+    io.out("  local diagnostic log: \(LocalDiagnosticLog.standardUrl.path) (local only, no telemetry)")
+    findings.previousSessionEndedUncleanly = DiagnosticLogRecorder.previousSessionEndedUncleanly == true
+    io.out("  previous session: \(DiagnosticLogRecorder.previousSessionEndedUncleanly.map { $0 ? "did not exit cleanly (crash, kill, or power loss)" : "ended cleanly" } ?? "unknown (no earlier session recorded)")")
     io.out("  workspace restoration: \(pendingRestartWindowCount) saved windows awaiting a unique match")
     pendingRestartSummaryLines().forEach { io.out($0) }
     let learned = MacWindow.allWindows.filter { !$0.learnedMinimum.isEmpty }
@@ -47,15 +93,17 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted()) a
         io.out(String(format: "  %@: n=%d p50=%.2fms p95=%.2fms max=%.2fms", kind, sorted.count, p50, p95, max))
     }
     if !FileManager.default.fileExists(atPath: configUrl.path) {
+        findings.configFileMissing = true
         io.out("  file validation: WARNING — file is missing; running config retained")
     } else {
         do {
             let text = try String(contentsOf: configUrl, encoding: .utf8)
             let (_, errors) = parseConfig(text)
-            if !errors.isEmpty { hasError = true }
+            if !errors.isEmpty { hasError = true; findings.configFileInvalid = true }
             io.out(errors.isEmpty ? "  file validation: valid" : "  file validation: ERROR (running config retained)\n" + errors.map(\.description).joined(separator: "\n"))
         } catch {
             hasError = true
+            findings.configFileInvalid = true
             io.out("  file validation: ERROR — unable to read file (running config retained): \(error.localizedDescription)")
         }
     }
@@ -67,11 +115,13 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted()) a
         // rejected and the running config retained, even if the file has
         // since been fixed (the next successful reload clears this).
         hasError = true
+        findings.lastReloadFailed = true
         io.out("  last reload error: \(error)")
     }
     io.out("")
 
     let conflicts = runningOtherWindowManagers()
+    findings.otherWindowManagers = conflicts
     io.out("Other window managers:")
     io.out(conflicts.isEmpty ? "  none detected" : conflicts.map { "  WARNING: \($0) is running; window management may conflict" }.joined(separator: "\n"))
     io.out("  macOS automatically rearranges Spaces: \(dockDiagnosticSetting("mru-spaces"))")
@@ -138,7 +188,7 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted()) a
 
     io.out("Window reachability:")
     let tracked = MacWindow.allWindows.sorted { $0.windowId < $1.windowId }
-    var findings: [WindowReachabilityFinding] = []
+    var reachabilityFindings: [WindowReachabilityFinding] = []
     var probedPids: [pid_t] = []
     var unresponsivePids: Set<pid_t> = []
     for window in tracked {
@@ -149,7 +199,7 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted()) a
             : await window.macApp.axWindowReachability(window.windowId)
         if case .unknown = reachability { unresponsivePids.insert(pid) }
         guard reachability != .reachable else { continue }
-        findings.append(WindowReachabilityFinding(windowId: window.windowId,
+        reachabilityFindings.append(WindowReachabilityFinding(windowId: window.windowId,
             appName: window.macApp.name ?? window.app.rawAppBundleId ?? String(pid),
             workspace: window.nodeWorkspace?.name, windowServerFrame: windowServerFrame(window.windowId),
             reachability: reachability, liveAppRegistered: MacApp.allAppsMap[pid].map { !$0.isRetired } ?? false))
@@ -164,7 +214,13 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted()) a
             axWindows: unresponsivePids.contains(pid) ? nil : ((try? await app?.probeAxWindows(limit: 12)) ?? []),
             windowServerWindows: serverWindows.filter { $0.pid == pid }.map(\.summary)))
     }
-    for line in windowReachabilityReport(trackedCount: tracked.count, findings: findings, details: details) { io.out(line) }
+    for line in windowReachabilityReport(trackedCount: tracked.count, findings: reachabilityFindings, details: details) { io.out(line) }
+    let hints = doctorCauseHints(findings)
+    if !hints.isEmpty {
+        io.out("")
+        io.out("Likely causes / next steps:")
+        for hint in hints { io.out("  - \(hint)") }
+    }
     return DiagnosticsReport(text: io.stdout.joined(separator: "\n"), hasError: hasError)
 }
 

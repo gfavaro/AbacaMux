@@ -3,9 +3,11 @@ import Common
 import Foundation
 
 @MainActor public func initAppBundle() {
+    DiagnosticLogRecorder.recordLaunch()
     Task {
         do { try await startAppBundle() }
         catch {
+            DiagnosticLogRecorder.record(event: "startup-failed", detail: String(describing: error))
             NSLog("AbacaMux startup failed: %@", String(describing: error))
             MessageModel.shared.message = Message(
                 description: "AbacaMux Startup Error",
@@ -28,6 +30,7 @@ import Foundation
             try migrateLegacyConfiguration(at: editable)
         }
     } catch {
+        DiagnosticLogRecorder.record(event: "config-bootstrap-failed", detail: error.localizedDescription)
         MessageModel.shared.message = Message(
             description: "Config Bootstrap Error",
             body: error.localizedDescription,

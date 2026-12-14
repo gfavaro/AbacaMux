@@ -84,6 +84,7 @@ private struct AppServerTerminationHandler: TerminationHandler {
                 NSLog("WinMux termination: %d windows could not be restored. Recovery entries were kept.", pending.count)
             }
             await toggleReleaseServerIfDebug(.on)
+            DiagnosticLogRecorder.recordCleanExit()
         }
     }
 }

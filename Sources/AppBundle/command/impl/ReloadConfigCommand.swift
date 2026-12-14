@@ -119,7 +119,10 @@ struct ReloadConfigCommand: Command {
             }
             result = true
         case .failure(let msg):
-            if !args.dryRun { lastConfigReloadError = msg }
+            if !args.dryRun {
+                lastConfigReloadError = msg
+                DiagnosticLogRecorder.record(event: "config-reload-failed", detail: msg)
+            }
             stdout.append(msg)
             if !args.dryRun { Logger(subsystem: winMuxAppId, category: "config").error("\(msg, privacy: .public)") }
             if !args.noGui && (!automatic || runtime.configuration.lastAutomaticNotification != msg) {

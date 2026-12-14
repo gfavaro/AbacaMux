@@ -90,3 +90,37 @@ final class DoctorCommandTest: XCTestCase {
         XCTAssertTrue(result.success)
     }
 }
+
+@MainActor
+final class DoctorCauseHintsTest: XCTestCase {
+    func testHealthyFindingsProduceNoHints() {
+        XCTAssertEqual(doctorCauseHints(DoctorFindings()), [])
+    }
+
+    func testEachFailureClassGetsAnActionableHint() {
+        var findings = DoctorFindings()
+        findings.accessibilityTrusted = false
+        findings.configFileInvalid = true
+        findings.lastReloadFailed = true
+        findings.shortcutsUnavailable = true
+        findings.otherWindowManagers = ["AeroSpace"]
+        findings.previousSessionEndedUncleanly = true
+        let hints = doctorCauseHints(findings)
+        XCTAssertEqual(hints.count, 6)
+        XCTAssertTrue(hints[0].contains("Screen Recording is never required"))
+        XCTAssertTrue(hints[0].contains("stale"))
+        XCTAssertTrue(hints[1].contains("running config was retained"))
+        XCTAssertTrue(hints[2].contains("next successful reload clears"))
+        XCTAssertTrue(hints[3].contains("Secure Input"))
+        XCTAssertTrue(hints[4].contains("AeroSpace"))
+        XCTAssertTrue(hints[5].contains("diagnostic log"))
+    }
+
+    func testMissingConfigHint() {
+        var findings = DoctorFindings()
+        findings.configFileMissing = true
+        let hints = doctorCauseHints(findings)
+        XCTAssertEqual(hints.count, 1)
+        XCTAssertTrue(hints[0].contains("starter config"))
+    }
+}
