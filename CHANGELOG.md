@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Swap workspaces between displays: `move-workspace-to-monitor --swap
+  <target>` exchanges the visible workspaces of the source and target
+  displays instead of hiding the displaced workspace behind a source
+  fallback. A `workspace-to-monitor-force-assignment` on either
+  workspace refuses the swap unchanged; swapping a hidden workspace is
+  refused with a clear message. The switch pill still shows for the
+  move, and each display's back-and-forth history remembers the
+  workspace that left it.
+
 - Switch pill size (`switch-pill-size = 'small'|'medium'|'large'`,
   default `'medium'`, Settings → General → Workspace switch pill):
   icons, workspace name and padding scale together; medium is the

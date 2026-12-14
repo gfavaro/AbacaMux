@@ -1,7 +1,7 @@
 # Workspace behavior examples
 
 These describe current behavior, not a ban on an explicitly requested change.
-Swapping workspaces remains a separate product decision.
+Swapping workspaces is explicit and opt-in (`move-workspace-to-monitor --swap`); ordinary moves never swap.
 M is the main display, S a secondary display and T a third display. A, B and C are
 workspaces. Unless stated otherwise, no forced assignment applies.
 
@@ -11,6 +11,8 @@ workspaces. Unless stated otherwise, no forced assignment applies.
 | B hidden but owned by S; ordinary selection requests M | B activates on S; ownership is not inferred from the requesting display | `testHiddenWorkspaceSwitchKeepsItsOwningMonitor` in `WorkspaceCommandTest` |
 | A on M, B on S, C on T; explicitly bring A to S | A becomes visible on S; M receives a fallback workspace; B is hidden and returns to M ownership where allowed; T retains C | `testExplicitOverrideBringsWorkspaceToDestinationWithoutSwapping` |
 | A assigned to M in config; explicitly move A to T | Refused; nothing changes | `testOverrideRefusesToMoveAWorkspaceAssignedElsewhere` |
+| A on M, B on S, C on T; `move-workspace-to-monitor --swap` A to S | A becomes visible on S, B becomes visible on M, T retains C; no fallback is left showing | `testSwapExchangesVisibleWorkspacesBetweenDisplays` |
+| B assigned to S in config; swap A from M to S | Refused; both displays keep their workspaces | `testSwapRefusesWhenDisplacedWorkspaceIsAssignedToTarget` |
 | C assigned to S in config; WinMuxX starts, then the user shows B on S, then selects C | C starts on S; B may replace it, C stays hidden on S, and selecting C shows it on S again. Moving or summoning C elsewhere is refused | `testStartupShowsAnAssignedWorkspaceWhichStaysOnItsDisplay` |
 | C assigned to S in config; C hidden; select C from M | C shows on S | `testAssignedHiddenWorkspaceActivatesOnItsAssignedDisplay`, `testAnAssignedWorkspaceOpensOnItsDisplayFromAnyDisplay` |
 | B on M; an assignment of B to T is added (reload) | B moves to T and keeps focus; M gets a fallback | `testAnAssignedWorkspaceShowingElsewhereMovesToItsDisplay` |
@@ -28,9 +30,9 @@ Unnamed test classes above refer to `Sources/AppBundleTests/command/MonitorWorks
 is under `Sources/AppBundleTests/ui`; Mapa source is under `Sources/AppBundle/ui/mapa`.
 
 Bringing A back is another explicit move. It does not imply that displaced B
-automatically becomes visible on S. Consult `Sources/AppBundle/tree/WorkspaceMonitorAssignment.swift`
-for fallback and assignment policy. A user request to swap should be treated as
-an intentional behavior change, with expectations updated accordingly.
+automatically becomes visible on S; only `--swap` exchanges the two visible
+workspaces. Consult `Sources/AppBundle/tree/WorkspaceMonitorAssignment.swift`
+for fallback, swap and assignment policy.
 
 ## Preservation and desktop checks
 

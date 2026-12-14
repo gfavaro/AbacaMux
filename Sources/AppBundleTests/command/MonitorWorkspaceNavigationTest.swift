@@ -797,4 +797,63 @@ final class MonitorWorkspaceNavigationTest: XCTestCase {
                       "Unassigned workspaces still move")
     }
 
+
+    func testSwapExchangesVisibleWorkspacesBetweenDisplays() async throws {
+        let roots = spaces.map(\.rootTilingContainer)
+        let windows = spaces.map { $0.allLeafWindowsRecursive.map(\.windowId) }
+        pendingSwitchPillOriginOverride = nil
+        try await run("move-workspace-to-monitor --swap 2 --workspace 1")
+        XCTAssertEqual(displays.map(\.activeWorkspace), [spaces[1], spaces[0], spaces[4]],
+                       "Source and target exchange; the third display is untouched")
+        XCTAssertTrue(spaces[0].isVisible && spaces[1].isVisible, "Neither workspace is hidden behind a fallback")
+        XCTAssertEqual(spaces[0].workspaceMonitor.rect.topLeftCorner, displays[1].rect.topLeftCorner)
+        XCTAssertEqual(spaces[1].workspaceMonitor.rect.topLeftCorner, displays[0].rect.topLeftCorner)
+        for (index, workspace) in spaces.enumerated() {
+            XCTAssertTrue(workspace.rootTilingContainer === roots[index], "Layout identity survives the swap")
+            XCTAssertEqual(workspace.allLeafWindowsRecursive.map(\.windowId), windows[index])
+        }
+        XCTAssertEqual(pendingSwitchPillOriginOverride, .moveWorkspaceToMonitor,
+                       "The pill still shows for a swap move")
+        pendingSwitchPillOriginOverride = nil
+        // Each display remembers the workspace that left it, not a fallback.
+        XCTAssertEqual(runtime.workspaces.monitorViewportsById[MonitorViewportId(displays[0])]?.previousWorkspaceId,
+                       spaces[0].id)
+        XCTAssertEqual(runtime.workspaces.monitorViewportsById[MonitorViewportId(displays[1])]?.previousWorkspaceId,
+                       spaces[1].id)
+        // Swapping back restores the original arrangement.
+        try await run("move-workspace-to-monitor --swap 1 --workspace 1")
+        XCTAssertEqual(displays.map(\.activeWorkspace), [spaces[0], spaces[1], spaces[4]])
+        pendingSwitchPillOriginOverride = nil
+    }
+
+    func testSwapRefusesWhenDisplacedWorkspaceIsAssignedToTarget() async throws {
+        config.workspaceToMonitorForceAssignment = ["2": [.sequenceNumber(2)]]
+        let before = displays.map(\.activeWorkspace)
+        let result = try await parseCommand("move-workspace-to-monitor --swap 2 --workspace 1")
+            .cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertNotEqual(result.exitCode, 0)
+        XCTAssertTrue(result.stderr.joined().contains("workspace-to-monitor-force-assignment doesn't allow it"))
+        XCTAssertEqual(displays.map(\.activeWorkspace), before, "A refused swap changes nothing")
+        XCTAssertTrue(spaces[0].isVisible && spaces[1].isVisible)
+        checkWorkspaceHierarchyInvariants(requireActiveMonitorViewports: true)
+    }
+
+    func testSwapRefusesWhenMovedWorkspaceIsAssignedToSource() async throws {
+        config.workspaceToMonitorForceAssignment = ["1": [.sequenceNumber(1)]]
+        let before = displays.map(\.activeWorkspace)
+        XCTAssertFalse(activateWorkspaceOnMonitorPreservingSourceViewport(
+            spaces[0], targetMonitor: displays[1], swapDisplaced: true))
+        XCTAssertEqual(displays.map(\.activeWorkspace), before)
+    }
+
+    func testSwapRefusesHiddenWorkspaceAndSameDisplayIsANoOp() async throws {
+        let before = displays.map(\.activeWorkspace)
+        let hidden = try await parseCommand("move-workspace-to-monitor --swap 2 --workspace 3")
+            .cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertNotEqual(hidden.exitCode, 0)
+        XCTAssertTrue(hidden.stderr.joined().contains("not visible on any display"))
+        XCTAssertEqual(displays.map(\.activeWorkspace), before)
+        try await run("move-workspace-to-monitor --swap 1 --workspace 1")
+        XCTAssertEqual(displays.map(\.activeWorkspace), before, "Swapping with its own display does nothing")
+    }
 }

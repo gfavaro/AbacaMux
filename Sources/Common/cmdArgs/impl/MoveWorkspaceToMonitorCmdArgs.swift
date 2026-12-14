@@ -7,6 +7,7 @@ public struct MoveWorkspaceToMonitorCmdArgs: CmdArgs {
         help: move_workspace_to_monitor_help_generated,
         flags: [
             "--wrap-around": trueBoolFlag(\.wrapAround),
+            "--swap": trueBoolFlag(\.swap),
             "--workspace": optionalWorkspaceFlag(),
         ],
         posArgs: [
@@ -15,6 +16,9 @@ public struct MoveWorkspaceToMonitorCmdArgs: CmdArgs {
     )
 
     public var wrapAround: Bool = false
+    /// Exchange with the workspace showing on the target display instead
+    /// of hiding it and leaving a fallback on the source display.
+    public var swap: Bool = false
     public var target: Lateinit<MonitorTarget> = .uninitialized
 }
 

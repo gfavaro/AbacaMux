@@ -137,9 +137,14 @@ let move_workspace_order_help_generated = """
     USAGE: move-workspace-order [-h|--help] [--workspace <workspace>] (up|down)
     """
 let move_workspace_to_monitor_help_generated = """
-    USAGE: move-workspace-to-monitor [-h|--help] [--workspace <workspace>] [--wrap-around] (left|down|up|right)
-       OR: move-workspace-to-monitor [-h|--help] [--workspace <workspace>] [--wrap-around] (next|prev)
-       OR: move-workspace-to-monitor [-h|--help] [--workspace <workspace>] <monitor-pattern>...
+    USAGE: move-workspace-to-monitor [-h|--help] [--workspace <workspace>] [--wrap-around] [--swap] (left|down|up|right)
+       OR: move-workspace-to-monitor [-h|--help] [--workspace <workspace>] [--wrap-around] [--swap] (next|prev)
+       OR: move-workspace-to-monitor [-h|--help] [--workspace <workspace>] [--swap] <monitor-pattern>...
+
+    Without --swap the workspace showing on the target display is hidden
+    and the source display gets a fallback workspace. With --swap the two
+    displays exchange their visible workspaces. A workspace-to-monitor
+    force assignment on either workspace refuses the move, unchanged.
     """
 let move_help_generated = """
     USAGE: move [-h|--help] [--window-id <window-id>] [--boundaries <boundary>] [--boundaries-action <boundary-action>] (left|down|up|right)

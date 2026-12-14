@@ -15,7 +15,13 @@ struct MoveWorkspaceToMonitorCommand: Command {
                 if targetMonitor.monitorId_oneBased == prevMonitor.monitorId_oneBased {
                     return true
                 }
-                if activateWorkspaceOnMonitorPreservingSourceViewport(focusedWorkspace, targetMonitor: targetMonitor) {
+                if args.swap, !focusedWorkspace.isVisible {
+                    return io.err(
+                        "Can't swap workspace '\(focusedWorkspace.name)': it is not visible on any display. Show it first, or move it without --swap",
+                    )
+                }
+                if activateWorkspaceOnMonitorPreservingSourceViewport(focusedWorkspace, targetMonitor: targetMonitor,
+                                                                      swapDisplaced: args.swap) {
                     // The switch pill shows for this move even from Settings;
                     // the Mapa's own display choice does not run this command.
                     pendingSwitchPillOriginOverride = .moveWorkspaceToMonitor

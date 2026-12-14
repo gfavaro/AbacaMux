@@ -67,17 +67,34 @@ func activateWorkspaceForUser(
 @MainActor
 /// `reserved` workspaces are never chosen to fill the display the workspace leaves.
 /// Fails without changes when configuration assigns the workspace to another display.
-func activateWorkspaceOnMonitorPreservingSourceViewport(_ workspace: Workspace, targetMonitor: Monitor, reserved: [Workspace] = []) -> Bool {
+/// With `swapDisplaced`, the workspace showing on the target display moves
+/// to the source display instead of being hidden behind a fallback; the
+/// moved workspace must be visible, and a force assignment on either
+/// workspace refuses the swap before anything changes.
+func activateWorkspaceOnMonitorPreservingSourceViewport(_ workspace: Workspace, targetMonitor: Monitor,
+                                                        reserved: [Workspace] = [], swapDisplaced: Bool = false) -> Bool {
     guard !isAssignedElsewhere(workspace.name, than: targetMonitor) else { return false }
+    if swapDisplaced {
+        guard workspace.isVisible else { return false }
+        let sourceMonitor = workspace.workspaceMonitor
+        guard sourceMonitor.rect.topLeftCorner != targetMonitor.rect.topLeftCorner else { return false }
+        let displaced = targetMonitor.activeWorkspace
+        guard displaced !== workspace, !isAssignedElsewhere(displaced.name, than: sourceMonitor) else { return false }
+    }
     // A later AX recovery must not undo an explicit display move from any entry point.
     resetClosedWindowsCache()
-    return showWorkspacePreservingSourceViewport(workspace, on: targetMonitor, reserved: reserved)
+    return showWorkspacePreservingSourceViewport(workspace, on: targetMonitor, reserved: reserved,
+                                                 swapDisplaced: swapDisplaced)
 }
 
 @MainActor
-private func showWorkspacePreservingSourceViewport(_ workspace: Workspace, on targetMonitor: Monitor, reserved: [Workspace] = []) -> Bool {
+private func showWorkspacePreservingSourceViewport(_ workspace: Workspace, on targetMonitor: Monitor,
+                                                   reserved: [Workspace] = [], swapDisplaced: Bool = false) -> Bool {
     let sourceMonitor = workspace.isVisible ? workspace.workspaceMonitor : nil
     let sourceProjectId = workspace.projectId
+    // Captured before anything moves: with --swap this workspace lands on
+    // the source display, so it is also reserved from fallback duty there.
+    let displaced = swapDisplaced ? targetMonitor.activeWorkspace : nil
     var sourceFallbackApplied = false
     if let sourceMonitor,
        sourceMonitor.rect.topLeftCorner != targetMonitor.rect.topLeftCorner
@@ -86,7 +103,7 @@ private func showWorkspacePreservingSourceViewport(_ workspace: Workspace, on ta
             projectId: sourceProjectId,
             for: sourceMonitor,
             excluding: workspace,
-            reserved: reserved,
+            reserved: reserved + (displaced.map { [$0] } ?? []),
         )
         guard sourceMonitor.setActiveWorkspace(fallbackWorkspace) else { return false }
         sourceFallbackApplied = true
@@ -97,6 +114,18 @@ private func showWorkspacePreservingSourceViewport(_ workspace: Workspace, on ta
             _ = sourceMonitor.setActiveWorkspace(workspace)
         }
         return false
+    }
+    if let displaced, let sourceMonitor, displaced !== workspace {
+        guard sourceMonitor.setActiveWorkspace(displaced) else {
+            // Roll both displays back: a failed swap changes nothing.
+            _ = targetMonitor.setActiveWorkspace(displaced)
+            _ = sourceMonitor.setActiveWorkspace(workspace)
+            return false
+        }
+        // Each display remembers the workspace that left it, not the
+        // intermediate fallback the source briefly showed.
+        runtime.workspaces.monitorViewportsById[MonitorViewportId(sourceMonitor)]?.previousWorkspaceId = workspace.id
+        runtime.workspaces.monitorViewportsById[MonitorViewportId(targetMonitor)]?.previousWorkspaceId = displaced.id
     }
     reconcileSecondaryWorkspaceAssignments()
     return true
