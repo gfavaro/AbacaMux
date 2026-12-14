@@ -9,7 +9,6 @@ final class WindowTabStripPanelController {
         case hidden
     }
 
-    var visualPanels: [ObjectIdentifier: WindowTabGroupVisualPanel] = [:]
     var transientResizeTabGroupId: ObjectIdentifier? = nil
     var transientResizeTabGroupStrip: WindowTabStripViewModel? = nil
     var mouseInteractionChromeMode: MouseInteractionChromeMode? = nil
@@ -29,29 +28,14 @@ extension WindowTabStripPanelController {
 }
 
 extension WindowTabStripPanelController {
-    func visualPanel(for id: ObjectIdentifier) -> WindowTabGroupVisualPanel {
-        let panel = visualPanels[id] ?? WindowTabGroupVisualPanel(id: id)
-        visualPanels[id] = panel
-        return panel
-    }
-
     func orderOutPanels(id: ObjectIdentifier) {
-        orderOutIfVisible(visualPanels[id])
         orderOutIfVisible(stripPanels[id])
     }
 
     func removeStalePanels(activeIds: Set<ObjectIdentifier>) {
-        removeStaleVisualPanels(activeIds: activeIds)
         for staleId in stripPanels.keys where !activeIds.contains(staleId) {
             orderOutIfVisible(stripPanels[staleId])
             stripPanels.removeValue(forKey: staleId)
-        }
-    }
-
-    func removeStaleVisualPanels(activeIds: Set<ObjectIdentifier>) {
-        for staleId in visualPanels.keys where !activeIds.contains(staleId) {
-            orderOutIfVisible(visualPanels[staleId])
-            visualPanels.removeValue(forKey: staleId)
         }
     }
 
@@ -86,14 +70,13 @@ extension WindowTabStripPanelController {
         }
     }
 
-    /// A group shows its outline and its tab bar.
+    /// A group shows its floating tab pills; the accent border is its outline.
     func refreshInteractiveChrome(strips: [WindowTabStripViewModel], activeIds: Set<ObjectIdentifier>) {
         for strip in strips {
             guard !hiddenPassiveTabGroupChromeIds.contains(strip.id) else {
                 orderOutPanels(id: strip.id)
                 continue
             }
-            visualPanel(for: strip.id).update(with: strip)
             stripPanel(for: strip.id).update(with: strip)
         }
         removeStalePanels(activeIds: activeIds)
@@ -112,13 +95,14 @@ extension WindowTabStripPanelController {
         }
     }
 
+    /// During a mouse interaction the pills hide and only the accent border
+    /// outline remains, still enclosing the bar's reserved header.
     func refreshFrameOnlyChrome(strips: [WindowTabStripViewModel], activeIds: Set<ObjectIdentifier>) {
         for strip in strips {
             guard !hiddenPassiveTabGroupChromeIds.contains(strip.id) else {
                 orderOutPanels(id: strip.id)
                 continue
             }
-            visualPanel(for: strip.id).update(with: strip)
             orderOutIfVisible(stripPanels[strip.id])
         }
         removeStalePanels(activeIds: activeIds)
@@ -175,12 +159,6 @@ extension WindowTabStripPanelController {
     }
 
     func refreshHiddenChrome(activeIds: Set<ObjectIdentifier>) {
-        for id in Array(visualPanels.keys) {
-            orderOutIfVisible(visualPanels[id])
-            if !activeIds.contains(id) {
-                visualPanels.removeValue(forKey: id)
-            }
-        }
         for id in Array(stripPanels.keys) {
             orderOutIfVisible(stripPanels[id])
             if !activeIds.contains(id) {
@@ -217,13 +195,9 @@ extension WindowTabStripPanelController {
         transientResizeTabGroupStrip = nil
         mouseInteractionChromeMode = nil
         hiddenPassiveTabGroupChromeIds.removeAll()
-        for panel in visualPanels.values {
-            panel.orderOut(nil)
-        }
         for panel in stripPanels.values {
             panel.orderOut(nil)
         }
-        visualPanels.removeAll()
         stripPanels.removeAll()
     }
 

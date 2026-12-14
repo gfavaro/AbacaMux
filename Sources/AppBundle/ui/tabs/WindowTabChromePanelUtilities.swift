@@ -29,11 +29,6 @@ func setWindowTabChromePanelFrame(_ frame: CGRect, on panel: NSPanelHud) {
 }
 
 @MainActor
-func applyWindowTabVisualStackingPolicy(for strip: WindowTabStripViewModel, to panel: NSPanelHud) {
-    applyWindowTabChromeStackingPolicy(for: strip, to: panel, order: .below)
-}
-
-@MainActor
 func applyWindowTabStripStackingPolicy(for strip: WindowTabStripViewModel, to panel: NSPanelHud) {
     applyWindowTabChromeStackingPolicy(for: strip, to: panel, order: .above)
 }

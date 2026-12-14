@@ -148,15 +148,10 @@ extension WindowTabStripView {
         .padding(.trailing, SpacingToken.s)
         .padding(.vertical, SpacingToken.xxs)
         .frame(width: stripWidth, height: stripHeight)
-        // The strip opens over the top of the active window, so it carries its own surface.
-        .background { OverlaySurface() }
-        .clipShape(UnevenRoundedRectangle(
-            topLeadingRadius: windowTabStripCornerRadius,
-            bottomLeadingRadius: 0,
-            bottomTrailingRadius: 0,
-            topTrailingRadius: windowTabStripCornerRadius,
-            style: .continuous,
-        ))
+        // No background rectangle and no corner radius of its own: the bar is
+        // transparent, the pills float in the reserved header, and the accent
+        // border is the group's single outline, its top corners following the
+        // system window radius. Nothing here can mismatch the window chrome.
         .animation(reduceMotion ? nil : windowTabPillAnimation, value: hoveredTabId)
         .animation(reduceMotion ? nil : windowTabPillAnimation, value: activeWindowId)
         .onChange(of: context.tabOrder) { _, newOrder in
@@ -436,7 +431,6 @@ extension WindowTabStripView {
         itemHeight: CGFloat,
     ) -> some View {
         let index = strip.tabs.firstIndex { $0.windowId == tab.windowId } ?? 0
-        let previous = index > 0 ? strip.tabs[index - 1] : nil
         let isHovered = hoveredTabId == tab.windowId
         return Button {
             guard !isWindowTabStripDragInProgress() else { return }
@@ -448,30 +442,9 @@ extension WindowTabStripView {
                 height: itemHeight,
                 isDragSource: draggingTabId == tab.windowId,
                 isHovered: isHovered,
-                showsSeparator: windowTabShowsSeparator(
-                    index: index,
-                    isActive: tab.isActive,
-                    previousIsActive: previous?.isActive ?? false,
-                    isHovered: isHovered,
-                    previousIsHovered: previous.map { hoveredTabId == $0.windowId } ?? false,
-                    isGroupStart: strip.groupStartWindowIds.contains(tab.windowId),
-                )
             )
         }
         .buttonStyle(.plain)
-        // On hover the × takes the app icon's place (10pt padding + half the
-        // 14pt icon), as in Safari and Finder; the title never shifts.
-        .overlay(alignment: .leading) {
-            if windowTabShowsCloseButton(
-                tabWidth: context.tabWidth,
-                isHovered: isHovered,
-                isDragging: draggingTabId != nil,
-            ) {
-                WindowTabCloseButton(windowId: tab.windowId)
-                    .offset(x: 10 + 7 - windowTabCloseButtonSize / 2)
-                    .transition(.opacity)
-            }
-        }
         .accessibilityLabel(tab.title.isEmpty ? tab.appName : tab.title)
         .accessibilityValue(tabAccessibilityValue(
             index: index,
@@ -580,10 +553,19 @@ private struct WorkspaceTabGroupControlButton: View {
                     : isHovered ? GlassToken.textPrimary : GlassToken.textSecondary))
                 .frame(width: workspaceTabBarControlWidth - 2, height: 22)
                 .background {
-                    RoundedRectangle(cornerRadius: windowTabStripInnerCornerRadius, style: .continuous)
-                        .fill(isHovered && control.isEnabled ? colors.foreground.opacity(GlassToken.fillFaint) : .clear)
+                    // A floating capsule like the tabs, since the bar behind
+                    // it is transparent.
+                    ZStack {
+                        OverlaySurface(cornerRadius: 11)
+                        Capsule(style: .continuous)
+                            .fill(isHovered && control.isEnabled ? colors.foreground.opacity(GlassToken.fillHover) : .clear)
+                    }
                 }
-                .contentShape(Rectangle())
+                .overlay {
+                    Capsule(style: .continuous)
+                        .stroke(colors.foreground.opacity(GlassToken.borderOpacity), lineWidth: StrokeToken.hairline)
+                }
+                .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(!control.isEnabled)

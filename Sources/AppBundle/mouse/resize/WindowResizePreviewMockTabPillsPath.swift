@@ -35,7 +35,7 @@ func windowResizePreviewMockTabPillsPath(in bounds: CGRect, headerHeight: CGFloa
             width: min(tabWidth, remainingWidth),
             height: tabHeight,
         )
-        let radius = min(12, rect.height / 2)
+        let radius = rect.height / 2
         path.addPath(windowResizePreviewRoundedRectPath(in: rect, radii: .uniform(radius)))
         tabX += tabWidth + windowResizePreviewMockTabSpacing
     }

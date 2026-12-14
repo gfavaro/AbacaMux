@@ -11,7 +11,6 @@ struct ResizePreviewPalette {
     /// Letter drawn on `fallbackIconFill` when no app icon resolves; follows
     /// the resolved scheme so it never renders white on a near-white fill.
     let fallbackIconForeground: CGColor
-    let sourceFrameFill: CGColor
     let sourceFrameStroke: CGColor
     let sourceMockTabFill: CGColor
     let sourceMockTabStroke: CGColor
@@ -28,7 +27,6 @@ struct ResizePreviewPalette {
         tabGroupBar = ink(0.055)
         fallbackIconFill = ink(0.12)
         fallbackIconForeground = foreground.withAlphaComponent(GlassToken.textPrimary).cgColor
-        sourceFrameFill = background.cgColor
         sourceFrameStroke = ink(0.12)
         sourceMockTabFill = ink(0.085)
         sourceMockTabStroke = ink(0.12)

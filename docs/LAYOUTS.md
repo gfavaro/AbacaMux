@@ -34,14 +34,16 @@ focus left and right, switches windows. New windows open as new tabs. Choose it 
 Dwindle places them. Floating windows keep their own position. The bar shows even
 with tab strips off, since it is how you switch windows there.
 
-The bar is the original WinMux tab strip: drag a tab along it to reorder, or away to
+The bar is transparent: tabs float as pills in the reserved header, each
+carrying its own material, and nothing is painted behind the window, whose
+corners stay the system's own. Drag a tab along the bar to reorder, or away to
 drop the window on another window, a Mapa card or another display; right-click
-for Close Window and Move Tab Left and Right. Hovering a tab puts a close
-button over its app icon, as in Safari and Finder, and a hairline separates
-resting tabs; tabs squeezed to their icon keep the whole tab a focus target,
-so closing one goes through the right-click menu or VoiceOver. `move left` and `move right` reorder too, and `focus
-tab-next`, `tab-prev` and `--tab-index` follow the bar. One border encloses the bar and
-the window, and the bar's surface continues behind the window.
+for Close Window and Move Tab Left and Right — there is no close button on a
+tab, since the window has its own, and VoiceOver offers Close Window too.
+Tabs squeezed to their icon keep the whole pill a focus target. `move left`
+and `move right` reorder too, and `focus tab-next`, `tab-prev` and
+`--tab-index` follow the bar. One accent border encloses the bar and the
+window, its top corners following the system window radius.
 
 To see windows side by side, split the workspace into tab groups: columns and rows,
 each with its own bar showing one of its windows. Tabs shrink to their icons before

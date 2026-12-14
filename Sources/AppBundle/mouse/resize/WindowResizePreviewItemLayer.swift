@@ -115,11 +115,9 @@ final class WindowResizePreviewItemLayer: CALayer {
             headerHeight: item.frameOnlyHeaderHeight,
             tabCount: item.icons.count,
         )
-        surfaceLayer.fillRule = .evenOdd
-        surfaceLayer.fillColor = palette.sourceFrameFill
-        surfaceLayer.frame = localBounds
-        surfaceLayer.path = shellPath
-        surfaceLayer.contentsScale = scale
+        // The bar is transparent: no shell fill, only the outline and pills.
+        surfaceLayer.isHidden = true
+        surfaceLayer.path = nil
 
         topBarLayer.isHidden = false
         topBarLayer.fillColor = palette.sourceMockTabFill

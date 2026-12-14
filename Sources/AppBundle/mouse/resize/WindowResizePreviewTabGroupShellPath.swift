@@ -1,6 +1,10 @@
 import AppKit
 import Common
 
+/// The tab group's outline in the resize preview: a single rounded rect, top
+/// corners at the window's radius and bottom corners concentric with the
+/// window's, matching the accent border. The bar is transparent, so there
+/// is no shell fill to draw — only the mock pills inside the header.
 func windowResizePreviewTabGroupShellPath(in bounds: CGRect, headerHeight: CGFloat) -> CGPath {
     let path = CGMutablePath()
     guard bounds.width > 0, bounds.height > 0 else { return path }
@@ -9,35 +13,18 @@ func windowResizePreviewTabGroupShellPath(in bounds: CGRect, headerHeight: CGFlo
     let bottomInset = min(windowTabGroupShellBottomInset(), bounds.height)
     let tabHeight = min(max(headerHeight, 0), bounds.height)
     let contentHeight = max(bounds.height - tabHeight - bottomInset, 0)
-    let innerRect = CGRect(
-        x: bounds.minX + shellInset,
-        y: bounds.minY + tabHeight,
-        width: max(bounds.width - shellInset * 2, 0),
-        height: contentHeight,
-    )
-    let appRadius = min(max(min(innerRect.width, innerRect.height) * 0.04, 8), 22)
-    let topInnerRadius = min(max(appRadius + shellInset + 14, 30), 40)
+    let innerWidth = max(bounds.width - shellInset * 2, 0)
+    let appRadius = min(max(min(innerWidth, contentHeight) * 0.04, 8), 22)
     let bottomOuterRadius = appRadius + shellInset
 
     path.addPath(windowResizePreviewRoundedRectPath(
         in: bounds,
         radii: ResizePreviewCornerRadii(
-            topLeft: 12,
-            topRight: 12,
+            topLeft: appRadius,
+            topRight: appRadius,
             bottomRight: bottomOuterRadius,
             bottomLeft: bottomOuterRadius,
         )
     ))
-    if innerRect.width > 0, innerRect.height > 0 {
-        path.addPath(windowResizePreviewRoundedRectPath(
-            in: innerRect,
-            radii: ResizePreviewCornerRadii(
-                topLeft: topInnerRadius,
-                topRight: topInnerRadius,
-                bottomRight: appRadius,
-                bottomLeft: appRadius,
-            )
-        ))
-    }
     return path
 }

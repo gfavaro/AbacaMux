@@ -23,29 +23,21 @@ final class WindowTabChromeAppearanceTest: XCTestCase {
         XCTAssertNotEqual(custom, WindowTabGroupChromeContent(strip: strip))
     }
 
-    func testCloseButtonShowsOnHoverOverTheIconSlotOnly() {
-        // Hovered, room for a title: the \u{00d7} takes the icon's place.
-        XCTAssertTrue(windowTabShowsCloseButton(tabWidth: 240, isHovered: true, isDragging: false))
-        XCTAssertTrue(windowTabShowsCloseButton(tabWidth: windowTabIconOnlyWidth, isHovered: true, isDragging: false))
-        // Not hovered, icon-only, or mid-drag: no button under the pointer.
-        XCTAssertFalse(windowTabShowsCloseButton(tabWidth: 240, isHovered: false, isDragging: false))
-        XCTAssertFalse(windowTabShowsCloseButton(tabWidth: 40, isHovered: true, isDragging: false))
-        XCTAssertFalse(windowTabShowsCloseButton(tabWidth: 240, isHovered: true, isDragging: true))
-    }
-
-    func testSeparatorSitsOnlyBetweenRestingTabs() {
-        func separator(index: Int = 1, active: Bool = false, prevActive: Bool = false,
-                       hovered: Bool = false, prevHovered: Bool = false, groupStart: Bool = false) -> Bool {
-            windowTabShowsSeparator(index: index, isActive: active, previousIsActive: prevActive,
-                                    isHovered: hovered, previousIsHovered: prevHovered, isGroupStart: groupStart)
-        }
-        XCTAssertTrue(separator())
-        XCTAssertFalse(separator(index: 0))
-        XCTAssertFalse(separator(active: true))
-        XCTAssertFalse(separator(prevActive: true))
-        XCTAssertFalse(separator(hovered: true))
-        XCTAssertFalse(separator(prevHovered: true))
-        XCTAssertFalse(separator(groupStart: true))
+    func testFloatingPillIsACapsuleWithStateTintAndVisibleRestingEdge() {
+        XCTAssertEqual(windowTabPillCornerRadius(height: 26), 13)
+        XCTAssertEqual(windowTabPillCornerRadius(height: 0), 0)
+        // Active reads first, hover warms up, resting is the material alone.
+        XCTAssertGreaterThan(windowTabPillTintOpacity(isActive: true, isHovered: false),
+                             windowTabPillTintOpacity(isActive: false, isHovered: true))
+        XCTAssertGreaterThan(windowTabPillTintOpacity(isActive: false, isHovered: true),
+                             windowTabPillTintOpacity(isActive: false, isHovered: false))
+        XCTAssertEqual(windowTabPillTintOpacity(isActive: false, isHovered: false), 0)
+        // Over the transparent bar a resting pill keeps a visible edge.
+        XCTAssertGreaterThan(windowTabPillStrokeOpacity(isActive: false, isHovered: false), 0)
+        XCTAssertGreaterThan(windowTabPillStrokeOpacity(isActive: true, isHovered: false),
+                             windowTabPillStrokeOpacity(isActive: false, isHovered: true))
+        XCTAssertGreaterThan(windowTabPillStrokeOpacity(isActive: false, isHovered: true),
+                             windowTabPillStrokeOpacity(isActive: false, isHovered: false))
     }
 
     func testTabAccessibilityValueAnnouncesPositionAndSelection() {

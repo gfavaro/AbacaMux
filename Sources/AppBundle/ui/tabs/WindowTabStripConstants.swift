@@ -12,49 +12,40 @@ let windowTabStripContentHorizontalPadding: CGFloat = 3
 let windowTabStripLeadingInset: CGFloat = 2
 let windowTabStripReservedHandleWidth: CGFloat = 24
 let windowTabStripTrailingGroupDragGutterWidth: CGFloat = 28
-let windowTabStripCornerRadius: CGFloat = RadiusToken.section
-let windowTabStripInnerCornerRadius: CGFloat = 7
 let windowTabStripTabSpacing: CGFloat = 4
 let windowTabStripPreferredTabWidth: CGFloat = 240
 let windowTabStripMinimumTabWidth: CGFloat = 132
 let windowTabStripScrollFadeWidth: CGFloat = 22
 let windowTabStripScrollOriginTolerance: CGFloat = 0.5
 let windowTabStripGroupDragMinimumDistance: CGFloat = 1
-let windowTabGroupFrameStrokeWidth: CGFloat = 0.5
 /// Resting tab titles recede further than other secondary text so the active tab reads first.
 let windowTabRestingTextOpacity: Double = 0.6
 /// Below this width a tab is its icon alone; the title lives in the tooltip.
 let windowTabIconOnlyWidth: CGFloat = 72
-/// The hover close button that takes the app icon's place, as in Safari and Finder tabs.
-let windowTabCloseButtonSize: CGFloat = 18
-
-/// A tab offers its close button on hover, over the icon slot, so neither the
-/// title nor the tab's width moves. Icon-only tabs keep the whole tab a focus
-/// target — closing one stays in the context menu and VoiceOver actions —
-/// and a tab being dragged shows no button under the pointer.
-func windowTabShowsCloseButton(tabWidth: CGFloat, isHovered: Bool, isDragging: Bool) -> Bool {
-    isHovered && !isDragging && tabWidth >= windowTabIconOnlyWidth
+/// Tabs are floating pills over a transparent bar, so each pill is a capsule
+/// of its own height and needs no hairline separator beside it: the gap and
+/// the pill's own edge separate it, as in Safari.
+func windowTabPillCornerRadius(height: CGFloat) -> CGFloat {
+    max(height, 0) / 2
 }
 
-/// Safari and Finder draw a hairline between resting tabs and none beside the
-/// active or hovered one, whose pill already sets it apart. A folded group's
-/// first tab keeps its stronger group line instead.
-func windowTabShowsSeparator(
-    index: Int,
-    isActive: Bool,
-    previousIsActive: Bool,
-    isHovered: Bool,
-    previousIsHovered: Bool,
-    isGroupStart: Bool,
-) -> Bool {
-    index > 0 && !isGroupStart && !isActive && !previousIsActive && !isHovered && !previousIsHovered
+/// State wash over a pill's material. The active pill reads first, a hovered
+/// one warms up, a resting one is the material alone.
+func windowTabPillTintOpacity(isActive: Bool, isHovered: Bool) -> Double {
+    if isActive { return GlassToken.fillActive }
+    return isHovered ? GlassToken.fillHover : 0
+}
+
+/// A resting pill still needs a visible edge against whatever shows through
+/// the transparent bar, so its stroke never reaches zero.
+func windowTabPillStrokeOpacity(isActive: Bool, isHovered: Bool) -> Double {
+    if isActive { return GlassToken.strokeActive }
+    return isHovered ? 0.18 : GlassToken.borderOpacity
 }
 // Must be >= the OS standard window corner radius (26pt on macOS 26, unified system-wide on
-// macOS 27), otherwise the chrome frame's inner cutout clamps below the real window corners
-// and visibly mismatches them. The actual radius comes from per-window measurement; this only
-// bounds absurd estimates.
+// macOS 27), otherwise the border clamps below the real window corners and visibly mismatches
+// them. The actual radius comes from the system probe; this only bounds absurd estimates.
 let windowTabGroupFrameMaxInnerCornerRadius: CGFloat = 36
-let windowTabGroupFrameMaxTopInnerCornerRadius: CGFloat = 40
 let windowTabPillAnimation: Animation = MotionToken.pill
 
 func windowTabStripContentPadding() -> CGFloat {

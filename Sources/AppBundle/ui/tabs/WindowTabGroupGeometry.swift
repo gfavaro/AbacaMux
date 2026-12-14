@@ -42,12 +42,10 @@ func windowTabGroupShellBottomRadius(activeWindowId: UInt32?) -> CGFloat {
     windowTabGroupAppCornerRadius(activeWindowId: activeWindowId) + windowTabGroupShellBottomInset()
 }
 
-func windowTabGroupTopInnerCornerRadius(_ appCornerRadius: CGFloat) -> CGFloat {
-    min(
-        max(appCornerRadius + windowTabGroupShellHorizontalInset() + 14, windowTabStripCornerRadius + 18),
-        windowTabGroupFrameMaxTopInnerCornerRadius
-    )
+/// The group's top corners follow the system window radius, like the
+/// window's own: the transparent bar has no silhouette of its own, so the
+/// accent border's curve is the only one and it matches the window below.
+@MainActor
+func windowTabGroupTopCornerRadius(activeWindowId: UInt32?) -> CGFloat {
+    windowTabGroupAppCornerRadius(activeWindowId: activeWindowId)
 }
-
-
-

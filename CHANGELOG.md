@@ -2,14 +2,21 @@
 
 ## Unreleased
 
-- Tab bars get the native-tab details: hovering a tab shows a close button
-  over its app icon (Safari/Finder style, title never shifts), Close Window
-  leads the tab's right-click menu and joins its VoiceOver actions, a
-  hairline separates resting tabs, resting app icons recede slightly, and
-  the active tab's pill sits raised with a soft shadow. Closing runs the
-  ordinary `close` command, so apps still prompt about unsaved work.
-  Icon-only tabs show no close button; their menu and VoiceOver action close
-  them. No config key changed.
+- Tab bars are transparent now: no background rectangle, no corner radius
+  of their own, nothing painted behind the window. Tabs float as pills in
+  the reserved header, each carrying its own material (native glass,
+  opaque under Reduce Transparency, custom solid chrome when chosen), the
+  active pill washed strongest and raised with a soft shadow, resting
+  pills receding; the group handle and the Tabbed group buttons are
+  floating capsules too. The accent border is the single outline around
+  bar and window, its top corners following the system window radius, so
+  no fill can mismatch the window chrome or leak outside the border curve.
+  There is no hover close button on a tab — the window has its own — and
+  no hairline separators, since the pills separate themselves; Close
+  Window still leads the tab's right-click menu and joins its VoiceOver
+  actions, running the ordinary `close` command so apps still prompt about
+  unsaved work. Drag reorder, keyboard reorder, overflow scrolling and
+  truncation are unchanged. No config key changed.
 - A tabbed workspace's Mapa tile shows its tabs instead of just a count:
   a mini tab strip across the tile's top carries each tab's icon and
   title with the shown tab highlighted, over stacked-card layers, so a

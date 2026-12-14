@@ -34,6 +34,17 @@ struct WindowTabGroupHandleView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            // A floating capsule like the tabs: the bar is transparent, so
+            // the handle carries its own material to stay visible.
+            ZStack {
+                OverlaySurface(cornerRadius: 11)
+                Capsule(style: .continuous)
+                    .stroke(colors.foreground.opacity(GlassToken.borderOpacity), lineWidth: StrokeToken.hairline)
+            }
+            .padding(.vertical, 5)
+            .padding(.horizontal, 1)
+        }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Focus Tab Group")

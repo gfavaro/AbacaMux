@@ -8,8 +8,8 @@ struct WorkspaceTabBarModel: Equatable, Identifiable {
     let id: ObjectIdentifier
     let workspaceName: String
     /// AppKit screen coordinates of the bar and the window area under it together. The panel
-    /// fills all of it behind the window, so the window's rounded corners show the bar's
-    /// surface instead of the desktop and the two read as one piece.
+    /// spans all of it behind the window but draws only the floating pills at the top, so the
+    /// window's rounded corners are the system's own, with nothing painted behind them.
     let frame: CGRect
     let barHeight: CGFloat
     let activeWindowId: UInt32
@@ -130,15 +130,16 @@ final class WorkspaceTabBarHostingView: NSHostingView<AnyView> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// The original tab strip across the top, carrying its own surface; below it the same surface
-/// sits behind the window, so the window's rounded corners show it.
+/// The tab strip across the top: floating pills over transparency, and
+/// nothing below it — the window keeps its own corners and the accent
+/// border is the single outline around bar and window together.
 struct WorkspaceTabBarView: View {
     let model: WorkspaceTabBarModel
 
     var body: some View {
         VStack(spacing: 0) {
             WindowTabStripView(strip: model.strip).frame(height: model.barHeight)
-            OverlaySurface().allowsHitTesting(false)
+            Color.clear.allowsHitTesting(false)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Workspace tabs")

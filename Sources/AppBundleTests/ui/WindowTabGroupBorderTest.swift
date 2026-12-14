@@ -25,7 +25,10 @@ final class WindowTabGroupBorderTest: WorkspaceTestCase {
             // The border encloses the window and the 42-point tab bar above it.
             XCTAssertEqual(target.frame, CGRect(x: frame.minX - 3, y: frame.minY - 42,
                 width: frame.width + 6, height: frame.height + 3 + 42))
-            XCTAssertEqual(target.corners.top, windowTabStripCornerRadius)
+            // Top corners follow the system window radius: the transparent
+            // bar has no silhouette of its own to mismatch.
+            XCTAssertEqual(target.corners.top,
+                windowTabGroupAppCornerRadius(activeWindowId: active.windowId))
             XCTAssertEqual(target.corners.bottom,
                 windowTabGroupAppCornerRadius(activeWindowId: active.windowId) + 3)
         }
