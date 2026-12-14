@@ -680,31 +680,43 @@ private func performLayoutWorkspaces() async throws {
 
     // Stage timings count only refreshes that park or reveal something, as workspace switches do.
     let parkingStarted = CACurrentMediaTime()
-    var parked = 0
+    // Parking is one blocking AX write per window. Windows are independent
+    // and each app answers on its own AX thread, so park concurrently: a
+    // switch used to pay the sum of every outgoing window's write latency
+    // (doctor: park p50 25.7ms) instead of the slowest app's. The phase
+    // boundary is unchanged — every park still completes before any reveal.
+    var parkJobs: [(window: MacWindow, corner: OptimalHideCorner, force: Bool)] = []
     for workspace in Workspace.all where !workspace.isVisible {
         let corner = monitorToOptimalHideCorner[workspace.workspaceMonitor.rect.topLeftCorner] ?? .bottomRightCorner
         let shouldReassertHiddenWindows = refreshSessionEvent?.requiresHiddenWindowsReassertion == true
         for window in workspace.allLeafWindowsRecursive {
-            try checkCancellation()
             guard let macWindow = window as? MacWindow, WindowPresentation(window).parksWithWorkspace else { continue }
             macWindow.lastAppliedLayoutPhysicalRect = nil
             macWindow.lastAppliedLayoutVirtualRect = nil
-            // A nil cached rect means a geometry event arrived since the window was last
-            // observed — including our own parking move, but also an app repositioning its
-            // parked window (document restore, [NSWindow center], ...). Re-observe and
-            // re-park exactly those windows: this keeps the drift self-heal the old
-            // reassert-everything-on-every-event behavior provided, while windows with a
-            // confirmed parked position cost nothing.
-            let geometryUnconfirmed = macWindow.lastKnownActualRect == nil
-            if geometryUnconfirmed {
-                _ = try? await macWindow.getAxRect()
-            }
-            // Geometry invalidation also follows our own parking notifications. Let
-            // hideInCorner confirm native placement, including safe OS clamping,
-            // instead of forcing the same rejected position on every refresh.
-            if !macWindow.isHiddenInCorner { parked += 1 }
-            try await skippingUnansweredApp { try await macWindow.hideInCorner(corner, force: shouldReassertHiddenWindows) }
+            parkJobs.append((macWindow, corner, shouldReassertHiddenWindows))
         }
+    }
+    let parked = parkJobs.count(where: { !$0.window.isHiddenInCorner })
+    try await withThrowingTaskGroup(of: Void.self) { group in
+        for job in parkJobs {
+            group.addTask { @Sendable @MainActor in
+                try checkCancellation()
+                // A nil cached rect means a geometry event arrived since the window was last
+                // observed — including our own parking move, but also an app repositioning its
+                // parked window (document restore, [NSWindow center], ...). Re-observe and
+                // re-park exactly those windows: this keeps the drift self-heal the old
+                // reassert-everything-on-every-event behavior provided, while windows with a
+                // confirmed parked position cost nothing.
+                if job.window.lastKnownActualRect == nil {
+                    _ = try? await job.window.getAxRect()
+                }
+                // Geometry invalidation also follows our own parking notifications. Let
+                // hideInCorner confirm native placement, including safe OS clamping,
+                // instead of forcing the same rejected position on every refresh.
+                try await skippingUnansweredApp { try await job.window.hideInCorner(job.corner, force: job.force) }
+            }
+        }
+        try await group.waitForAll()
     }
     if parked > 0 { WorkspaceMotionDiagnostics.record("Park outgoing windows", milliseconds: (CACurrentMediaTime() - parkingStarted) * 1000) }
     // Reveal incoming windows only after outgoing workspaces are parked.
@@ -716,12 +728,24 @@ private func performLayoutWorkspaces() async throws {
     for monitor in monitors {
         let workspace = monitor.activeWorkspace
         let fullscreenTarget = workspace.fullscreenLayoutTarget
-        for window in workspace.allLeafWindowsRecursive {
-            try checkCancellation()
-            guard let macWindow = window as? MacWindow else { continue }
-            guard WindowPresentation(window).revealsWithWorkspace(fullscreenTarget: fullscreenTarget) else { continue }
-            if macWindow.isHiddenInCorner { revealed += 1 }
-            try await skippingUnansweredApp { try await macWindow.unhideFromCorner() }
+        // Same concurrency as parking: floating reveals are blocking AX
+        // writes, tiled ones only arm the snap, and no window's reveal
+        // depends on another's. Layout still runs after every reveal.
+        let revealJobs = workspace.allLeafWindowsRecursive.compactMap { window -> MacWindow? in
+            guard let macWindow = window as? MacWindow,
+                  WindowPresentation(window).revealsWithWorkspace(fullscreenTarget: fullscreenTarget)
+            else { return nil }
+            return macWindow
+        }
+        revealed += revealJobs.count(where: \.isHiddenInCorner)
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for macWindow in revealJobs {
+                group.addTask { @Sendable @MainActor in
+                    try checkCancellation()
+                    try await skippingUnansweredApp { try await macWindow.unhideFromCorner() }
+                }
+            }
+            try await group.waitForAll()
         }
         try await workspace.layoutWorkspace()
         try checkCancellation()

@@ -121,6 +121,35 @@ private func layoutWorkspaceGroups(in rect: Rect, _ context: LayoutContext) asyn
     if scrolling { workspace.captureScrollingViewportAnchor() }
 }
 
+/// Lay out independent child subtrees concurrently. All shared state
+/// (tree, WindowMotion, minimum-snapshot cache) is MainActor-isolated and
+/// only touched between suspensions; the waits being overlapped are the
+/// per-app AX round-trips. A child that left its container while a sibling
+/// was laid out is skipped, exactly as the sequential loop skipped it.
+@MainActor
+fileprivate func layoutChildrenConcurrently(
+    _ jobs: [(child: TreeNode, frame: Rect, virtual: Rect)], _ context: LayoutContext,
+) async throws {
+    guard jobs.count > 1 else {
+        for job in jobs {
+            try await job.child.layoutRecursive(job.frame.topLeftCorner,
+                width: job.frame.width, height: job.frame.height, virtual: job.virtual, context)
+        }
+        return
+    }
+    let parent = jobs.first?.child.parent
+    try await withThrowingTaskGroup(of: Void.self) { group in
+        for job in jobs {
+            group.addTask { @Sendable @MainActor in
+                guard job.child.parent === parent else { return }
+                try await job.child.layoutRecursive(job.frame.topLeftCorner,
+                    width: job.frame.width, height: job.frame.height, virtual: job.virtual, context)
+            }
+        }
+        try await group.waitForAll()
+    }
+}
+
 extension TreeNode {
     @MainActor
     fileprivate func layoutRecursive(_ point: CGPoint, width: CGFloat, height: CGFloat, virtual: Rect, _ context: LayoutContext) async throws {
@@ -277,35 +306,41 @@ extension TilingContainer {
         if layout == .master, frames.count == 2, width > 0, height > 0, let weight = frames[0].weight {
             masterRatio = weight / rect.getDimension(orientation)
         }
+        // Child frames are fully computed above and subtrees are
+        // independent, so lay children out concurrently: a revealed
+        // window's restore is a blocking AX write, and siblings used to
+        // queue behind each other even when different apps owned them.
+        // Weights are applied first, in order, before any suspension.
+        var jobs: [(child: TreeNode, frame: Rect, virtual: Rect)] = []
         for frame in frames {
             let child = frame.node
-            // Laying out a sibling awaits, and the tree can change meanwhile (a window closes).
-            // A child that left this container has nothing to lay out; the next refresh redoes it.
             guard child.parent === self else { continue }
             if let weight = frame.weight { child.setWeight(orientation, weight) }
             let childVirtual = Rect(
                 topLeftX: frame.virtualFrame.topLeftX + virtual.topLeftX - point.x,
                 topLeftY: frame.virtualFrame.topLeftY + virtual.topLeftY - point.y,
                 width: frame.virtualFrame.width, height: frame.virtualFrame.height)
-            try await child.layoutRecursive(frame.frame.topLeftCorner,
-                width: frame.frame.width, height: frame.frame.height, virtual: childVirtual, context)
+            jobs.append((child, frame.frame, childVirtual))
         }
+        try await layoutChildrenConcurrently(jobs, context)
     }
 
     @MainActor
     fileprivate func layoutDwindle(_ point: CGPoint, width: CGFloat, height: CGFloat, virtual: Rect, _ context: LayoutContext) async throws {
         let rect = Rect(topLeftX: point.x, topLeftY: point.y, width: width, height: height)
         let frames = splitChildFrames(in: rect, gaps: context.resolvedGaps, asLayout: .dwindle, snapshotCache: context.minimumSnapshotCache)
+        var jobs: [(child: TreeNode, frame: Rect, virtual: Rect)] = []
         for frame in frames {
             let child = frame.node
-            guard child.parent === self else { continue } // left while a sibling was laid out
+            guard child.parent === self else { continue }
             let childVirtual = Rect(
                 topLeftX: virtual.topLeftX + frame.frame.topLeftX - point.x,
                 topLeftY: virtual.topLeftY + frame.frame.topLeftY - point.y,
                 width: frame.frame.width, height: frame.frame.height,
             )
-            try await child.layoutRecursive(frame.frame.topLeftCorner, width: frame.frame.width, height: frame.frame.height, virtual: childVirtual, context)
+            jobs.append((child, frame.frame, childVirtual))
         }
+        try await layoutChildrenConcurrently(jobs, context)
     }
 
     @MainActor
