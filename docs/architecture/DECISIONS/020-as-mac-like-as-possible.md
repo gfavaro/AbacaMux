@@ -50,6 +50,15 @@ this list before shipping.
   restore; Cmd+, closes and opens Settings; Cmd+W closes restoring
   focus; plain typing (including comma and w) still filters.
 - Tray menu: Settings… and Quit carry Cmd+, / Cmd+Q equivalents.
+- Settings: standard menu commands (File > Close Cmd+W, Edit, Hide,
+  Quit) are kept — only the generated single-window list entry is
+  rerouted through `requestWindowOpen`. Esc closes Settings too, after
+  deferring to a search/text field with text (first Esc clears, second
+  closes), a sheet, IME composition, or shortcut recording (Esc
+  cancels recording; Cmd+W cancels recording and closes, as
+  MASShortcut intends). Closing by any path returns focus to the
+  window that had it before Settings opened, unless workspaces moved
+  on or the user already switched apps.
 - Deferred, known deviations: Cmd+M in the Mapa (the panel is not
   minimizable; closing on Cmd+M would be a different surprise),
   Tab cycling windows inside a Mapa card instead of standard focus

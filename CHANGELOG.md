@@ -8,6 +8,12 @@
   Settings…/Quit items carry the standard Cmd+, / Cmd+Q key equivalents.
   Cmd+Q and Cmd+H keep their system meanings; Cmd+M in the Mapa is a
   documented deferred deviation (the panel is not minimizable).
+  Settings itself now closes with Cmd+W and Esc (first Esc clears a
+  search/text field, second closes; Esc still cancels shortcut
+  recording and sheets), the red traffic light is guaranteed closable,
+  and closing returns focus to the window that had it before Settings
+  opened. The Settings scene no longer replaces the standard menu
+  commands, so File > Close, Edit, Hide and Quit are back.
 
 - macOS 26 icon appearances: `resources/AppIcon.icon` (Icon Composer
   bundle, Everforest foreground + mono Tinted layer) is wired into the

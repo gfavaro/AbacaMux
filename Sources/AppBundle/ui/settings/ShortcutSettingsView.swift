@@ -30,10 +30,15 @@ public func getShortcutSettingsWindow(model: ShortcutSettingsModel) -> some Scen
     }
     .defaultSize(width: settingsWindowWidth, height: 700)
     .windowResizability(.contentSize)
-    // The generated Window command bypasses requestWindowOpen and the launch
-    // suppression guard. Route explicit menu opens through the tray's path.
-    .commandsReplaced {
-        CommandGroup(after: .windowArrangement) {
+    // Keep the standard command set — File > Close (Cmd+W), Edit, Hide,
+    // Quit — so Settings behaves like any Mac window (ADR-020). Only the
+    // generated single-window list entry is replaced: it would open the
+    // scene directly, bypassing requestWindowOpen and the launch
+    // suppression guard, so route it through the tray's path instead.
+    // (`commandsReplaced` here previously stripped every default menu,
+    // which is why Cmd+W did nothing in Settings.)
+    .commands {
+        CommandGroup(replacing: .singleWindowList) {
             Button("AbacaMux Settings") { model.requestWindowOpen() }
         }
     }
@@ -42,8 +47,12 @@ public func getShortcutSettingsWindow(model: ShortcutSettingsModel) -> some Scen
 @MainActor
 public func openShortcutSettingsWindow(_ openWindow: OpenWindowAction) {
     ShortcutSettingsModel.shared.reload()
+    // Capture who had focus before Settings takes it (for focus return
+    // on close) and install the Cmd+W/Esc handling. Re-opening while
+    // already shown keeps the original return target.
+    SettingsWindowCloseController.shared.prepareForOpen(
+        alreadyShown: ShortcutSettingsModel.shared.isWindowShown)
     ShortcutSettingsModel.shared.isWindowShown = true
-    _ = releaseSettingsPagesOnClose
     if let existingWindow = shortcutSettingsWindow() {
         presentShortcutSettingsWindow(existingWindow)
     } else {
@@ -56,21 +65,12 @@ public func openShortcutSettingsWindow(_ openWindow: OpenWindowAction) {
     }
 }
 
-/// SwiftUI keeps a closed Window scene, and it builds this one at launch even when
-/// Settings is never opened, so every page used to stay in memory for the app's life.
-@MainActor
-private let releaseSettingsPagesOnClose: Void = {
-    _ = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
-        let window = note.object as? NSWindow
-        MainActor.assumeIsolated {
-            guard window?.identifier?.rawValue == shortcutSettingsWindowId else { return }
-            ShortcutSettingsModel.shared.isWindowShown = false
-        }
-    }
-}()
-
-/// Holds the pages while the window is open. The rule and display editors live here so
-/// their unsaved edits outlast a close, like the other setting drafts.
+/// Holds the pages while the window is open. SwiftUI keeps a closed
+/// Window scene, and it builds this one at launch even when Settings is
+/// never opened, so gating on `isWindowShown` (cleared by
+/// `SettingsWindowCloseController` on willClose) keeps every page out of
+/// memory until Settings is actually shown. The rule and display
+/// editors live here so their unsaved edits outlast a close, like the other setting drafts.
 struct ShortcutSettingsWindowContent: View {
     var model: ShortcutSettingsModel
     @State private var displays = SettingsDisplaysModel()

@@ -191,7 +191,10 @@ func shortcutSettingsWindow() -> NSWindow? {
 
 @MainActor
 func presentShortcutSettingsWindow(_ window: NSWindow) {
-    window.styleMask.insert(.resizable)
+    // Standard traffic lights: the red close button (and Cmd+W, which
+    // goes through performClose) must always work on this window.
+    window.styleMask.insert([.closable, .miniaturizable, .resizable])
+    window.standardWindowButton(.closeButton)?.isEnabled = true
     window.contentMinSize = NSSize(width: settingsWindowWidth, height: settingsWindowMinimumHeight)
     window.contentMaxSize = NSSize(width: settingsWindowWidth, height: .greatestFiniteMagnitude)
     if abs(window.contentLayoutRect.width - settingsWindowWidth) > 1 {

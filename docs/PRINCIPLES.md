@@ -11,8 +11,10 @@ evaluate changes against that workflow.
 When in doubt, do what macOS does (ADR-020). System shortcuts keep
 their system meaning — Cmd-Tab switches apps and the Mapa gets out of
 the way, Cmd+, opens Settings, Cmd+W closes the Mapa like a window,
-Cmd+H hides, Cmd+Q quits, Esc cancels restoring focus. Native menus
-with standard key equivalents, native alerts, SF Symbols, system
+Cmd+H hides, Cmd+Q quits, Esc cancels restoring focus — and in
+Settings, Cmd+W/Esc close the window (first Esc clears search/text),
+returning focus to where it was. Native menus with
+standard key equivalents, native alerts, SF Symbols, system
 accent by default, VoiceOver labels, Reduce Motion/Transparency and
 Increase Contrast are part of the design, not polish. Accessibility
 is the only permission; the Mapa is schematic so it never needs
