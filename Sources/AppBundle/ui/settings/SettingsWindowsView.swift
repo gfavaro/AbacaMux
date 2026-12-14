@@ -39,7 +39,7 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
     @SettingsDraft("default-root-container-orientation", load: { config.defaultRootContainerOrientation }) private var defaultOrientation: DefaultContainerOrientation
     @SettingsDraft("enable-normalization-flatten-containers", load: { config.enableNormalizationFlattenContainers }) private var flattenContainers: Bool
     @SettingsDraft("enable-normalization-opposite-orientation-for-nested-containers", load: { config.enableNormalizationOppositeOrientationForNestedContainers }) private var normalizeNestedContainers: Bool
-    @SettingsDraft("focus-follows-mouse", load: { config.focusFollowsMouse }) private var focusFollowsMouse: Bool
+    @SettingsDraft("labs.focus-follows-mouse", load: { config.labsFocusFollowsMouseEnabled }) private var labsFocusFollowsMouse: Bool
     @State private var confirmsForgetAllMinimums = false
     @State private var confirmsForgetApp: AppMinimumEvidence?
     @State private var fitIssues: [WorkspaceFitIssue] = []
@@ -141,10 +141,7 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
             labsSettingsSection
             if labsScrollingMinimap { scrollingSettingsSection }
             SettingsSection("Pointer focus") {
-                SettingsToggle(.focusFollowsMouse, isOn: $focusFollowsMouse, help: "Focus the tiled window after the pointer rests over it.") {
-                    persistRootBool("focus-follows-mouse", focusFollowsMouse)
-                }
-                Text("The pointer must rest for about a quarter second. Mouse clicks and window manipulation always take priority. This is the one place to toggle it; the menu bar no longer duplicates it.")
+                Text("Focus follows mouse is an experimental Labs feature now: toggle it in Labs above. Mouse clicks and window manipulation always take priority.")
                     .font(.callout).foregroundStyle(.secondary)
                 DisclosureGroup("Follow app activation", isExpanded: $showsFollowActivation) {
                 SettingsToggle(.followAppActivation, isOn: $followAppActivation,
@@ -317,6 +314,10 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
             SettingsToggle(.labsDimInactiveDisplays, isOn: $labsDimInactiveDisplays,
                 help: "Experimental. With more than one display connected, put a subtle dark wash over every display except the focused workspace's, so the display in use reads at a glance. Click-through; the menu bar, Dock, HUDs and native fullscreen are never dimmed. Off by default.") {
                 persistConfig(section: "labs", key: "dim-inactive-displays", value: labsDimInactiveDisplays ? "true" : "false")
+            }
+            SettingsToggle(.labsFocusFollowsMouse, isOn: $labsFocusFollowsMouse,
+                help: "Experimental. Rest the pointer on a tiled window for about 150 ms to focus it. Floating, ScratchPad and unmanaged windows, open menus, held mouse buttons, Mission Control, the Mapa, Settings, HUDs, the menu bar and the Dock never steal focus, and a pointer left resting after a keyboard switch or mouse warp does not either — it has to really move first. Off by default; a legacy root focus-follows-mouse = true keeps it on until you set it here.") {
+                persistConfig(section: "labs", key: "focus-follows-mouse", value: labsFocusFollowsMouse ? "true" : "false")
             }
         }
     }

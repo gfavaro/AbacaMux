@@ -121,10 +121,23 @@ final class WorkspaceFocusState {
 
 enum FocusChangeOrigin: Equatable { case explicit, native }
 
+/// An explicit focus choice (keyboard switch, Mapa, click, command,
+/// native activation) must not be undone by a pointer that merely
+/// happens to rest on another tile: Labs focus-follows-mouse stays
+/// suppressed until the pointer really moves. Its own focus change
+/// lands here too, which is exactly the resting point that should not
+/// re-steal.
+@MainActor func suppressPointerFocusAfterExplicitChoice() {
+    guard config.labsFocusFollowsMouseEnabled else { return }
+    FocusFollowsMouseController.shared.suppress(untilPointerMovesFrom: mouseLocation)
+    GlobalObserver.cancelFocusFollowsMouse()
+}
+
 @MainActor func setFocus(to newFocus: LiveFocus, origin: FocusChangeOrigin = .explicit) -> Bool {
     // By identity, before resolving: a deleted workspace may already resolve to its fallback.
     let leavingWorkspace = runtime.focus.requested.workspaceId != newFocus.workspace.id
     if runtime.focus.requested == newFocus.frozen {
+        suppressPointerFocusAfterExplicitChoice()
         return newFocus.workspace.isVisible || newFocus.workspace.workspaceMonitor.setActiveWorkspace(newFocus.workspace)
     }
     let oldFocus = focus
@@ -138,6 +151,7 @@ enum FocusChangeOrigin: Equatable { case explicit, native }
     }
 
     runtime.focus.requested = newFocus.frozen
+    suppressPointerFocusAfterExplicitChoice()
     if let window = newFocus.windowOrNil {
         runtime.focus.directionalFocusCounter &+= 1
         window.directionalFocusOrder = runtime.focus.directionalFocusCounter

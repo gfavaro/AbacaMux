@@ -36,6 +36,7 @@ struct MoveMouseCommand: Command {
     }
 }
 
+@MainActor
 private func moveMouse(_ io: CmdIo, _ point: CGPoint) -> Bool {
     let event = CGEvent(
         mouseEventSource: nil,
@@ -45,6 +46,11 @@ private func moveMouse(_ io: CmdIo, _ point: CGPoint) -> Bool {
     )
     if let event {
         event.post(tap: CGEventTapLocation.cghidEventTap)
+        // A warp is not the user resting the pointer there: Labs
+        // focus-follows-mouse must not focus whatever the warp landed
+        // on until the pointer really moves.
+        FocusFollowsMouseController.shared.suppress(untilPointerMovesFrom: point)
+        GlobalObserver.cancelFocusFollowsMouse()
         return true
     } else {
         return io.err("Failed to move mouse")

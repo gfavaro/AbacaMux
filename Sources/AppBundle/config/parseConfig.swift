@@ -241,6 +241,7 @@ func parseCommandOrCommands(_ raw: TOMLValueConvertible) -> Parsed<[any Command]
 
     config.labsScrollingMinimapEnabled = config.labs.scrollingMinimap
         ?? configIndicatesScrollingUse(config, hasScrollingTable: rawTable.contains(key: "scrolling"))
+    config.labsFocusFollowsMouseEnabled = config.labs.focusFollowsMouse ?? config.focusFollowsMouse
 
     if config.enableNormalizationFlattenContainers {
         let containsSplitCommand = config.modes.values.lazy.flatMap { $0.bindings.values }

@@ -71,8 +71,6 @@ automatically-unhide-macos-hidden-apps = false
 automatically-tile-new-windows = true
 # Shake a window horizontally while dragging its title bar to toggle floating/tiling.
 enable-shake-to-toggle-tiling = true
-# Focus a tiled window after the pointer remains over it briefly.
-focus-follows-mouse = false
 scratchpad-enabled = false
 # Brief app-icon strip on the changed display after a workspace switch
 # (keyboard, gesture, CLI, app activation); 'off' disables it.
@@ -261,6 +259,13 @@ center-floats = false
 # Dim inactive displays: a subtle dark wash over every display except
 # the focused workspace's, when more than one display is connected.
 dim-inactive-displays = false
+# Focus follows mouse: resting the pointer on a tiled window for about
+# 150 ms focuses it. Floats, ScratchPad, menus, held buttons, Mission
+# Control, the Mapa, Settings, HUDs, menu bar and Dock never steal
+# focus; a pointer left resting after a keyboard switch or mouse warp
+# must really move first. (The legacy root focus-follows-mouse key is
+# still read when this key is absent.)
+focus-follows-mouse = false
 
 # Three-finger swipes left/right switch workspaces, like macOS Spaces;
 # bottom-to-top opens the Mapa (see [mapa] gesture above). Part of Labs

@@ -54,7 +54,6 @@ enum SettingsControl: String, CaseIterable, Identifiable {
     case fullscreenWidth = "fullscreen-width"
     case workspaceSwipes = "workspace-swipe.enabled"
     case workspaceSwipeSensitivity = "workspace-swipe.sensitivity"
-    case focusFollowsMouse = "focus-follows-mouse"
     case followAppActivation = "follow-app-activation.enabled"
     case tabEnabled = "window-tabs.enabled"
     case shakeToToggleTiling = "enable-shake-to-toggle-tiling"
@@ -99,6 +98,7 @@ enum SettingsControl: String, CaseIterable, Identifiable {
     case labsSwipeScrub = "labs.swipe-scrub"
     case labsCenterFloats = "labs.center-floats"
     case labsDimInactiveDisplays = "labs.dim-inactive-displays"
+    case labsFocusFollowsMouse = "labs.focus-follows-mouse"
     case mapaRenameShortcut = "mapa.rename-shortcut"
     case mapaGesture = "mapa.gesture"
     case switchPill = "switch-pill"
@@ -132,7 +132,6 @@ enum SettingsControl: String, CaseIterable, Identifiable {
         .fullscreenWidth: ("Fullscreen width", .windows),
         .workspaceSwipes: ("Workspace gesture", .workspaces),
         .workspaceSwipeSensitivity: ("Workspace swipe sensitivity", .workspaces),
-        .focusFollowsMouse: ("Focus Follows Pointer", .windows),
         .followAppActivation: ("Follow app activation", .windows),
         .tabEnabled: ("Show tab strips", .windows),
         .shakeToToggleTiling: ("Shake to toggle tiling", .windows),
@@ -177,6 +176,7 @@ enum SettingsControl: String, CaseIterable, Identifiable {
         .labsSwipeScrub: ("Swipe scrub pill preview (Labs, experimental)", .windows),
         .labsCenterFloats: ("Center floating windows (Labs, experimental)", .windows),
         .labsDimInactiveDisplays: ("Dim inactive displays (Labs, experimental)", .windows),
+        .labsFocusFollowsMouse: ("Focus follows mouse (Labs, experimental)", .windows),
         .mapaRenameShortcut: ("Mapa rename shortcut", .workspaces),
         .mapaGesture: ("Mapa gesture", .workspaces),
         .switchPill: ("Workspace switch pill", .general),
@@ -207,6 +207,8 @@ enum SettingsControl: String, CaseIterable, Identifiable {
                 ["labs", "experimental", "center", "centre", "float", "floating"]
             case .labsDimInactiveDisplays:
                 ["labs", "experimental", "dim", "inactive", "display", "monitor", "darken", "wash"]
+            case .labsFocusFollowsMouse:
+                ["labs", "experimental", "focus", "follows", "mouse", "pointer", "hover", "focus-follows-mouse"]
             case .workspaceSwipeSensitivity:
                 ["swipe", "sensitivity", "gesture", "trackpad", "flick"]
             default:

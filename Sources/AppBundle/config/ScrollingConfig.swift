@@ -45,6 +45,12 @@ struct LabsConfig: ConvenienceCopyable, Equatable {
     /// display except the focused workspace's. Explicit opt-in only, off
     /// by default, never inferred.
     var dimInactiveDisplays = false
+    /// `[labs] focus-follows-mouse`: resting the pointer on a tile for
+    /// ~150ms focuses it, with the exception list in GlobalObserver.
+    /// Nil means "infer from the legacy root `focus-follows-mouse` key",
+    /// so an existing config that opted in keeps working and an explicit
+    /// Labs value wins both ways.
+    var focusFollowsMouse: Bool?
 }
 
 func parseLabs(_ raw: TOMLValueConvertible, _ trace: TomlBacktrace, _ errors: inout [TomlParseError]) -> LabsConfig {
@@ -55,6 +61,9 @@ func parseLabs(_ raw: TOMLValueConvertible, _ trace: TomlBacktrace, _ errors: in
         "swipe-scrub": Parser(\.swipeScrub, parseBool),
         "center-floats": Parser(\.centerFloats, parseBool),
         "dim-inactive-displays": Parser(\.dimInactiveDisplays, parseBool),
+        "focus-follows-mouse": Parser(\.focusFollowsMouse) { raw, trace in
+            parseBool(raw, trace).map { Optional($0) }
+        },
     ], trace, &errors)
 }
 

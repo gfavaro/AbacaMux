@@ -44,6 +44,9 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
     private var lastModePresentation: ModePresentation?
     private var lastIconState: (enabled: Bool, appearance: MenuBarIconAppearance, indicator: MenuBarIndicator, text: String, displays: [MenuBarDisplayIndicator], name: String, arrangement: WorkspaceLayoutName)?
     private var capturedRuleTarget: QuickFloatingRuleTarget?
+    /// For Labs focus-follows-mouse: navigating the tray menu (which
+    /// extends below the menu bar, over tiles) must never steal focus.
+    private(set) var isMenuOpen = false
     private var trayScrollMonitor: Any?
     private var lastTrayScrollSwitchAt = Date.distantPast
 
@@ -186,6 +189,9 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
         statusItem?.button?.image = image
         statusItem?.button?.toolTip = "AbacaMux" + arrangementDescription + modeDescription
     }
+
+    func menuWillOpen(_ menu: NSMenu) { isMenuOpen = true }
+    func menuDidClose(_ menu: NSMenu) { isMenuOpen = false }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()

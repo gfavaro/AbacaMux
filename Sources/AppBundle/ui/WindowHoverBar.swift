@@ -70,6 +70,9 @@ final class WindowHoverBar {
         return panel
     }
     private var isMenuOpen: Bool { panelStorage?.isMenuOpen == true }
+    /// For Labs focus-follows-mouse: an open HoverBar menu is an
+    /// exception, like any open menu.
+    var isMenuOpenForPointerFocus: Bool { isMenuOpen }
 
     /// The narrow band along a window's top border that summons the bar, excluding the corners
     /// that hold window buttons and resize handles (80 pt each, a quarter on narrow windows).

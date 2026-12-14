@@ -8,11 +8,15 @@ final class GlobalObserverMouseUpPolicyTest: XCTestCase {
         XCTAssertFalse(shouldRefreshAfterGlobalMouseUp(hitWindowId: 42, managedWindowIds: [42]))
     }
 
-    func testScrollDoesNotScheduleFocusFollowsMouseButMovementDoes() {
-        XCTAssertFalse(shouldScheduleFocusFollowsMouse(for: .scrollWheel),
-                       "Scroll keeps the FFM dwell untouched; only the hover bar re-arms on it")
+    func testOnlyRealMovementSchedulesFocusFollowsMouse() {
         XCTAssertTrue(shouldScheduleFocusFollowsMouse(for: .mouseMoved))
-        XCTAssertTrue(shouldScheduleFocusFollowsMouse(for: .leftMouseDragged))
+        // Scroll keeps the dwell untouched (only the hover bar re-arms on
+        // it); clicks, releases and drags are intentional focus acts or
+        // held buttons, never a rest.
+        for type: NSEvent.EventType in [.scrollWheel, .leftMouseDown, .leftMouseUp,
+                                        .leftMouseDragged, .rightMouseDown] {
+            XCTAssertFalse(shouldScheduleFocusFollowsMouse(for: type), "\(type)")
+        }
     }
 
     func testUnknownOrUnmanagedHitKeepsRefreshFallback() {

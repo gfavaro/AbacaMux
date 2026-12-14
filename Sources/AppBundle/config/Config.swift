@@ -81,6 +81,10 @@ struct Config: ConvenienceCopyable {
     var switchPill: SwitchPillMode = .icons
     var switchPillPosition: SwitchPillPosition = .bottom
     var switchPillSize: SwitchPillSize = .medium
+    /// Legacy root `focus-follows-mouse`. The feature lives in Labs now
+    /// (`[labs] focus-follows-mouse`); this key is still parsed so an
+    /// existing config that opted in keeps it on until the Labs key is
+    /// set explicitly. See `labsFocusFollowsMouseEnabled`.
     var focusFollowsMouse: Bool = false
     var master = MasterConfig()
     var followAppActivation = FollowAppActivationConfig()
@@ -90,6 +94,9 @@ struct Config: ConvenienceCopyable {
     /// Resolved `[labs] scrolling-minimap` after inference from existing
     /// Scrolling use in the config; the single gate every Labs surface reads.
     var labsScrollingMinimapEnabled = false
+    /// Resolved `[labs] focus-follows-mouse` after inference from the
+    /// legacy root key; the single gate pointer focus reads.
+    var labsFocusFollowsMouseEnabled = false
     var enableNormalizationOppositeOrientationForNestedContainers: Bool = true
     var persistentWorkspaces: OrderedSet<String> = []
     var execOnWorkspaceChange: [String] = [] // Kept for AeroSpace configs.

@@ -3,14 +3,20 @@ import Common
 import HotKey
 import PrivateApi
 
-/// How long the pointer rests on a window before focus follows it.
-let focusFollowsMouseDwellMs = 250
+/// How long the pointer rests on a tile before Labs focus-follows-mouse
+/// focuses it. Short enough to feel like focus follows the pointer,
+/// long enough that passing across tiles never fires (the candidate is
+/// keyed to the exact resting point, so transit keeps re-arming).
+let focusFollowsMouseDwellMs = 150
 
-/// Scrolling does not move the pointer, so it must not re-arm the
-/// focus-follows-mouse dwell. The hover bar is different: a scroll tick is
-/// still pointer activity there (see onPointerActivity).
+/// Only real pointer movement arms the dwell. Scrolling does not move
+/// the pointer; a click or release is already an intentional focus act
+/// (and a menu closing under a stationary pointer must not steal focus
+/// 150ms later); drags hold a button, which is an exception anyway.
+/// The hover bar is different: a scroll tick is still pointer activity
+/// there (see onPointerActivity).
 func shouldScheduleFocusFollowsMouse(for eventType: NSEvent.EventType) -> Bool {
-    eventType != .scrollWheel
+    eventType == .mouseMoved
 }
 
 func shouldRefreshAfterGlobalMouseUp(hitWindowId: UInt32?, managedWindowIds: Set<UInt32>) -> Bool {
@@ -49,6 +55,13 @@ enum GlobalObserver {
                 MacApp.registrationRetries.cancel(pid: terminatedPid)
                 WindowDetectionOperations.shared.cancel(pid: terminatedPid)
                 rememberClosedWindowsOfTerminatedApp(pid: terminatedPid)
+            }
+            if notifName == NSWorkspace.activeSpaceDidChangeNotification.rawValue {
+                // A native Space slide lands windows under a pointer that
+                // never moved: suppress Labs focus-follows-mouse until it
+                // really moves, exactly like a keyboard switch.
+                GlobalObserver.cancelFocusFollowsMouse()
+                FocusFollowsMouseController.shared.suppress(untilPointerMovesFrom: mouseLocation)
             }
             if !TrayMenuModel.shared.isEnabled { return }
             if notifName == NSWorkspace.didActivateApplicationNotification.rawValue {
@@ -151,42 +164,69 @@ enum GlobalObserver {
         focusFollowsMouseTask = nil
     }
 
+    /// The exception list, read live: Labs off, app disabled, any held
+    /// mouse button, window manipulation, Mission Control / App Exposé /
+    /// Show Desktop (the WindowManager overlay detection borders use),
+    /// the Mapa, an open menu (tray or HoverBar; other apps' menus block
+    /// at fire time through the native hit test), and AbacaMux's own
+    /// surfaces under the pointer (Settings, HUD/pill, HoverBar, strip
+    /// map). Menu bar and Dock are excluded by the visible rect, floats
+    /// and ScratchPad by candidate/target eligibility.
+    @MainActor
+    private static func focusFollowsMouseGuards(at point: CGPoint) -> FocusFollowsMouseGuards {
+        FocusFollowsMouseGuards(
+            labsEnabled: runtime.configuration.value.labsFocusFollowsMouseEnabled,
+            appEnabled: TrayMenuModel.shared.isEnabled,
+            anyMouseButtonDown: isAnyMouseButtonDown,
+            mouseManipulationActive: isMouseManipulationActive,
+            missionControlActive: WindowBorderController.shared.isMissionControlActive,
+            mapaActive: MapaPanel.shared.isMapaActive,
+            menuOpen: NativeActionMenu.shared.isMenuOpen
+                || WindowHoverBar.shared.isMenuOpenForPointerFocus,
+            ownSurfaceUnderPointer: ownSurfaceBlocksPointerFocus(at: point),
+        )
+    }
+
     @MainActor
     private static func scheduleFocusFollowsMouse(point: CGPoint, timestamp: TimeInterval) {
         // Cheap guards first, reading the stored config field in place
         // instead of copying the whole Config struct per pointer event.
-        // With FFM off (the default) this is the entire per-event cost: no
-        // candidate lookup, no cancel churn once nothing is pending.
-        guard TrayMenuModel.shared.isEnabled, runtime.configuration.value.focusFollowsMouse,
-              !isLeftMouseButtonDown, !isMouseManipulationActive else {
+        // With Labs off (the default) this is the entire per-event cost:
+        // no candidate lookup, no cancel churn once nothing is pending.
+        guard TrayMenuModel.shared.isEnabled,
+              runtime.configuration.value.labsFocusFollowsMouseEnabled else {
             if focusFollowsMouseTask != nil || FocusFollowsMouseController.shared.candidate != nil {
                 cancelFocusFollowsMouse()
             }
             return
         }
-        guard let window = pointerFocusCandidate(at: point),
-              window.participatesInWorkspaceFocus else {
+        guard focusFollowsMouseGuards(at: point).allowsPointerFocus,
+              let window = pointerFocusCandidate(at: point) else {
             cancelFocusFollowsMouse()
             return
         }
         let controller = FocusFollowsMouseController.shared
         let previous = controller.candidate
         _ = controller.notePointer(windowId: window.windowId, point: point, timestamp: timestamp)
+        // Suppressed (stationary after a keyboard switch / warp): no
+        // candidate, no timer, until the pointer really moves.
+        guard controller.candidate != nil else {
+            focusFollowsMouseTask?.cancel()
+            focusFollowsMouseTask = nil
+            return
+        }
         if previous == controller.candidate, focusFollowsMouseTask != nil { return }
         focusFollowsMouseTask?.cancel()
         let dwell = focusFollowsMouseDwellMs
         focusFollowsMouseTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(dwell))
             guard !Task.isCancelled,
-                  TrayMenuModel.shared.isEnabled, runtime.configuration.value.focusFollowsMouse,
-                  !isMouseManipulationActive,
-                  !isLeftMouseButtonDown,
+                  focusFollowsMouseGuards(at: point).allowsPointerFocus,
                   let ready = FocusFollowsMouseController.shared.isReady(dwell: Double(dwell) / 1000, timestamp: ProcessInfo.processInfo.systemUptime),
                   ready == window.windowId else { return }
             let id = await PointerFocusNativeHitTester.shared.windowId(at: point)
             guard !Task.isCancelled,
-                  TrayMenuModel.shared.isEnabled, runtime.configuration.value.focusFollowsMouse,
-                  !isMouseManipulationActive, !isLeftMouseButtonDown,
+                  focusFollowsMouseGuards(at: point).allowsPointerFocus,
                   let target = pointerFocusTarget(at: point, frontmostWindowId: id),
                   target != focus.windowOrNil else { return }
             _ = target.focusWindow()

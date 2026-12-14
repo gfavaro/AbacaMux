@@ -89,6 +89,10 @@ func isLeftMouseButtonPressed(mask: Int) -> Bool {
 
 var isLeftMouseButtonDown: Bool { isLeftMouseButtonPressed(mask: NSEvent.pressedMouseButtons) }
 
+/// Any button held, not just the left: Labs focus-follows-mouse never
+/// fires under a held button (drag, context-menu press, middle click).
+var isAnyMouseButtonDown: Bool { NSEvent.pressedMouseButtons != 0 }
+
 @MainActor
 func setPinnedDraggedWindowId(_ windowId: UInt32?) {
     pinnedDraggedWindowId = windowId

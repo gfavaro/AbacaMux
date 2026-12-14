@@ -29,6 +29,10 @@ final class Scratchpad {
 
     func canTileHere(_ workspace: Workspace) -> Bool { shown(on: workspace) != nil }
 
+    /// The ScratchPad window currently presented on a workspace, if any.
+    /// Its home workspace may be a different one.
+    func presentedWindow(on workspace: Workspace) -> Window? { shown(on: workspace)?.window }
+
     private func shown(on workspace: Workspace) -> Entry? {
         entries.first { entry in
             entry.window.map { presentedWorkspace(for: $0) === workspace } ?? false

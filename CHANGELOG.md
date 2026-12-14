@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Focus follows mouse is now a Labs feature (`[labs]
+  focus-follows-mouse`, off by default, Settings → Windows & Layout →
+  Labs; a legacy root `focus-follows-mouse = true` keeps it on until
+  the Labs key is set). Resting the pointer on a tile for about
+  150 ms focuses it — passing across tiles never fires. Floating,
+  ScratchPad and unmanaged windows, open menus, held mouse buttons,
+  Mission Control/App Exposé/Show Desktop, Space slides, the Mapa,
+  Settings, HUDs, the menu bar and the Dock are exceptions, and a
+  pointer left resting after a keyboard switch or mouse warp must
+  really move before focus can follow it again.
+
 - Dim inactive displays (Labs, `[labs] dim-inactive-displays`, off by
   default, Settings → Windows & Layout → Labs): with more than one
   display connected, a subtle dark wash covers every display except the

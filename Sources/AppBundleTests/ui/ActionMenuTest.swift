@@ -164,14 +164,14 @@ final class ActionMenuTest: XCTestCase {
         let workspace = focus.workspace
         let previousArrangement = workspace.arrangement
         let previousBorders = config.windowBorders.enabled
-        let previousPointerFocus = config.focusFollowsMouse
+        let previousPointerFocus = config.labsFocusFollowsMouseEnabled
         defer {
             workspace.arrangement = previousArrangement
             config.windowBorders.enabled = previousBorders
-            config.focusFollowsMouse = previousPointerFocus
+            config.labsFocusFollowsMouseEnabled = previousPointerFocus
         }
         config.windowBorders.enabled = true
-        config.focusFollowsMouse = false
+        config.labsFocusFollowsMouseEnabled = false
         let menu = NSMenu()
         let controller = NativeActionMenu()
         workspace.arrangement = .master
@@ -179,7 +179,7 @@ final class ActionMenuTest: XCTestCase {
         XCTAssertTrue(try submenu("Arrange Windows", in: menu).items.contains { $0.title == "Swap with Master" })
         XCTAssertEqual(try submenu("Commands", in: menu).items.first { $0.title == "Window Borders" }?.state, .on)
         XCTAssertNil(try submenu("Commands", in: menu).items.first { $0.title == "Focus Follows Pointer" },
-                     "FFM lives only in Settings")
+                     "FFM lives only in Settings Labs")
         workspace.arrangement = .dwindle
         controller.menuNeedsUpdate(menu)
         XCTAssertFalse(try submenu("Arrange Windows", in: menu).items.contains { $0.title == "Swap with Master" })
