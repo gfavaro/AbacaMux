@@ -50,7 +50,9 @@ off: it appends a title-free snapshot (workspaces, window ids, app bundle
 ids, geometry, focus, monitors — never window titles, never screen
 capture) to the local `diagnostics.log` and prints it. Bind it to a key
 in the config so the state is recorded while it is happening.
-`winmuxx doctor` reports how many moments were marked and when the
+`winmuxx ctl tour` explicitly reopens the setup tour (schematic preview
+with Arrange/Skip/Undo) in Settings; existing installs otherwise never
+see it again. `winmuxx doctor` reports how many moments were marked and when the
 newest was, and points at the journal lines to attach to a report.
 
 ## Undo

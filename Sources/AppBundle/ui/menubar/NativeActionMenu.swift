@@ -283,6 +283,7 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
         settingsItem.image = nil
         if #available(macOS 27.0, *) { settingsItem.preferredImageVisibility = .hidden }
         menu.addItem(settingsItem)
+        menu.addItem(callbackItem("Setup Tour…", #selector(openSetupTour)))
         menu.addItem(callbackItem("Keyboard Shortcuts…", #selector(openShortcutsSettings)))
         menu.addItem(callbackItem("Open Config…", #selector(openConfigFile)))
         menu.addItem(callbackItem("Diagnostics…", #selector(openDiagnostics)))
@@ -641,6 +642,7 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
     }
     @objc private func openDiagnostics() { DiagnosticsWindowController.shared.show() }
     @objc private func openSetupCheck() { openSettingsGeneralPage() }
+    @objc private func openSetupTour() { FirstRunOnboarding.requestTour(); openSettingsGeneralPage() }
     @objc private func openShortcutsSettings() { openSettingsPage(.shortcuts) }
     @objc private func openConfigFile() {
         do {

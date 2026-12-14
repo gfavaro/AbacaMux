@@ -20,6 +20,14 @@ struct CtlCommand: Command {
                 io.out("Marked wrong. Title-free snapshot appended to \(log.url.path):")
                 snapshot.lines.forEach { io.out("  \($0)") }
                 return true
+            case .tour:
+                guard args.note == nil else {
+                    return io.err("--note is only available for ctl wrong")
+                }
+                FirstRunOnboarding.requestTour()
+                openSettingsGeneralPage()
+                io.out("Setup tour opened in Settings > General (schematic preview; nothing moves until Arrange).")
+                return true
         }
     }
 }

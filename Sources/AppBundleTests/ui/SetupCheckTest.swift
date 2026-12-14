@@ -72,3 +72,29 @@ final class FirstRunOnboardingTest: XCTestCase {
         XCTAssertFalse(FirstRunOnboarding.shouldShow(pending: false, dismissed: true))
     }
 }
+
+@MainActor
+final class SetupTourTest: XCTestCase {
+    func testTourVisibilityOnlyNewOrExplicit() {
+        XCTAssertTrue(setupTourShouldShow(pending: true, dismissed: false, explicit: false), "genuinely new user")
+        XCTAssertFalse(setupTourShouldShow(pending: false, dismissed: false, explicit: false), "existing install: never nagged")
+        XCTAssertFalse(setupTourShouldShow(pending: true, dismissed: true, explicit: false), "skipped stays skipped")
+        XCTAssertTrue(setupTourShouldShow(pending: false, dismissed: true, explicit: true), "explicit ctl tour / menu reopens")
+    }
+
+    func testSchematicCardsOrderAndDedupe() {
+        let cards = setupTourCards([
+            SetupTourCard(name: "empty", arrangement: "dwindle", appBundleIds: [], isCurrent: false),
+            SetupTourCard(name: "mail", arrangement: "tabbed", appBundleIds: ["com.apple.mail", "com.apple.mail"], isCurrent: false),
+            SetupTourCard(name: "code", arrangement: "dwindle", appBundleIds: ["com.apple.dt.Xcode"], isCurrent: true),
+        ])
+        XCTAssertEqual(cards.map(\.name), ["code", "mail", "empty"], "current, occupied, empty")
+        XCTAssertEqual(cards[1].appBundleIds, ["com.apple.mail"], "icons deduplicated")
+    }
+
+    func testArrangeAndUndoAreExplicitExistingCommands() {
+        XCTAssertNotNil(parseCommand(setupTourArrangeCommand).cmdOrNil)
+        XCTAssertNotNil(parseCommand(setupTourUndoCommand).cmdOrNil)
+        XCTAssertTrue(parseCommand("ctl tour").cmdOrNil is CtlCommand)
+    }
+}

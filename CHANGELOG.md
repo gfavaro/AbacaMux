@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Setup tour: the first-run welcome is now a schematic preview of your
+  spaces (geometry and app icons only — no screenshots, no Screen
+  Recording) with Arrange (explicit apply only: balances the focused
+  workspace, nothing moves on preview), Skip, and Undo after arranging.
+  Shown only to genuinely new users, or explicitly via `winmuxx ctl
+  tour` / tray menu Setup Tour…; existing installs are never nagged.
+
 - `winmuxx ctl wrong [--note <text>]`: mark the moment something looks
   wrong. Appends a title-free diagnostic snapshot (workspaces, window
   ids, app bundle ids, geometry, focus, monitors — never window titles,

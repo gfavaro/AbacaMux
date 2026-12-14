@@ -3,14 +3,14 @@ public struct CtlCmdArgs: CmdArgs {
     public init(rawArgs: StrArrSlice) { self.commonState = .init(rawArgs) }
 
     public enum Action: String, CaseIterable, Sendable {
-        case wrong
+        case wrong, tour
     }
 
     public static let parser: CmdParser<Self> = .init(
         kind: .ctl,
         allowInConfig: true,
         help: """
-            USAGE: ctl wrong [--note <text>]
+            USAGE: ctl wrong [--note <text>] | ctl tour
 
             Mark that something looks wrong right now. Appends a title-free
             diagnostic snapshot (workspaces, window ids, app bundle ids,
@@ -18,6 +18,10 @@ public struct CtlCmdArgs: CmdArgs {
             capture) to the local diagnostics.log that `doctor` reads, and
             prints the same snapshot. Bind it to a key so the moment is
             captured while it is happening, not reconstructed later.
+
+            ctl tour opens the setup tour (schematic preview with
+            Arrange/Skip/Undo) in Settings. It is the explicit way back
+            in; existing installs are otherwise never shown it again.
             """,
         flags: [
             "--note": singleValueSubArgParser(\.note, "<text>") { $0 },

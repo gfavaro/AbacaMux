@@ -100,6 +100,7 @@ private let setupCheckDismissedKey = "setupCheck.shown.virtual"
 enum FirstRunOnboarding {
     static let pendingKey = "onboarding.firstRun.pending"
     static let dismissedKey = "onboarding.firstRun.dismissed"
+    static let explicitTourKey = "onboarding.tour.explicit"
 
     static func shouldShow(pending: Bool, dismissed: Bool) -> Bool {
         pending && !dismissed
@@ -118,6 +119,24 @@ enum FirstRunOnboarding {
     @MainActor static func dismiss() {
         UserDefaults.standard.set(true, forKey: dismissedKey)
         UserDefaults.standard.set(false, forKey: pendingKey)
+    }
+
+    /// Explicit tour request (`ctl tour`, tray menu): the only way an
+    /// existing install ever sees the tour again.
+    @MainActor static var tourShouldShow: Bool {
+        setupTourShouldShow(pending: UserDefaults.standard.bool(forKey: pendingKey),
+                            dismissed: UserDefaults.standard.bool(forKey: dismissedKey),
+                            explicit: UserDefaults.standard.bool(forKey: explicitTourKey))
+    }
+
+    @MainActor static func requestTour() {
+        guard !isUnitTest else { return }
+        UserDefaults.standard.set(true, forKey: explicitTourKey)
+    }
+
+    @MainActor static func dismissTour() {
+        UserDefaults.standard.set(false, forKey: explicitTourKey)
+        dismiss()
     }
 }
 
@@ -194,27 +213,6 @@ struct SetupCheckView: View {
 }
 
 
-/// Minimal first-run guidance, shown above Setup Check until dismissed:
-/// the one permission, how to open the Mapa, and where config lives.
-struct FirstRunWelcomeView: View {
-    @State private var visible = FirstRunOnboarding.shouldShow
-
-    var body: some View {
-        if visible {
-            VStack(alignment: .leading, spacing: SpacingToken.s) {
-                Text("Welcome to AbacaMux").font(.headline)
-                Text("AbacaMux tiles your windows into workspaces. The Mapa is its map of everything: press ctrl-f (or swipe three fingers bottom-to-top) to open it, type to filter, Enter to enter a space, Esc to close. It draws geometry, icons and titles only — never screen capture, so no Screen Recording permission.")
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Grant Accessibility below so AbacaMux can move windows; it is the only permission needed. Your config lives at \(configUrl.path) — Settings edits that same file. Tip: bind a tap-only modifier such as right-alt to 'palette' in Settings → Shortcuts to open the Mapa with one tap.")
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Spacer()
-                    Button("Got it") {
-                        FirstRunOnboarding.dismiss()
-                        visible = false
-                    }
-                }
-            }
-        }
-    }
-}
+/// First-run guidance is the setup tour (schematic preview,
+/// Arrange/Skip/Undo); kept under its old name for the General page.
+typealias FirstRunWelcomeView = SetupTourView
