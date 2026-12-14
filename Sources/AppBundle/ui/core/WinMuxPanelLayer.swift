@@ -1,6 +1,9 @@
 import AppKit
 
 enum WinMuxPanelLayer: CaseIterable {
+    /// The Labs inactive-display wash: above ordinary windows, below
+    /// floating chrome, HUDs, the menu bar and the Dock.
+    case inactiveDisplayDim
     case windowChrome
     /// Small marks drawn over a window's edge, such as a tab group's pills; they must stay
     /// visible when the window comes to the front.
@@ -13,6 +16,8 @@ enum WinMuxPanelLayer: CaseIterable {
 
     var level: NSWindow.Level {
         switch self {
+            case .inactiveDisplayDim:
+                NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue + 1)
             case .windowChrome:
                 .normal
             case .windowIndicator:

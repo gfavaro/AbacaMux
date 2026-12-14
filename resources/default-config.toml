@@ -258,6 +258,9 @@ swipe-scrub = false
 # Center floats: layout floating centres the window on its display,
 # keeping its floating size.
 center-floats = false
+# Dim inactive displays: a subtle dark wash over every display except
+# the focused workspace's, when more than one display is connected.
+dim-inactive-displays = false
 
 # Three-finger swipes left/right switch workspaces, like macOS Spaces;
 # bottom-to-top opens the Mapa (see [mapa] gesture above). Part of Labs

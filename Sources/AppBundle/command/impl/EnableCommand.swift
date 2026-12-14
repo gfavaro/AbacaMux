@@ -38,6 +38,7 @@ struct EnableCommand: Command {
             MacApp.registrationRetries.cancelAll()
             WindowDetectionOperations.shared.cancelAll()
             WorkspaceGestureCoordinator.shared.reset()
+            InactiveDisplayDimController.shared.hideAll()
             GlobalObserver.cancelFocusFollowsMouse()
             clearPendingWindowDragIntent()
             cancelManipulatedWithMouseState()
@@ -52,6 +53,7 @@ struct EnableCommand: Command {
             }
             try await activateMode(mainModeId)
             WorkspaceGestureCoordinator.shared.syncConfiguration()
+            InactiveDisplayDimController.shared.sync()
         } else {
             try await activateMode(nil)
             await restoreWindowsReportingFailures(io)

@@ -385,6 +385,7 @@ private func performRefreshSession(
                     pendingActivation = nil
                 }
                 presentSwitchPillIfNeeded(event: event, before: switchPillBefore)
+                InactiveDisplayDimController.shared.sync()
                 await updateWindowTabModel()
                 schedulePersistedFrozenWorldSave()
                 debugLog(.focus, "runRefreshSessionBlocking end event=\(event) nativeFocused=\(nativeFocused?.windowId.description ?? "nil") focus=\(debugDescribe(focus))")
@@ -446,6 +447,7 @@ private func performLightSession<T>(
                     focusAfter?.nativeFocus() // syncFocusToMacOs before title queries
                 }
                 presentSwitchPillIfNeeded(event: event, before: switchPillBefore)
+                InactiveDisplayDimController.shared.sync()
                 await updateWindowTabModel()
                 schedulePersistedFrozenWorldSave()
                 if shouldSchedulePostRefresh || runtime.refresh.pendingRefreshRequest != nil {

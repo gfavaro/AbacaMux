@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Dim inactive displays (Labs, `[labs] dim-inactive-displays`, off by
+  default, Settings → Windows & Layout → Labs): with more than one
+  display connected, a subtle dark wash covers every display except the
+  focused workspace's, so the display in use reads at a glance.
+  Click-through, below the menu bar, Dock and HUDs, hidden in Mission
+  Control and never over native fullscreen.
+
 - Center floats (Labs, `[labs] center-floats`, off by default,
   Settings → Windows & Layout → Labs): `layout floating` centres the
   window on its display's visible rect — clear of Dock and notch —

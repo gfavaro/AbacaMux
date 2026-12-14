@@ -27,6 +27,7 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
     @SettingsDraft("labs.scrolling-minimap", load: { config.labsScrollingMinimapEnabled }) private var labsScrollingMinimap: Bool
     @SettingsDraft("labs.swipe-scrub", load: { config.labs.swipeScrub }) private var labsSwipeScrub: Bool
     @SettingsDraft("labs.center-floats", load: { config.labs.centerFloats }) private var labsCenterFloats: Bool
+    @SettingsDraft("labs.dim-inactive-displays", load: { config.labs.dimInactiveDisplays }) private var labsDimInactiveDisplays: Bool
     @SettingsDraft("scratchpad-enabled", load: { config.scratchpadEnabled }) private var scratchpadEnabled: Bool
     @SettingsDraft("master.side", load: { config.master.side }) private var masterSide: MasterSide
     @SettingsDraft("follow-app-activation.enabled", load: { config.followAppActivation.enabled }) private var followAppActivation: Bool
@@ -312,6 +313,10 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
             SettingsToggle(.labsCenterFloats, isOn: $labsCenterFloats,
                 help: "Experimental. When a window starts floating (layout floating), center it on its display, keeping its floating size. Off by default; windows that are already floating never move.") {
                 persistConfig(section: "labs", key: "center-floats", value: labsCenterFloats ? "true" : "false")
+            }
+            SettingsToggle(.labsDimInactiveDisplays, isOn: $labsDimInactiveDisplays,
+                help: "Experimental. With more than one display connected, put a subtle dark wash over every display except the focused workspace's, so the display in use reads at a glance. Click-through; the menu bar, Dock, HUDs and native fullscreen are never dimmed. Off by default.") {
+                persistConfig(section: "labs", key: "dim-inactive-displays", value: labsDimInactiveDisplays ? "true" : "false")
             }
         }
     }

@@ -41,6 +41,10 @@ struct LabsConfig: ConvenienceCopyable, Equatable {
     /// its display's visible rect, preserving its floating size.
     /// Explicit opt-in only, off by default, never inferred.
     var centerFloats = false
+    /// `[labs] dim-inactive-displays`: a subtle dark wash over every
+    /// display except the focused workspace's. Explicit opt-in only, off
+    /// by default, never inferred.
+    var dimInactiveDisplays = false
 }
 
 func parseLabs(_ raw: TOMLValueConvertible, _ trace: TomlBacktrace, _ errors: inout [TomlParseError]) -> LabsConfig {
@@ -50,6 +54,7 @@ func parseLabs(_ raw: TOMLValueConvertible, _ trace: TomlBacktrace, _ errors: in
         },
         "swipe-scrub": Parser(\.swipeScrub, parseBool),
         "center-floats": Parser(\.centerFloats, parseBool),
+        "dim-inactive-displays": Parser(\.dimInactiveDisplays, parseBool),
     ], trace, &errors)
 }
 

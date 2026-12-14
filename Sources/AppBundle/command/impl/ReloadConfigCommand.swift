@@ -154,6 +154,7 @@ func applyUpdatedDefaultWindowLayout(previousLayout: Layout) {
     requestPublicStateUpdate()
     WindowTabStripPanelController.shared.refresh()
     SecureInputPanel.shared.refresh()
+    InactiveDisplayDimController.shared.sync()
 
     guard isWinMuxRuntimeReady else { return }
     scheduleRefreshSession(.configAutoReload)
