@@ -205,7 +205,7 @@ extension ConfigTest {
         ])
 
         assertEquals(errors.descriptions, [
-            "on-window-detected[2]: \'run\' is mandatory key",
+            "on-window-detected[2]: \'run\' is mandatory unless float, ignore, sticky or workspace is set",
         ])
     }
 
