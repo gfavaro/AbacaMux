@@ -14,6 +14,20 @@ func removeWindowFromTabStrip(_ windowId: UInt32, fallbackWorkspace: String) {
     }
 }
 
+/// Closes a tab's window from its close button, context menu or VoiceOver
+/// action, through the ordinary `close` command so the app can prompt.
+@MainActor
+func closeWindowFromTabStrip(_ windowId: UInt32) {
+    guard let token: RunSessionGuard = .isServerEnabled,
+          case .cmd(let parsed) = parseCommand("close --window-id \(windowId)") else { return }
+    Task { @MainActor in
+        await runUnattendedLightSession(.menuBarButton, token, shouldSchedulePostRefresh: true) {
+            let result = try await [parsed].runCmdSeq(.defaultEnv, .emptyStdin)
+            showShortcutFailure("Tab bar", result)
+        }
+    }
+}
+
 @MainActor
 func reorderTabInStrip(_ windowId: UInt32, stripId: ObjectIdentifier, toIndex targetIndex: Int) {
     guard let token: RunSessionGuard = .isServerEnabled else { return }

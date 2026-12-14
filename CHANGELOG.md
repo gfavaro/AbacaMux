@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Tab bars get the native-tab details: hovering a tab shows a close button
+  over its app icon (Safari/Finder style, title never shifts), Close Window
+  leads the tab's right-click menu and joins its VoiceOver actions, a
+  hairline separates resting tabs, resting app icons recede slightly, and
+  the active tab's pill sits raised with a soft shadow. Closing runs the
+  ordinary `close` command, so apps still prompt about unsaved work.
+  Icon-only tabs show no close button; their menu and VoiceOver action close
+  them. No config key changed.
+
 - Workspace switches reveal first and park after: incoming windows are
   revealed and laid out before outgoing windows park, so a switch no
   longer flashes the empty desktop between the two. Selection-to-layout

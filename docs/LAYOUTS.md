@@ -36,7 +36,10 @@ with tab strips off, since it is how you switch windows there.
 
 The bar is the original WinMux tab strip: drag a tab along it to reorder, or away to
 drop the window on another window, a Mapa card or another display; right-click
-for Move Tab Left and Right. `move left` and `move right` reorder too, and `focus
+for Close Window and Move Tab Left and Right. Hovering a tab puts a close
+button over its app icon, as in Safari and Finder, and a hairline separates
+resting tabs; tabs squeezed to their icon keep the whole tab a focus target,
+so closing one goes through the right-click menu or VoiceOver. `move left` and `move right` reorder too, and `focus
 tab-next`, `tab-prev` and `--tab-index` follow the bar. One border encloses the bar and
 the window, and the bar's surface continues behind the window.
 

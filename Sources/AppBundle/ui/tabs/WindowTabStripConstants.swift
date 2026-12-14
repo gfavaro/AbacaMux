@@ -23,6 +23,32 @@ let windowTabStripGroupDragMinimumDistance: CGFloat = 1
 let windowTabGroupFrameStrokeWidth: CGFloat = 0.5
 /// Resting tab titles recede further than other secondary text so the active tab reads first.
 let windowTabRestingTextOpacity: Double = 0.6
+/// Below this width a tab is its icon alone; the title lives in the tooltip.
+let windowTabIconOnlyWidth: CGFloat = 72
+/// The hover close button that takes the app icon's place, as in Safari and Finder tabs.
+let windowTabCloseButtonSize: CGFloat = 18
+
+/// A tab offers its close button on hover, over the icon slot, so neither the
+/// title nor the tab's width moves. Icon-only tabs keep the whole tab a focus
+/// target — closing one stays in the context menu and VoiceOver actions —
+/// and a tab being dragged shows no button under the pointer.
+func windowTabShowsCloseButton(tabWidth: CGFloat, isHovered: Bool, isDragging: Bool) -> Bool {
+    isHovered && !isDragging && tabWidth >= windowTabIconOnlyWidth
+}
+
+/// Safari and Finder draw a hairline between resting tabs and none beside the
+/// active or hovered one, whose pill already sets it apart. A folded group's
+/// first tab keeps its stronger group line instead.
+func windowTabShowsSeparator(
+    index: Int,
+    isActive: Bool,
+    previousIsActive: Bool,
+    isHovered: Bool,
+    previousIsHovered: Bool,
+    isGroupStart: Bool,
+) -> Bool {
+    index > 0 && !isGroupStart && !isActive && !previousIsActive && !isHovered && !previousIsHovered
+}
 // Must be >= the OS standard window corner radius (26pt on macOS 26, unified system-wide on
 // macOS 27), otherwise the chrome frame's inner cutout clamps below the real window corners
 // and visibly mismatches them. The actual radius comes from per-window measurement; this only

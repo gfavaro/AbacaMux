@@ -435,7 +435,10 @@ extension WindowTabStripView {
         context: WindowTabStripLayoutContext,
         itemHeight: CGFloat,
     ) -> some View {
-        Button {
+        let index = strip.tabs.firstIndex { $0.windowId == tab.windowId } ?? 0
+        let previous = index > 0 ? strip.tabs[index - 1] : nil
+        let isHovered = hoveredTabId == tab.windowId
+        return Button {
             guard !isWindowTabStripDragInProgress() else { return }
             focusWindowFromTabStripClick(tab.windowId, fallbackWorkspace: tab.workspaceName)
         } label: {
@@ -444,18 +447,40 @@ extension WindowTabStripView {
                 width: context.tabWidth,
                 height: itemHeight,
                 isDragSource: draggingTabId == tab.windowId,
-                isHovered: hoveredTabId == tab.windowId
+                isHovered: isHovered,
+                showsSeparator: windowTabShowsSeparator(
+                    index: index,
+                    isActive: tab.isActive,
+                    previousIsActive: previous?.isActive ?? false,
+                    isHovered: isHovered,
+                    previousIsHovered: previous.map { hoveredTabId == $0.windowId } ?? false,
+                    isGroupStart: strip.groupStartWindowIds.contains(tab.windowId),
+                )
             )
         }
         .buttonStyle(.plain)
+        // On hover the × takes the app icon's place (10pt padding + half the
+        // 14pt icon), as in Safari and Finder; the title never shifts.
+        .overlay(alignment: .leading) {
+            if windowTabShowsCloseButton(
+                tabWidth: context.tabWidth,
+                isHovered: isHovered,
+                isDragging: draggingTabId != nil,
+            ) {
+                WindowTabCloseButton(windowId: tab.windowId)
+                    .offset(x: 10 + 7 - windowTabCloseButtonSize / 2)
+                    .transition(.opacity)
+            }
+        }
         .accessibilityLabel(tab.title.isEmpty ? tab.appName : tab.title)
         .accessibilityValue(tabAccessibilityValue(
-            index: strip.tabs.firstIndex { $0.windowId == tab.windowId } ?? 0,
+            index: index,
             count: strip.tabs.count, isActive: tab.isActive))
-        .accessibilityHint("Activate to show this window. Move Tab Left and Right reorder it.")
+        .accessibilityHint("Activate to show this window. Move Tab Left and Right reorder it; Close Window closes it.")
         .accessibilityAddTraits(tab.isActive ? .isSelected : [])
         .accessibilityAction(named: "Move Tab Left") { moveTab(tab, by: -1) }
         .accessibilityAction(named: "Move Tab Right") { moveTab(tab, by: 1) }
+        .accessibilityAction(named: "Close Window") { closeWindowFromTabStrip(tab.windowId) }
         .offset(x: tabVisualOffset(for: tab, context: context))
         .zIndex(draggingTabId == tab.windowId ? 1 : 0)
         .shadow(
@@ -482,6 +507,8 @@ extension WindowTabStripView {
             }
         }
         .contextMenu {
+            Button("Close Window") { closeWindowFromTabStrip(tab.windowId) }
+            Divider()
             Button("Move Tab Left") { moveTab(tab, by: -1) }
                 .disabled(windowTabStripMoveTargetIndex(tab.windowId, by: -1, in: strip.tabs) == nil)
             Button("Move Tab Right") { moveTab(tab, by: 1) }

@@ -23,6 +23,31 @@ final class WindowTabChromeAppearanceTest: XCTestCase {
         XCTAssertNotEqual(custom, WindowTabGroupChromeContent(strip: strip))
     }
 
+    func testCloseButtonShowsOnHoverOverTheIconSlotOnly() {
+        // Hovered, room for a title: the \u{00d7} takes the icon's place.
+        XCTAssertTrue(windowTabShowsCloseButton(tabWidth: 240, isHovered: true, isDragging: false))
+        XCTAssertTrue(windowTabShowsCloseButton(tabWidth: windowTabIconOnlyWidth, isHovered: true, isDragging: false))
+        // Not hovered, icon-only, or mid-drag: no button under the pointer.
+        XCTAssertFalse(windowTabShowsCloseButton(tabWidth: 240, isHovered: false, isDragging: false))
+        XCTAssertFalse(windowTabShowsCloseButton(tabWidth: 40, isHovered: true, isDragging: false))
+        XCTAssertFalse(windowTabShowsCloseButton(tabWidth: 240, isHovered: true, isDragging: true))
+    }
+
+    func testSeparatorSitsOnlyBetweenRestingTabs() {
+        func separator(index: Int = 1, active: Bool = false, prevActive: Bool = false,
+                       hovered: Bool = false, prevHovered: Bool = false, groupStart: Bool = false) -> Bool {
+            windowTabShowsSeparator(index: index, isActive: active, previousIsActive: prevActive,
+                                    isHovered: hovered, previousIsHovered: prevHovered, isGroupStart: groupStart)
+        }
+        XCTAssertTrue(separator())
+        XCTAssertFalse(separator(index: 0))
+        XCTAssertFalse(separator(active: true))
+        XCTAssertFalse(separator(prevActive: true))
+        XCTAssertFalse(separator(hovered: true))
+        XCTAssertFalse(separator(prevHovered: true))
+        XCTAssertFalse(separator(groupStart: true))
+    }
+
     func testTabAccessibilityValueAnnouncesPositionAndSelection() {
         XCTAssertEqual(tabAccessibilityValue(index: 0, count: 1, isActive: true), "Tab 1 of 1, selected")
         XCTAssertEqual(tabAccessibilityValue(index: 1, count: 5, isActive: false), "Tab 2 of 5")
