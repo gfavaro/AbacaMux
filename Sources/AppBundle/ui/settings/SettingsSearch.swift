@@ -130,18 +130,18 @@ enum SettingsControl: String, CaseIterable, Identifiable {
         .windowActionsHold: ("Hold to show window actions", .windows),
         .windowActionsDelay: ("Window actions hover delay", .windows),
         .fullscreenWidth: ("Fullscreen width", .windows),
-        .workspaceSwipes: ("Workspace gesture", .workspaces),
-        .workspaceSwipeSensitivity: ("Workspace swipe sensitivity", .workspaces),
+        .workspaceSwipes: ("Workspace gesture", .gestures),
+        .workspaceSwipeSensitivity: ("Workspace swipe sensitivity", .gestures),
         .followAppActivation: ("Follow app activation", .windows),
         .tabEnabled: ("Show tab strips", .windows),
-        .shakeToToggleTiling: ("Shake to toggle tiling (Labs, experimental)", .windows),
+        .shakeToToggleTiling: ("Shake to toggle tiling (Labs, experimental)", .labs),
         .followAppActivationExcluded: ("Apps not followed", .configuration),
         .tabHeight: ("Tab strip height", .windows),
-        .scrollingColumnWidth: ("New column width", .windows),
+        .scrollingColumnWidth: ("New column width", .labs),
         .scrollingWidthPresets: ("Width presets", .configuration),
-        .scrollingEdgePreview: ("Edge preview", .windows),
-        .scrollingCenter: ("Scroll to focus", .windows),
-        .scrollingMinimap: ("Show the strip map", .windows),
+        .scrollingEdgePreview: ("Edge preview", .labs),
+        .scrollingCenter: ("Scroll to focus", .labs),
+        .scrollingMinimap: ("Show the strip map", .labs),
         .masterSize: ("Main window size", .windows),
         .masterSide: ("Main window side", .windows),
         .menuBarIconAppearance: ("Icon appearance", .appearance),
@@ -172,13 +172,13 @@ enum SettingsControl: String, CaseIterable, Identifiable {
         .modifierCtrl: ("Control modifier side", .shortcuts),
         .modifierShift: ("Shift modifier side", .shortcuts),
         .scratchpadEnabled: ("Enable Scratchpad", .windows),
-        .labsScrollingMinimap: ("Scrolling + minimap (Labs, experimental)", .windows),
-        .labsSwipeScrub: ("Swipe scrub pill preview (Labs, experimental)", .windows),
-        .labsCenterFloats: ("Center floating windows (Labs, experimental)", .windows),
-        .labsDimInactiveDisplays: ("Dim inactive displays (Labs, experimental)", .windows),
-        .labsFocusFollowsMouse: ("Focus follows mouse (Labs, experimental)", .windows),
-        .mapaRenameShortcut: ("Mapa rename shortcut", .workspaces),
-        .mapaGesture: ("Mapa gesture", .workspaces),
+        .labsScrollingMinimap: ("Scrolling + minimap (Labs, experimental)", .labs),
+        .labsSwipeScrub: ("Swipe scrub pill preview (Labs, experimental)", .labs),
+        .labsCenterFloats: ("Center floating windows (Labs, experimental)", .labs),
+        .labsDimInactiveDisplays: ("Dim inactive displays (Labs, experimental)", .labs),
+        .labsFocusFollowsMouse: ("Focus follows mouse (Labs, experimental)", .labs),
+        .mapaRenameShortcut: ("Mapa rename shortcut", .mapa),
+        .mapaGesture: ("Mapa gesture", .mapa),
         .switchPill: ("Workspace switch pill", .general),
         .switchPillPosition: ("Switch pill position", .general),
         .switchPillSize: ("Switch pill size", .general),
@@ -200,7 +200,7 @@ enum SettingsControl: String, CaseIterable, Identifiable {
             case .scratchpadEnabled:
                 ["scratchpad", "stash", "scratchpad toggle"]
             case .labsScrollingMinimap:
-                ["labs", "experimental", "scrolling", "minimap", "strip map"]
+                ["labs", "experimental", "scrolling", "minimap", "strip map", "windows", "layout"]
             case .labsSwipeScrub:
                 ["labs", "experimental", "swipe", "scrub", "pill", "preview", "gesture"]
             case .labsCenterFloats:
@@ -212,7 +212,13 @@ enum SettingsControl: String, CaseIterable, Identifiable {
             case .shakeToToggleTiling:
                 ["labs", "experimental", "shake", "gesture", "toggle", "tiling", "floating", "enable-shake-to-toggle-tiling"]
             case .workspaceSwipeSensitivity:
-                ["swipe", "sensitivity", "gesture", "trackpad", "flick"]
+                ["swipe", "sensitivity", "gesture", "trackpad", "flick", "workspaces"]
+            case .workspaceSwipes:
+                ["swipe", "gesture", "trackpad", "workspaces", "workspace-swipe"]
+            case .mapaGesture, .mapaRenameShortcut:
+                ["mapa", "overview", "workspaces", "gesture", "rename"]
+            case .scrollingColumnWidth, .scrollingEdgePreview, .scrollingCenter, .scrollingMinimap:
+                ["labs", "experimental", "scrolling", "windows", "layout"]
             default:
                 []
         }

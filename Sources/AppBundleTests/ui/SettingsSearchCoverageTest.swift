@@ -45,3 +45,53 @@ final class SettingsSearchCoverageTest: XCTestCase {
         XCTAssertEqual(missing, [], "Add these to SettingsControl so Settings search finds them")
     }
 }
+
+/// Sidebar reorganization: Mapa/Gestures/Labs promoted to their own
+/// panes. Every moved control must stay findable by its old and new
+/// terms, and land on its new pane. No TOML key or default changed.
+@MainActor
+final class SettingsReorganizationTest: XCTestCase {
+    func testMovedControlsLandOnNewPanes() {
+        XCTAssertEqual(SettingsControl.mapaGesture.page, .mapa)
+        XCTAssertEqual(SettingsControl.mapaRenameShortcut.page, .mapa)
+        XCTAssertEqual(SettingsControl.workspaceSwipes.page, .gestures)
+        XCTAssertEqual(SettingsControl.workspaceSwipeSensitivity.page, .gestures)
+        for control in [SettingsControl.labsScrollingMinimap, .labsSwipeScrub,
+                        .labsCenterFloats, .labsDimInactiveDisplays,
+                        .labsFocusFollowsMouse, .shakeToToggleTiling,
+                        .scrollingColumnWidth, .scrollingEdgePreview,
+                        .scrollingCenter, .scrollingMinimap] {
+            XCTAssertEqual(control.page, .labs, "\(control.id) belongs in Labs")
+        }
+        // Unmoved controls keep their panes.
+        XCTAssertEqual(SettingsControl.defaultLayout.page, .windows)
+        XCTAssertEqual(SettingsControl.persistentWorkspaces.page, .workspaces)
+        XCTAssertEqual(SettingsControl.startAtLogin.page, .general)
+    }
+
+    func testSearchFindsMovedSettingsByOldAndNewTerms() {
+        func pages(_ query: String) -> [SettingsSidebarItem] {
+            settingsPageSearchResults(query, pages: SettingsSidebarItem.allCases)
+        }
+        func controls(_ query: String) -> [SettingsControl] {
+            settingsControlSearchResults(query)
+        }
+        XCTAssertTrue(controls("dim inactive").contains(.labsDimInactiveDisplays))
+        XCTAssertTrue(controls("labs").contains(.labsFocusFollowsMouse))
+        XCTAssertTrue(controls("shake").contains(.shakeToToggleTiling))
+        XCTAssertTrue(controls("mapa gesture").contains(.mapaGesture))
+        XCTAssertTrue(controls("workspace swipe").contains(.workspaceSwipes)
+                      || controls("swipe sensitivity").contains(.workspaceSwipeSensitivity))
+        XCTAssertTrue(pages("labs").contains(.labs))
+        XCTAssertTrue(pages("mapa").contains(.mapa))
+        XCTAssertTrue(pages("gestures").contains(.gestures))
+        XCTAssertTrue(pages("changed from defaults").contains(.configuration),
+                      "Changed-from-defaults stays findable in Config & Reference")
+        // Persisted selection from before the reorganization restores.
+        XCTAssertEqual(SettingsSidebarItem.restored("windows"), .windows)
+        XCTAssertEqual(SettingsSidebarItem.restored("workspaces"), .workspaces)
+        XCTAssertEqual(SettingsSidebarItem.restored("mapa"), .mapa)
+        XCTAssertFalse(SettingsSidebarItem.labs.isAdvanced)
+        XCTAssertTrue(SettingsSidebarItem.configuration.isAdvanced)
+    }
+}

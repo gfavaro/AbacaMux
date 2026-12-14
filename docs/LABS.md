@@ -2,8 +2,8 @@
 
 Labs is where experimental, risky or strongly opinionated behavior lives:
 explicit opt-in, off by default, never inferred from unrelated config.
-Every Labs feature has a `[labs]` key, a Settings → Windows & Layout →
-Labs toggle, schema/docs/starter entries and tests. Turning a Labs
+Every Labs feature has a `[labs]` key, a Settings → Labs
+toggle, schema/docs/starter entries and tests. Turning a Labs
 feature off must restore the previous behavior exactly, and no Labs
 feature may strand windows or break an existing config: when a feature
 moves into Labs, existing opt-in use keeps it on until the Labs key is

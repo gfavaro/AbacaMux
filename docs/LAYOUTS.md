@@ -76,7 +76,7 @@ and returns on its own once there is room, on a larger display or after a merge.
 ## Scrolling (Labs, experimental)
 
 Scrolling is an experimental Labs feature, off by default: enable it in
-Settings → Windows & Layout → Labs, or set `[labs] scrolling-minimap = true`.
+Settings → Labs, or set `[labs] scrolling-minimap = true`.
 A config that already binds Scrolling commands, defaults to Scrolling, or has a
 `[scrolling]` table keeps it on until the key is set explicitly. Off, there is
 no Scrolling layout choice, strip map, workspace-swipe receiver or shortcut

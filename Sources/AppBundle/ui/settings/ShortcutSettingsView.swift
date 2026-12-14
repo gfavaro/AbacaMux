@@ -85,12 +85,20 @@ struct ShortcutSettingsWindowContent: View {
     }
 }
 
+/// Sidebar organization (System Settings style): everyday panes first
+/// in task order, Automation and Config & Reference under Advanced.
+/// Raw values are the persisted selection, so existing panes keep
+/// theirs; Mapa, Gestures and Labs were promoted out of Workspaces /
+/// Windows & Layout, where their controls used to live as sections.
 enum SettingsSidebarItem: String, Hashable, Identifiable, CaseIterable {
     case general
     case shortcuts
     case workspaces
+    case mapa
     case appearance
     case windows
+    case gestures
+    case labs
     case automation
     case configuration
 
@@ -103,8 +111,11 @@ enum SettingsSidebarItem: String, Hashable, Identifiable, CaseIterable {
             case .general: "General"
             case .shortcuts: "Shortcuts"
             case .workspaces: "Workspaces"
+            case .mapa: "Mapa"
             case .windows: "Windows & Layout"
+            case .gestures: "Gestures"
             case .appearance: "Appearance"
+            case .labs: "Labs"
             case .automation: "Automation"
             case .configuration: "Config & Reference"
         }
@@ -115,11 +126,14 @@ enum SettingsSidebarItem: String, Hashable, Identifiable, CaseIterable {
         switch self {
             case .general: "Management state, startup, setup checks, diagnostics, and display assignments."
             case .shortcuts: "Keyboard bindings and presets."
-            case .workspaces: "Workspace order, persistent slots, layouts, and gestures."
+            case .workspaces: "Workspace order, persistent slots, and workspace shortcuts."
+            case .mapa: "The fullscreen workspace overview: opening gesture and rename shortcut."
             case .windows: "New windows, default layout, spacing, tabs, and pointer behavior."
+            case .gestures: "Three-finger workspace swipes and trackpad behavior."
             case .appearance: "Theme, borders, menu bar, and motion."
+            case .labs: "Experimental features, off by default: Scrolling, swipe scrub, dimming, and more."
             case .automation: "Window rules and event hooks."
-            case .configuration: "Raw TOML editor and searchable configuration reference."
+            case .configuration: "Changed from defaults, raw TOML editor, and searchable configuration reference."
         }
     }
 
@@ -133,7 +147,13 @@ enum SettingsSidebarItem: String, Hashable, Identifiable, CaseIterable {
     var searchAliases: [String] {
         switch self {
             case .shortcuts: ["keyboard hotkeys bindings presets modifier keys"]
-            case .general: ["monitor display assignment workspace resolution connected screen lone window width fullscreen per display"]            case .windows: ["mouse trackpad gestures drag swipe hover"]
+            case .general: ["monitor display assignment workspace resolution connected screen lone window width fullscreen per display"]
+            case .windows: ["mouse trackpad drag hover labs experimental"]
+            case .mapa: ["overview palette sidebar workspace gesture rename workspaces"]
+            case .gestures: ["swipe trackpad three finger workspace-swipe workspaces mapa"]
+            case .labs: ["experimental scrolling minimap swipe scrub center floats dim inactive focus follows mouse shake windows layout"]
+            case .workspaces: ["persistent slots order gesture mapa"]
+            case .configuration: ["changed from defaults diff reset toml editor reference doctor about"]
             default: []
         }
     }
@@ -143,8 +163,11 @@ enum SettingsSidebarItem: String, Hashable, Identifiable, CaseIterable {
             case .general: "gearshape"
             case .shortcuts: "keyboard"
             case .workspaces: "rectangle.3.group"
+            case .mapa: "map"
             case .windows: "macwindow.on.rectangle"
+            case .gestures: "hand.draw"
             case .appearance: "paintpalette"
+            case .labs: "flask"
             case .automation: "gearshape.2"
             case .configuration: "doc.text"
         }
@@ -195,7 +218,7 @@ struct ShortcutSettingsView: View {
         }
     }
 
-    private let sidebarItems: [SettingsSidebarItem] = [.general, .workspaces, .windows, .appearance, .shortcuts, .automation, .configuration]
+    private let sidebarItems: [SettingsSidebarItem] = [.general, .workspaces, .mapa, .windows, .gestures, .appearance, .shortcuts, .labs, .automation, .configuration]
 
     var body: some View {
         let hasSearchQuery = !settingsSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -302,8 +325,14 @@ struct ShortcutSettingsView: View {
                         ShortcutSettingsShortcutsView(model: model, query: $shortcutSearch)
                     case .workspaces:
                         ShortcutSettingsWorkspacePane(model: model)
+                    case .mapa:
+                        SettingsMapaPane(model: model)
                     case .windows:
                         ShortcutBehaviorSettingsView(model: model)
+                    case .gestures:
+                        SettingsGesturesPane(model: model)
+                    case .labs:
+                        SettingsLabsView(model: model)
                     case .appearance:
                         ShortcutAppearanceSettingsView(model: model)
 
@@ -390,12 +419,6 @@ struct ShortcutCategoryView: View {
             }
 
             if category == .common {
-                Section("Workspace gesture") {
-                    WorkspaceGestureSettings(model: model)
-                }
-                Section("Mapa") {
-                    MapaSettings(model: model)
-                }
                 Section("Workspace availability") {
                     DisclosureGroup("Persistent workspaces", isExpanded: $showsPersistentWorkspaces) {
                     SettingsTextField("Persistent workspaces", id: "persistent-workspaces", text: $persistentWorkspaces,
@@ -574,5 +597,42 @@ struct ShortcutRow: View {
             .frame(width: 160, height: 28)
         }
         .padding(.vertical, SpacingToken.xs)
+    }
+}
+
+
+/// Mapa pane: the overview's own settings, promoted out of Workspaces.
+struct SettingsMapaPane: View {
+    var model: ShortcutSettingsModel
+
+    var body: some View {
+        Form {
+            Section("Mapa") {
+                MapaSettings(model: model)
+            }
+            Section("Reorganizing") {
+                SettingsDescription("Drag a window between cards to move, split, swap or tab-join it; drop it on + for a new workspace. Drag a card to reorder, onto a display name to show it there, or onto a card on another display to swap the two workspaces between displays. Cmd+Z undoes the last reorganize action.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// Gestures pane: workspace swipes, promoted out of Workspaces. The
+/// Mapa opening swipe lives in the Mapa pane; the two share thresholds
+/// and must stay on different axes.
+struct SettingsGesturesPane: View {
+    var model: ShortcutSettingsModel
+
+    var body: some View {
+        Form {
+            Section("Workspace gesture") {
+                WorkspaceGestureSettings(model: model)
+            }
+            Section("Mapa gesture") {
+                SettingsDescription("The three-finger swipe that opens the Mapa is set in Settings \u{2192} Mapa. Keep it on the other axis from workspace swipes.")
+            }
+        }
+        .formStyle(.grouped)
     }
 }

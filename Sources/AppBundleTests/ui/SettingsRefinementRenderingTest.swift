@@ -107,6 +107,9 @@ final class SettingsRefinementRenderingTest: WorkspaceTestCase {
             (.appearance, AnyView(ShortcutAppearanceSettingsView(model: model))),
             (.windows, AnyView(ShortcutBehaviorSettingsView(model: model))),
             (.workspaces, AnyView(ShortcutSettingsWorkspacePane(model: model))),
+            (.mapa, AnyView(SettingsMapaPane(model: model))),
+            (.gestures, AnyView(SettingsGesturesPane(model: model))),
+            (.labs, AnyView(SettingsLabsView(model: model))),
             (.shortcuts, AnyView(ShortcutSettingsShortcutsView(model: model, query: .constant("")))),
             (.automation, AnyView(ShortcutAutomationSettingsView(model: model,
                                                                  rules: SettingsWindowRulesModel(readText: { "" }),
@@ -127,10 +130,10 @@ final class SettingsRefinementRenderingTest: WorkspaceTestCase {
                                 SettingsSearchDestination(id: SettingsControl.defaultOrientation.id),
                                 SettingsSearchDestination(id: SettingsControl.fullscreenWidth.id),
                                 SettingsSearchDestination(id: SettingsControl.masterSize.id),
-                                SettingsSearchDestination(id: SettingsControl.scrollingColumnWidth.id),
                                 SettingsSearchDestination(id: SettingsControl.followAppActivation.id),
-                                SettingsSearchDestination(id: SettingsControl.tabHeight.id),
-                                SettingsSearchDestination(id: SettingsControl.shakeToToggleTiling.id)]
+                                SettingsSearchDestination(id: SettingsControl.tabHeight.id)]
+                case .labs: [SettingsSearchDestination(id: SettingsControl.scrollingColumnWidth.id),
+                             SettingsSearchDestination(id: SettingsControl.shakeToToggleTiling.id)]
                 case .workspaces: [SettingsSearchDestination(id: SettingsControl.persistentWorkspaces.id)]
                 case .shortcuts: [SettingsSearchDestination(id: SettingsControl.modifierAlt.id)]
                 case .automation: [SettingsSearchDestination(id: SettingsControl.afterStartupCommand.id)]

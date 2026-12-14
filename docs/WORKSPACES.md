@@ -136,7 +136,7 @@ different one.
 
 ## Workspace swipes
 
-**Settings → Workspaces → Workspace gesture** offers Off, Vertical, and Horizontal.
+**Settings → Gestures → Workspace gesture** offers Off, Vertical, and Horizontal.
 Horizontal (the default, like macOS Spaces) switches in presentation order
 with left/right, except in Scrolling where that gesture pans columns.
 Vertical switches in the same order with up/down. Off leaves the gesture
@@ -181,7 +181,7 @@ workspace; pulling back before release cancels it. Nothing moves during the gest
 the switch happens on release. Window dragging/resizing blocks it. With Mission
 Control on four fingers or off, AbacaMux does not take the swipe.
 
-Settings → Workspaces → Workspace gesture reports which directions AbacaMux can
+Settings → Gestures → Workspace gesture reports which directions AbacaMux can
 currently read. Vertical switching uses the macOS Mission Control gesture.
 Horizontal panning in Scrolling uses the gesture for switching between
 full-screen applications. Each direction requires its own three-finger assignment.

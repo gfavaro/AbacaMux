@@ -115,7 +115,7 @@ This applies to windows discovered when AbacaMux starts and windows opened later
 
 The AbacaMux menu's **Always Float “App”…** (hold Option for **Float Windows by Title…**) saves an ordered `on-window-detected` rule in your configuration. Window rules run in file order; if an earlier stopping rule may match, AbacaMux opens the configuration for review instead of silently changing its behavior. Restored windows keep their saved placement.
 
-While dragging a window by its title bar, shake it horizontally to toggle between floating and tiling. This is a Labs gesture, off by default; enable it in Settings → Windows & Layout → Labs, or with:
+While dragging a window by its title bar, shake it horizontally to toggle between floating and tiling. This is a Labs gesture, off by default; enable it in Settings → Labs, or with:
 
 ```toml
 [labs]

@@ -184,7 +184,7 @@ struct WorkspaceGestureSettings: View {
         if config.labsScrollingMinimapEnabled {
             gesturePicker
         } else {
-            Text("Workspace swipes are part of the experimental Scrolling + minimap Labs feature, which is off. Enable it in Settings \u{2192} Windows & Layout \u{2192} Labs.")
+            Text("Workspace swipes are part of the experimental Scrolling + minimap Labs feature, which is off. Enable it in Settings \u{2192} Labs.")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }
