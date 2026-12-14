@@ -29,6 +29,35 @@ final class ScratchpadCommandTest: XCTestCase {
         XCTAssertFalse(configWarnings(wired.config).contains { $0.contains("scratchpad") })
     }
 
+    func testDefaultBindingInjectedWhenEnabledUnboundAndChordFree() {
+        let parsed = parseConfig("config-version = 2\nscratchpad-enabled = true\n[mode.main.binding]\n    alt-s = 'palette'")
+        XCTAssertTrue(parsed.errors.isEmpty)
+        let bindings = parsed.config.modes[mainModeId]?.bindings.values ?? [:].values
+        let injected = bindings.first { $0.descriptionWithKeyNotation == "alt-shift-s" }
+        XCTAssertTrue(injected?.commands.contains { $0 is ScratchpadCommand } == true)
+        XCTAssertFalse(configWarnings(parsed.config).contains { $0.contains("scratchpad") })
+    }
+
+    func testDefaultBindingNeverOverridesTakenChord() {
+        let parsed = parseConfig("config-version = 2\nscratchpad-enabled = true\n[mode.main.binding]\n    alt-shift-s = 'palette'")
+        XCTAssertTrue(parsed.errors.isEmpty)
+        let bindings = parsed.config.modes[mainModeId]?.bindings.values ?? [:].values
+        XCTAssertFalse(bindings.contains { $0.commands.contains { $0 is ScratchpadCommand } })
+        XCTAssertTrue(configWarnings(parsed.config).contains { $0.contains("alt-shift-s is already taken") })
+    }
+
+    func testDefaultBindingSkippedWhenBoundElsewhereOrDisabled() {
+        let boundElsewhere = parseConfig("config-version = 2\nscratchpad-enabled = true\n[mode.main.binding]\n    alt-p = 'scratchpad stash'")
+        XCTAssertTrue(boundElsewhere.errors.isEmpty)
+        let boundBindings = boundElsewhere.config.modes[mainModeId]?.bindings.values ?? [:].values
+        XCTAssertFalse(boundBindings.contains { $0.descriptionWithKeyNotation == "alt-shift-s" })
+
+        let disabled = parseConfig("config-version = 2\n[mode.main.binding]\n    alt-s = 'palette'")
+        XCTAssertTrue(disabled.errors.isEmpty)
+        let disabledBindings = disabled.config.modes[mainModeId]?.bindings.values ?? [:].values
+        XCTAssertFalse(disabledBindings.contains { $0.commands.contains { $0 is ScratchpadCommand } })
+    }
+
     func testShortcutCatalogListsScratchpadCommands() {
         let section = buildShortcutSections().first { $0.id == "managed-scratchpad" }
         XCTAssertEqual(section?.actions.map(\.commandScript),

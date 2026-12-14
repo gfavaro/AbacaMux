@@ -166,15 +166,17 @@ private func labsWarnings(_ config: Config) -> [String] {
     return ["[labs] scrolling-minimap is off but the config uses Scrolling (\(uses.joined(separator: ", "))); those bindings and layouts are inactive until Labs is enabled"]
 }
 
-/// Scratchpad wiring: enabled with no binding is undiscoverable from the
-/// keyboard (menu bar and hover bar still work); bound but disabled fails
-/// at press time. Name both up front.
+/// Scratchpad wiring: enabled with no binding normally gets the default
+/// alt-shift-s injected at parse time, so this warning means that chord
+/// was taken (or there is no main mode) and the scratchpad is only
+/// reachable from the menu bar / hover bar; bound but disabled fails at
+/// press time. Name both up front.
 private func scratchpadWarnings(_ config: Config) -> [String] {
     let bound = allCommandLists(config).contains { _, commands in
         commands.contains { $0 is ScratchpadCommand }
     }
     if config.scratchpadEnabled, !bound {
-        return ["scratchpad-enabled is on but no binding runs a scratchpad command; bind 'scratchpad toggle' (the starter uses alt-shift-s) or use the menu bar Scratchpad submenu / hover bar Stash"]
+        return ["scratchpad-enabled is on but no binding runs a scratchpad command and alt-shift-s is already taken (or there is no main mode), so the default binding was not added; bind 'scratchpad toggle' or use the menu bar Scratchpad submenu / hover bar Stash"]
     }
     if !config.scratchpadEnabled, bound {
         return ["a binding runs a scratchpad command but scratchpad-enabled is off; the binding will fail until it is enabled in Settings or the menu bar"]

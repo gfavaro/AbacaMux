@@ -222,6 +222,8 @@ func parseCommandOrCommands(_ raw: TOMLValueConvertible) -> Parsed<[any Command]
             .toOrderedSet()
     }
 
+    injectDefaultScratchpadBinding(&config, resolvedKeyMapping)
+
     config.labsScrollingMinimapEnabled = config.labs.scrollingMinimap
         ?? configIndicatesScrollingUse(config, hasScrollingTable: rawTable.contains(key: "scrolling"))
 
@@ -244,6 +246,33 @@ func parseCommandOrCommands(_ raw: TOMLValueConvertible) -> Parsed<[any Command]
         }
     }
     return (config, errors)
+}
+
+/// Scratchpad discoverability: when the scratchpad is enabled but no
+/// binding anywhere runs a scratchpad command, bind the starter's
+/// alt-shift-s to `scratchpad toggle` in the main mode — in memory only,
+/// the config file is never rewritten. Never overrides an existing
+/// alt-shift-s (chord, tap or sequence), never injects into a modeless
+/// config, and binding any scratchpad command (or disabling the
+/// scratchpad) opts out entirely.
+@MainActor
+private func injectDefaultScratchpadBinding(_ config: inout Config, _ resolvedKeyMapping: [String: Key]) {
+    guard config.scratchpadEnabled, var mainMode = config.modes[mainModeId] else { return }
+    let alreadyBound = config.modes.values.contains { mode in
+        mode.bindings.values.contains { $0.commands.contains { $0 is ScratchpadCommand } }
+            || mode.tapBindings.values.contains { $0.commands.contains { $0 is ScratchpadCommand } }
+            || mode.sequenceBindings.values.contains { $0.commands.contains { $0 is ScratchpadCommand } }
+    }
+    guard !alreadyBound else { return }
+    let notation = "alt-shift-s"
+    guard case .success(let (modifiers, key)) = parseBinding(notation, .emptyRoot, resolvedKeyMapping) else { return }
+    let collides = mainMode.bindings.values.contains { $0.modifiers == modifiers && $0.keyCode == key }
+        || mainMode.tapBindings[notation] != nil
+        || mainMode.sequenceBindings[notation] != nil
+    guard !collides, let command = parseCommand("scratchpad toggle").cmdOrNil else { return }
+    let binding = HotkeyBinding(modifiers, key, [command], descriptionWithKeyNotation: notation)
+    mainMode.bindings[binding.descriptionWithKeyCode] = binding
+    config.modes[mainModeId] = mainMode
 }
 
 func parseConfigVersion(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace) -> ParsedToml<Int> {

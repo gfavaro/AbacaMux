@@ -380,7 +380,7 @@ canonical struct defaults mirrored by the starter config.
 | `enable-shake-to-toggle-tiling` | Shake a window to toggle floating/tiling. |
 | `window-actions-hold` | Modifier hold that shows the hover bar: off, option-shift, control-shift or command-shift. |
 | `window-actions-delay-ms` | Pointer rest before the hover bar appears, 0–5000 ms. |
-| `scratchpad-enabled` | Enable the scratchpad. |
+| `scratchpad-enabled` | Enable the scratchpad. When on with no scratchpad binding anywhere, `alt-shift-s` is bound to `scratchpad toggle` in memory (never overriding an existing `alt-shift-s`, never rewriting the file); bind any scratchpad command to opt out. |
 | `focus-follows-mouse` | Focus the tiled window under the resting pointer. |
 | `master` | Master layout options, such as main-pane size. |
 | `follow-app-activation` | Follow app activation to its workspace; `exclude-apps` opts apps out. |

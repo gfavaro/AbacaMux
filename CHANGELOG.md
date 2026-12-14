@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- ScratchPad default binding: with `scratchpad-enabled = true` and no
+  scratchpad binding anywhere, `alt-shift-s` now runs `scratchpad toggle`
+  (injected in memory at config parse; the file is never rewritten, an
+  existing `alt-shift-s` is never overridden, and binding any scratchpad
+  command opts out). Doctor only warns when that chord is taken or there
+  is no main mode. The menu bar Scratchpad submenu and hover bar Stash
+  remain.
+
 - Sidebar/palette internals deleted: the retired surfaces' code (panel,
   view models, drag destinations, palette list) is gone now that the Mapa
   owns navigation. Shared chrome moved to `ui/core/ChromeConfiguration`
