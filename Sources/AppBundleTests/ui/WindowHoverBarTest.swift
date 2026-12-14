@@ -60,6 +60,23 @@ final class WindowHoverBarTest: WorkspaceTestCase {
         XCTAssertEqual(narrow.width, 100)
     }
 
+    func testHoverDwellArmsOnlyNearAKnownTopEdge() {
+        let frame = Rect(topLeftX: 100, topLeftY: 50, width: 900, height: 600)
+        let zones = [WindowHoverBar.armZone(for: frame)]
+        XCTAssertTrue(WindowHoverBar.shouldArmHoverDwell(point: CGPoint(x: 500, y: 54), zones: zones),
+                      "On the exact trigger zone")
+        XCTAssertTrue(WindowHoverBar.shouldArmHoverDwell(point: CGPoint(x: 500, y: 50 - 20), zones: zones),
+                      "Within arm tolerance above the edge: the native hit test decides")
+        XCTAssertFalse(WindowHoverBar.shouldArmHoverDwell(point: CGPoint(x: 500, y: 350), zones: zones),
+                       "Mid-window pause cannot show the bar")
+        XCTAssertFalse(WindowHoverBar.shouldArmHoverDwell(point: CGPoint(x: 120, y: 54), zones: zones),
+                       "Corner exclusion survives the tolerance")
+        XCTAssertTrue(WindowHoverBar.shouldArmHoverDwell(point: CGPoint(x: 500, y: 350), zones: nil),
+                      "Unknown geometry keeps the ungated behavior")
+        XCTAssertFalse(WindowHoverBar.shouldArmHoverDwell(point: CGPoint(x: 500, y: 54), zones: []),
+                       "No eligible visible window: nothing to arm for")
+    }
+
     func testBarAppearsAtThePointerAndStaysInsideTheWindow() {
         let frame = Rect(topLeftX: 100, topLeftY: 50, width: 900, height: 600)
         let size = CGSize(width: 180, height: 26)

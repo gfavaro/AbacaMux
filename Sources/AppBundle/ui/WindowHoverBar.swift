@@ -47,6 +47,13 @@ final class WindowHoverBar {
     private var chordWasDown = false
     private var shown: UInt32?
     private var escapeMonitor: Any?
+    /// Trigger zones of the visible windows, refreshed at the end of every
+    /// refresh session (`updateWindowTabModel`), so arming the dwell is a
+    /// few rect checks instead of a wakeup plus a full on-screen window
+    /// list (`PointerFocusNativeHitTester`) for every pointer pause anywhere
+    /// on screen. Nil means some eligible window's frame is unknown, so the
+    /// gate is off and every pause arms exactly as before.
+    private var cachedTriggerZones: [Rect]? = nil
     // Built on first show, not on the first pointer event: reading
     // `panel.isMenuOpen` through a lazy var used to create the panel (and its
     // view hierarchy) for every user who merely moved the mouse.
@@ -69,6 +76,42 @@ final class WindowHoverBar {
     static func triggerZone(for frame: Rect) -> Rect {
         let corner = min(80, frame.width / 4)
         return Rect(topLeftX: frame.minX + corner, topLeftY: frame.minY, width: frame.width - 2 * corner, height: min(zoneHeight, frame.height))
+    }
+
+    /// How far outside the exact trigger zone a pause still arms the dwell.
+    /// The cached frame can lag the native one (an app clamping its tile);
+    /// the fire still hit-tests natively and shows only on the exact zone,
+    /// so tolerance only decides whether the hit test runs at all.
+    static let triggerZoneArmTolerance: CGFloat = 24
+
+    static func armZone(for frame: Rect) -> Rect {
+        let zone = triggerZone(for: frame)
+        let t = triggerZoneArmTolerance
+        return Rect(topLeftX: zone.minX - t, topLeftY: zone.minY - t,
+                    width: zone.width + 2 * t, height: zone.height + 2 * t)
+    }
+
+    /// Whether a pause at `point` may arm the dwell. Unknown geometry
+    /// (`zones == nil`) always arms, preserving the ungated behavior.
+    static func shouldArmHoverDwell(point: CGPoint, zones: [Rect]?) -> Bool {
+        guard let zones else { return true }
+        return zones.contains { $0.contains(point) }
+    }
+
+    /// Recompute the cached arm zones from model geometry. Called once per
+    /// refresh session, never per pointer event.
+    func refreshTriggerZones() {
+        var zones: [Rect] = []
+        for workspace in Workspace.all where workspace.isVisible {
+            for window in workspace.allLeafWindowsRecursive where Self.isEligible(window) {
+                guard let frame = window.lastKnownActualRect ?? window.lastAppliedLayoutPhysicalRect else {
+                    cachedTriggerZones = nil
+                    return
+                }
+                zones.append(Self.armZone(for: frame))
+            }
+        }
+        cachedTriggerZones = zones
     }
 
     /// A repeat event at the pending point needs no re-arm only while a
@@ -325,6 +368,13 @@ final class WindowHoverBar {
         // task; a stationary repeat event needs not even that, as long as a
         // deadline is still armed. During an in-flight fire it is not, and
         // skipping would lose the dwell entirely.
+        // A pause nowhere near a top edge cannot show the bar: do not arm
+        // the dwell (and its wakeup + native hit test) for it. A dwell armed
+        // inside a zone is dropped when the pointer leaves every zone.
+        guard Self.shouldArmHoverDwell(point: point, zones: cachedTriggerZones) else {
+            if pending != nil, pendingHoldStarted == nil { cancelPending() }
+            return
+        }
         if Self.shouldSkipStationaryRepeat(hasPendingTask: pending != nil,
                                            hasPendingDeadline: pendingDeadline != nil,
                                            isHoldPending: pendingHoldStarted != nil,

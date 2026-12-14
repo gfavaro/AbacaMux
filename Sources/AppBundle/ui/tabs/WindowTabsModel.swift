@@ -2,7 +2,10 @@ import AppKit
 
 @MainActor
 func updateWindowTabModel() async {
-    defer { WindowBorderController.shared.refresh() }
+    defer {
+        WindowBorderController.shared.refresh()
+        WindowHoverBar.shared.refreshTriggerZones()
+    }
     let didClearMouseInteractionChromeSuppression =
         WindowTabStripPanelController.shared.clearMouseInteractionChromeSuppressionIfInactive()
     // A Tabbed workspace needs its bar to switch windows even when tab strips are off.
