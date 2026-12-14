@@ -24,6 +24,7 @@ struct WindowTabGroupHandleView: View {
     @ChromeColors var colors
     let windowId: UInt32?
     let workspaceName: String
+    let itemHeight: CGFloat
 
     var body: some View {
         VStack(spacing: 2.5) {
@@ -38,11 +39,11 @@ struct WindowTabGroupHandleView: View {
             // A floating capsule like the tabs: the bar is transparent, so
             // the handle carries its own material to stay visible.
             ZStack {
-                OverlaySurface(cornerRadius: 11)
+                OverlaySurface(cornerRadius: itemHeight / 2)
                 Capsule(style: .continuous)
                     .stroke(colors.foreground.opacity(GlassToken.borderOpacity), lineWidth: StrokeToken.hairline)
             }
-            .padding(.vertical, 5)
+            .frame(height: itemHeight)
             .padding(.horizontal, 1)
         }
         .contentShape(Rectangle())

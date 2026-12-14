@@ -34,6 +34,9 @@ focus left and right, switches windows. New windows open as new tabs. Choose it 
 Dwindle places them. Floating windows keep their own position. The bar shows even
 with tab strips off, since it is how you switch windows there.
 
+The bar is compact, sized for mouse and keyboard rather than touch: by
+default it reserves 30pt (24 is the floor), resting pills cap at 184pt
+wide and the active pill alone gets up to 248pt so its title breathes.
 The bar is transparent: tabs float as pills in the reserved header, each
 carrying its own material, and nothing is painted behind the window, whose
 corners stay the system's own. Drag a tab along the bar to reorder, or away to

@@ -60,7 +60,9 @@ import XCTest
         XCTAssertEqual(resolvedWindowTabBarHeight(), 28)
         XCTAssertEqual(resolvedWindowTabReservedHeight(), 28)
         config.windowTabs.height = 24
-        XCTAssertEqual(resolvedWindowTabBarHeight(), 28, "The bar never gets shorter than its controls")
+        XCTAssertEqual(resolvedWindowTabBarHeight(), 24, "Compact chrome: the bar goes down to the 18pt pill plus breathing")
+        config.windowTabs.height = 21
+        XCTAssertEqual(resolvedWindowTabBarHeight(), 24, "The bar never gets shorter than its pill and controls")
     }
 
     @MainActor
@@ -70,11 +72,12 @@ import XCTest
         let groupFrame = windowTabGroupFrameRect(forActiveWindowContentRect: activeContentFrame)
         let tabBarFrame = windowTabBarRect(forGroupFrameRect: groupFrame)
 
-        // The group reserves its 36-point tab bar above the window.
+        // The group reserves its 36-point tab bar above the window, plus
+        // the 2-point shell inset below it.
         XCTAssertEqual(groupFrame.topLeftX, 40)
         XCTAssertEqual(groupFrame.topLeftY, 60)
         XCTAssertEqual(groupFrame.width, 500)
-        XCTAssertEqual(groupFrame.height, 300)
+        XCTAssertEqual(groupFrame.height, 299)
         XCTAssertEqual(tabBarFrame.topLeftX, 40)
         XCTAssertEqual(tabBarFrame.topLeftY, 60)
         XCTAssertEqual(tabBarFrame.width, 500)

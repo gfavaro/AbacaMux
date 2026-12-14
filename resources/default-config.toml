@@ -39,7 +39,7 @@ enable-normalization-opposite-orientation-for-nested-containers = true
 
 # Native tab-group chrome. Height is measured in points.
 window-tabs.enabled = true
-window-tabs.height = 36
+window-tabs.height = 30
 
 # Built-in, click-through window borders. Do not also start JankyBorders
 # in after-startup-command: stop the external borders process to avoid duplicates.

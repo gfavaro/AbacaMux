@@ -1,6 +1,6 @@
 import AppKit
 
-let windowResizePreviewMockTabSpacing: CGFloat = 8
+let windowResizePreviewMockTabSpacing: CGFloat = 3
 
 func windowResizePreviewMockTabPillsPath(in bounds: CGRect, headerHeight: CGFloat, tabCount: Int) -> CGPath {
     let path = CGMutablePath()
@@ -22,7 +22,7 @@ func windowResizePreviewMockTabPillsPath(in bounds: CGRect, headerHeight: CGFloa
         tabWidth: desiredTabWidth,
     )
     let tabWidth = min(desiredTabWidth, availableWidth)
-    let tabHeight = max(resolvedHeaderHeight - 8, 10)
+    let tabHeight = min(windowTabPillHeight(stripHeight: resolvedHeaderHeight), bounds.height)
     let tabY = bounds.minY + (resolvedHeaderHeight - tabHeight) / 2
     var tabX = minX
 

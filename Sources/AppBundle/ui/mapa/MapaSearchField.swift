@@ -14,7 +14,7 @@ struct MapaSearchField: NSViewRepresentable {
     func makeNSView(context: Context) -> NativeSearchField {
         let field = NativeSearchField()
         field.setAccessibilityHelp("Type to filter workspaces and windows. Arrow keys select a workspace. Tab selects a window. Return opens it. Escape closes the Mapa.")
-        field.font = .systemFont(ofSize: TypographyToken.title)
+        field.font = .systemFont(ofSize: TypographyToken.headline)
         field.sendsSearchStringImmediately = true
         field.sendsWholeSearchString = false
         field.recentsAutosaveName = nil

@@ -14,7 +14,7 @@ final class HoverBarPanel: NSPanelHud {
     private var choicesByButton: [ObjectIdentifier: [HoverBarChoice]] = [:]
     var menuDidClose: (() -> Void)?
     private(set) var isMenuOpen = false
-    static let cornerRadius: CGFloat = 12
+    static let cornerRadius: CGFloat = 10
 
     override init() {
         super.init()
@@ -32,7 +32,7 @@ final class HoverBarPanel: NSPanelHud {
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 4
-        stack.edgeInsets = NSEdgeInsets(top: 6, left: 6, bottom: 6, right: 6)
+        stack.edgeInsets = NSEdgeInsets(top: 4, left: 4, bottom: 4, right: 4)
         stack.translatesAutoresizingMaskIntoConstraints = false
         tint.wantsLayer = true
         tint.layer?.cornerRadius = Self.cornerRadius
@@ -88,7 +88,7 @@ final class HoverBarPanel: NSPanelHud {
                 case "Send Window To": "Choose a workspace or display for this window"
                 default: action.title
             }
-            button.font = .systemFont(ofSize: 13, weight: .medium)
+            button.font = .systemFont(ofSize: 12, weight: .medium)
             if !action.choices.isEmpty { choicesByButton[ObjectIdentifier(button)] = action.choices }
             let column = NSStackView(views: [button])
             column.orientation = .vertical
@@ -192,7 +192,7 @@ struct HoverBarChoice: Equatable {
 
 /// A borderless item with a rounded highlight under the pointer; the current tab keeps it.
 private final class HoverBarButton: NSButton {
-    static let height: CGFloat = 26
+    static let height: CGFloat = 22
 
     var isCurrent = false { didSet { updateHighlight() } }
     private var isHovered = false { didSet { updateHighlight() } }
@@ -206,7 +206,7 @@ private final class HoverBarButton: NSButton {
         button.contentTintColor = .labelColor
         button.lineBreakMode = .byTruncatingTail
         button.wantsLayer = true
-        button.layer?.cornerRadius = 7
+        button.layer?.cornerRadius = 6
         button.layer?.cornerCurve = .continuous
         button.identifier = NSUserInterfaceItemIdentifier(command)
         button.translatesAutoresizingMaskIntoConstraints = false
@@ -216,7 +216,7 @@ private final class HoverBarButton: NSButton {
     /// Room around the title so the highlight reads as a pill rather than a tight box.
     override var intrinsicContentSize: NSSize {
         let size = super.intrinsicContentSize
-        return NSSize(width: size.width + 18, height: Self.height)
+        return NSSize(width: size.width + 12, height: Self.height)
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

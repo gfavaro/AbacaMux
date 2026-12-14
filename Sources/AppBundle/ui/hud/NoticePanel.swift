@@ -58,7 +58,7 @@ final class NoticePanel {
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.spacing = SpacingToken.s
-        stack.edgeInsets = NSEdgeInsets(top: SpacingToken.m, left: SpacingToken.m, bottom: SpacingToken.m, right: SpacingToken.m)
+        stack.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
         effect.addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -77,7 +77,7 @@ final class NoticePanel {
         let height = fitting.height
         panel.setContentSize(NSSize(width: width, height: height))
         // Re-pin the stack after resizing so wrapped text uses the final width.
-        bodyField.preferredMaxLayoutWidth = width - 28 - SpacingToken.s - SpacingToken.m * 2
+        bodyField.preferredMaxLayoutWidth = width - 28 - SpacingToken.s - 20
         effect.layoutSubtreeIfNeeded()
         let finalHeight = stack.fittingSize.height
         panel.setContentSize(NSSize(width: width, height: finalHeight))

@@ -171,7 +171,7 @@ icon-appearance = 'color'  # color or monochrome
 
 [window-tabs]
 enabled = true
-height = 36                 # the tab bar's height above a group, and the drop zone for adding a window
+height = 30                 # the tab bar's height above a group, and the drop zone for adding a window (24 is the floor)
 ```
 
 Menu-bar settings apply on reload. These preferences have no runtime

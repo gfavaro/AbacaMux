@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Compact chrome, sized for mouse and keyboard rather than touch. The tab
+  bar's default height drops from 36 to 30 and its floor from 28 to 24
+  (an explicit `height` in the config still wins), pills cap at 22pt tall
+  instead of 26, resting tabs cap at 184pt wide instead of 240 while the
+  active tab alone gets up to 248pt so its title breathes, and the group
+  handle, Tabbed group buttons, spacing and shell insets tighten to match.
+  The HoverBar's buttons go from 26 to 22pt tall, the Mapa's outer margins
+  and grid spacing shrink, and the Notice and mode-hint HUDs pad less.
+  Drag reorder, drop targeting, overflow scrolling, truncation, keyboard
+  and VoiceOver behavior follow the new geometry; no config key changed.
+
 - Tab bars are transparent now: no background rectangle, no corner radius
   of their own, nothing painted behind the window. Tabs float as pills in
   the reserved header, each carrying its own material (native glass,

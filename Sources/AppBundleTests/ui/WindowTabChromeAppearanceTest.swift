@@ -40,6 +40,52 @@ final class WindowTabChromeAppearanceTest: XCTestCase {
                              windowTabPillStrokeOpacity(isActive: false, isHovered: false))
     }
 
+    func testCompactPillHeightCapsAndFloors() {
+        // Default bar 30 -> 20pt pill; a tall configured bar no longer
+        // inflates the pill past 22, and the 24pt floor bar keeps an 18pt
+        // mouse target.
+        XCTAssertEqual(windowTabPillHeight(stripHeight: 30), 20)
+        XCTAssertEqual(windowTabPillHeight(stripHeight: 28), 18)
+        XCTAssertEqual(windowTabPillHeight(stripHeight: 24), 18)
+        XCTAssertEqual(windowTabPillHeight(stripHeight: 36), 22)
+        XCTAssertEqual(windowTabPillHeight(stripHeight: 60), 22)
+    }
+
+    func testCompactTabWidthsCapRestingAndGiveActiveRoom() {
+        // Room to spare: resting tabs cap at 184, the active at 248.
+        XCTAssertEqual(
+            windowTabStripTabWidths(stripWidth: 1200, isActive: [true, false, false]),
+            [248, 184, 184])
+        // Tightening: leftover above the resting cap goes to the active tab.
+        XCTAssertEqual(
+            windowTabStripTabWidths(stripWidth: 700, isActive: [false, true, false]),
+            [184, 244, 184])
+        // Squeezed: the active bonus fades with the slack, tabs near-equal.
+        let squeezed = windowTabStripTabWidths(stripWidth: 560, isActive: [true, false, false])
+        XCTAssertEqual(squeezed[0], 180, accuracy: 0.001)
+        XCTAssertEqual(squeezed[1], 146, accuracy: 0.001)
+        XCTAssertEqual(squeezed[2], 146, accuracy: 0.001)
+        // Below the minimum every tab sits at the minimum and scrolls.
+        XCTAssertEqual(
+            windowTabStripTabWidths(stripWidth: 420, isActive: [true, false, false]),
+            [112, 112, 112])
+        // A lone tab is the active one and gets the roomier cap.
+        XCTAssertEqual(windowTabStripTabWidths(stripWidth: 1200, isActive: [true]), [248])
+    }
+
+    func testVariableWidthReorderGeometry() {
+        let widths: [CGFloat] = [248, 184, 184]
+        // Centres at 124, 343, 530: crossing a centre moves the slot.
+        XCTAssertEqual(windowTabReorderTargetIndex(widths: widths, sourceIndex: 0, translationX: 218), 0)
+        XCTAssertEqual(windowTabReorderTargetIndex(widths: widths, sourceIndex: 0, translationX: 220), 1)
+        XCTAssertEqual(windowTabReorderTargetIndex(widths: widths, sourceIndex: 2, translationX: -200), 1)
+        XCTAssertEqual(windowTabReorderTargetIndex(widths: widths, sourceIndex: 2, translationX: -420), 0)
+        XCTAssertEqual(windowTabSlotOffset(widths: widths, sourceIndex: 0, targetIndex: 2), 438)
+        XCTAssertEqual(windowTabSlotOffset(widths: widths, sourceIndex: 2, targetIndex: 0), -438)
+        XCTAssertEqual(windowTabSlotOffset(widths: widths, sourceIndex: 0, targetIndex: 1), 251)
+        XCTAssertEqual(windowTabSlotOffset(widths: widths, sourceIndex: 1, targetIndex: 1), 0)
+    }
+
     func testTabAccessibilityValueAnnouncesPositionAndSelection() {
         XCTAssertEqual(tabAccessibilityValue(index: 0, count: 1, isActive: true), "Tab 1 of 1, selected")
         XCTAssertEqual(tabAccessibilityValue(index: 1, count: 5, isActive: false), "Tab 2 of 5")

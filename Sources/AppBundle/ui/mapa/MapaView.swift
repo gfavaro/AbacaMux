@@ -83,7 +83,7 @@ struct MapaView: View {
     var body: some View {
         let filtered = model.filteredCards
         ZStack(alignment: .topLeading) {
-            VStack(spacing: SpacingToken.l) {
+            VStack(spacing: SpacingToken.m) {
                 header
                 selectionBar
                 if let status = model.statusMessage {
@@ -96,14 +96,14 @@ struct MapaView: View {
                     Spacer()
                 } else {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: SpacingToken.xl) {
+                        VStack(alignment: .leading, spacing: SpacingToken.l) {
                             ForEach(mapaCardsByMonitor(filtered), id: \.monitorKey) { group in
                                 VStack(alignment: .leading, spacing: SpacingToken.s) {
                                     if !group.monitorName.isEmpty {
                                         monitorGroupHeader(group)
                                     }
-                                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 300, maximum: 420), spacing: SpacingToken.l)],
-                                              alignment: .leading, spacing: SpacingToken.l) {
+                                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 300, maximum: 420), spacing: SpacingToken.m)],
+                                              alignment: .leading, spacing: SpacingToken.m) {
                                         ForEach(group.cards) { card in
                                             cardView(card, selected: model.selectedCard?.id == card.id)
                                         }
@@ -119,7 +119,7 @@ struct MapaView: View {
                                 }
                             }
                         }
-                        .padding(.bottom, SpacingToken.l)
+                        .padding(.bottom, SpacingToken.m)
                     }
                 }
             }
@@ -133,9 +133,9 @@ struct MapaView: View {
         // Background stays fullscreen; content starts below the visible
         // frame's top (menu bar / notch on a notched MacBook, menu bar
         // only on an external display).
-        .padding(.horizontal, SpacingToken.xxl)
-        .padding(.bottom, SpacingToken.xxl)
-        .padding(.top, SpacingToken.xxl + model.topContentInset)
+        .padding(.horizontal, SpacingToken.l)
+        .padding(.bottom, SpacingToken.l)
+        .padding(.top, SpacingToken.l + model.topContentInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .opacity(model.openingProgress)
         .scaleEffect(0.965 + 0.035 * model.openingProgress)
@@ -143,7 +143,7 @@ struct MapaView: View {
         .background { OverlaySurface(cornerRadius: 0) }
         .modifier(OverlayAppearance())
         .onGeometryChange(for: Int.self) { proxy in
-            max(1, Int((proxy.size.width - 48) / 316))
+            max(1, Int((proxy.size.width - 32) / 312))
         } action: { columns in
             if model.columns != columns { model.columns = columns }
         }
@@ -240,7 +240,7 @@ struct MapaView: View {
         }
         .foregroundStyle(isTarget ? mapaAccentColor : .secondary)
         .padding(.horizontal, SpacingToken.s)
-        .frame(minHeight: 28)
+        .frame(minHeight: 24)
         .background {
             if isTarget || draggingOtherCard {
                 RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
@@ -274,7 +274,7 @@ struct MapaView: View {
                 }
             }
         }
-        .padding(SpacingToken.m)
+        .padding(SpacingToken.s)
         .background {
             RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
                 .fill(Color.primary.opacity(GlassToken.fillActive))
@@ -386,8 +386,8 @@ struct MapaView: View {
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .padding(.horizontal, SpacingToken.m)
-        .padding(.vertical, SpacingToken.s)
+        .padding(.horizontal, SpacingToken.s)
+        .padding(.vertical, 6)
         .background {
             RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
                 .fill(Color.primary.opacity(GlassToken.fillActive))
@@ -410,9 +410,9 @@ struct MapaView: View {
         VStack(alignment: .leading, spacing: SpacingToken.s) {
             cardHeader(card)
             schematic(card, selected: selected)
-                .frame(height: 170)
+                .frame(height: 158)
         }
-        .padding(SpacingToken.m)
+        .padding(10)
         .background {
             RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
                 .fill(Color.primary.opacity(selected ? GlassToken.fillActive : GlassToken.fillResting))

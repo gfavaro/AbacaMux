@@ -63,8 +63,7 @@ extension WindowTabStripView {
                 guard isWindowTabStripScrollBackgroundDragStart(
                     localX: value.startLocation.x,
                     contentMinX: tabScrollContentMinX,
-                    tabWidth: context.tabWidth,
-                    tabCount: strip.tabs.count,
+                    tabsWidth: context.scrollContentWidth - windowTabStripContentHorizontalPadding * 2,
                 ) else { return }
                 noteCurrentMousePointerSample()
                 guard let windowId,
@@ -76,8 +75,7 @@ extension WindowTabStripView {
                 guard isWindowTabStripScrollBackgroundDragStart(
                     localX: value.startLocation.x,
                     contentMinX: tabScrollContentMinX,
-                    tabWidth: context.tabWidth,
-                    tabCount: strip.tabs.count,
+                    tabsWidth: context.scrollContentWidth - windowTabStripContentHorizontalPadding * 2,
                 ) else { return }
                 noteCurrentMousePointerSample()
                 guard let windowId,
@@ -90,28 +88,25 @@ extension WindowTabStripView {
 }
 
 /// Horizontal extent of the tabs themselves, excluding padding and trailing chrome.
-private func windowTabStripTabsSpan(contentMinX: CGFloat, tabWidth: CGFloat, tabCount: Int) -> (start: CGFloat, end: CGFloat) {
+private func windowTabStripTabsSpan(contentMinX: CGFloat, tabsWidth: CGFloat) -> (start: CGFloat, end: CGFloat) {
     let tabsStart = contentMinX + windowTabStripContentHorizontalPadding
-    let tabsWidth = CGFloat(tabCount) * tabWidth
-        + CGFloat(max(tabCount - 1, 0)) * windowTabStripTabSpacing
     return (tabsStart, tabsStart + tabsWidth)
 }
 
 func isWindowTabStripScrollBackgroundDragStart(
     localX: CGFloat,
     contentMinX: CGFloat,
-    tabWidth: CGFloat,
-    tabCount: Int,
+    tabsWidth: CGFloat,
 ) -> Bool {
-    guard tabCount > 0 else { return true }
-    let (tabsStart, tabsEnd) = windowTabStripTabsSpan(contentMinX: contentMinX, tabWidth: tabWidth, tabCount: tabCount)
+    guard tabsWidth > 0 else { return true }
+    let (tabsStart, tabsEnd) = windowTabStripTabsSpan(contentMinX: contentMinX, tabsWidth: tabsWidth)
     return localX < tabsStart || localX > tabsEnd
 }
 
 extension WindowTabStripView {
     func tabStripBody(stripWidth: CGFloat, stripHeight: CGFloat) -> some View {
         let context = WindowTabStripLayoutContext(strip: strip, width: stripWidth)
-        let itemHeight = min(max(stripHeight - 10, 18), 26)
+        let itemHeight = windowTabPillHeight(stripHeight: stripHeight)
         let activeWindowId = strip.tabs.first(where: \.isActive)?.windowId
         let groupDragWindowId = activeWindowId ?? strip.tabs.first?.windowId
 
@@ -125,7 +120,7 @@ extension WindowTabStripView {
 
             if strip.isWorkspaceTabs {
                 // The focused Tabbed group's buttons; other groups' bars leave the same room empty.
-                WorkspaceTabGroupControlsView(controls: strip.groupControls, windowId: groupDragWindowId)
+                WorkspaceTabGroupControlsView(controls: strip.groupControls, windowId: groupDragWindowId, itemHeight: itemHeight)
                     .frame(width: workspaceTabBarControlsWidth)
             } else {
                 Color.clear
@@ -141,7 +136,8 @@ extension WindowTabStripView {
 
             WindowTabGroupHandleView(
                 windowId: groupDragWindowId,
-                workspaceName: strip.workspaceName
+                workspaceName: strip.workspaceName,
+                itemHeight: itemHeight
             )
         }
         .padding(.leading, windowTabStripLeadingInset)
@@ -291,7 +287,7 @@ extension WindowTabStripView {
     ) -> CGFloat {
         // A tab from elsewhere over this bar: the tabs from where it would land move aside for it.
         if let incoming = reentryPreviewModel.incoming, incoming.stripId == strip.id, incoming.orderBeforeDrop == context.tabOrder {
-            return (context.tabIndicesById[tab.windowId] ?? 0) >= incoming.targetIndex ? context.effectiveTabWidth : 0
+            return (context.tabIndicesById[tab.windowId] ?? 0) >= incoming.targetIndex ? context.incomingTabWidth + windowTabStripTabSpacing : 0
         }
         if let reentryPreview = reentryPreviewModel.value,
            reentryPreview.stripId == strip.id,
@@ -323,8 +319,10 @@ extension WindowTabStripView {
 
     func reorderTargetIndex(context: WindowTabStripLayoutContext) -> Int? {
         draggingIndex(context: context).map { sourceIndex in
-            let delta = Int(round(dragTranslationX / context.effectiveTabWidth))
-            return max(0, min(sourceIndex + delta, strip.tabs.count - 1))
+            windowTabReorderTargetIndex(
+                widths: context.tabWidths,
+                sourceIndex: sourceIndex,
+                translationX: dragTranslationX)
         }
     }
 
@@ -337,7 +335,8 @@ extension WindowTabStripView {
             if let sourceVisualOffset = drop.sourceVisualOffset {
                 return sourceVisualOffset
             }
-            return CGFloat(drop.targetIndex - drop.sourceIndex) * context.effectiveTabWidth
+            return windowTabSlotOffset(widths: context.tabWidths,
+                                       sourceIndex: drop.sourceIndex, targetIndex: drop.targetIndex)
         }
         return tabShiftOffset(
             for: tab,
@@ -353,7 +352,8 @@ extension WindowTabStripView {
         drop: WindowTabPendingReorderDrop,
     ) -> CGFloat {
         if tab.windowId == drop.windowId {
-            return drop.sourceVisualOffset ?? CGFloat(drop.targetIndex - drop.sourceIndex) * context.effectiveTabWidth
+            return drop.sourceVisualOffset ?? windowTabSlotOffset(widths: context.tabWidths,
+                                       sourceIndex: drop.sourceIndex, targetIndex: drop.targetIndex)
         }
         return tabShiftOffset(
             for: tab,
@@ -370,11 +370,12 @@ extension WindowTabStripView {
         targetIndex: Int,
     ) -> CGFloat {
         guard let tabIndex = context.tabIndicesById[tab.windowId] else { return 0 }
+        let draggedSlot = context.tabWidth(at: sourceIndex) + windowTabStripTabSpacing
         if sourceIndex < targetIndex, tabIndex > sourceIndex, tabIndex <= targetIndex {
-            return -context.effectiveTabWidth
+            return -draggedSlot
         }
         if sourceIndex > targetIndex, tabIndex >= targetIndex, tabIndex < sourceIndex {
-            return context.effectiveTabWidth
+            return draggedSlot
         }
         return 0
     }
@@ -438,7 +439,7 @@ extension WindowTabStripView {
         } label: {
             WindowTabItemView(
                 tab: tab,
-                width: context.tabWidth,
+                width: context.tabWidth(at: index),
                 height: itemHeight,
                 isDragSource: draggingTabId == tab.windowId,
                 isHovered: isHovered,
@@ -524,11 +525,12 @@ extension WindowTabStripView {
 struct WorkspaceTabGroupControlsView: View {
     let controls: [WorkspaceTabGroupControl]
     let windowId: UInt32?
+    let itemHeight: CGFloat
 
     var body: some View {
         HStack(spacing: SpacingToken.xxs) {
             ForEach(controls) { control in
-                WorkspaceTabGroupControlButton(control: control, windowId: windowId)
+                WorkspaceTabGroupControlButton(control: control, windowId: windowId, itemHeight: itemHeight)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
@@ -540,6 +542,7 @@ private struct WorkspaceTabGroupControlButton: View {
     @ChromeColors var colors
     let control: WorkspaceTabGroupControl
     let windowId: UInt32?
+    let itemHeight: CGFloat
     @State private var isHovered = false
 
     var body: some View {
@@ -551,12 +554,12 @@ private struct WorkspaceTabGroupControlButton: View {
                 .font(.system(size: TypographyToken.body, weight: .medium))
                 .foregroundStyle(colors.text(opacity: !control.isEnabled ? GlassToken.textTertiary
                     : isHovered ? GlassToken.textPrimary : GlassToken.textSecondary))
-                .frame(width: workspaceTabBarControlWidth - 2, height: 22)
+                .frame(width: workspaceTabBarControlWidth - 2, height: itemHeight)
                 .background {
                     // A floating capsule like the tabs, since the bar behind
                     // it is transparent.
                     ZStack {
-                        OverlaySurface(cornerRadius: 11)
+                        OverlaySurface(cornerRadius: itemHeight / 2)
                         Capsule(style: .continuous)
                             .fill(isHovered && control.isEnabled ? colors.foreground.opacity(GlassToken.fillHover) : .clear)
                     }

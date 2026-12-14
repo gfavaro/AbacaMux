@@ -168,7 +168,9 @@ private func updateWindowTabReentryPreview(sourceWindowId: UInt32, destination: 
                 mouseLocation: MousePointerTracker.shared.currentSample.point,
                 tabStripRect: $0,
                 tabCount: parent.children.count,
-                sourceIndex: sourceIndex
+                sourceIndex: sourceIndex,
+                activeIndex: parent.children.compactMap(\.tabRepresentativeWindow)
+                    .firstIndex { $0.windowId == parent.tabActiveWindow?.windowId }
             )
         }
     ))

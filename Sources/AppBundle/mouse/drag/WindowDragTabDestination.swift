@@ -41,8 +41,11 @@ func ownTabGroupReturnDestination(
        let stripRect = sourceParent.windowTabDropZoneRect,
        let stripInteraction = sourceParent.windowTabDropInteractionRect,
        stripInteraction.contains(mouseLocation) {
+        let activeIndex = sourceParent.children.compactMap(\.tabRepresentativeWindow)
+            .firstIndex { $0.windowId == sourceParent.tabActiveWindow?.windowId }
         let targetIndex = tabReentryTargetIndex(mouseLocation: mouseLocation, tabStripRect: stripRect,
-                                                tabCount: sourceParent.children.count, sourceIndex: sourceIndex)
+                                                tabCount: sourceParent.children.count, sourceIndex: sourceIndex,
+                                                activeIndex: activeIndex)
         return ownTabGroupReturn(sourceWindow, targetIndex: targetIndex, previewRect: stripRect,
             interactionRect: stripInteraction,
             overlay: WindowDropIntentOverlayModel(targetFrame: targetFrame, activeZone: .tab, cornerRadius: nil, landingFrame: targetFrame))
@@ -73,10 +76,11 @@ func tabReentryTargetIndex(
     tabCount: Int,
     sourceIndex: Int? = nil,
     minimumTabWidth: CGFloat = windowTabStripMinimumTabWidth,
+    activeIndex: Int? = nil,
 ) -> Int {
     guard tabCount > 1, tabStripRect.width > 0 else { return 0 }
     let insertionSlot = tabInsertionSlot(mouseLocation: mouseLocation, tabStripRect: tabStripRect, tabCount: tabCount,
-                                         minimumTabWidth: minimumTabWidth)
+                                         minimumTabWidth: minimumTabWidth, activeIndex: activeIndex)
     guard let sourceIndex else {
         return max(0, min(insertionSlot, tabCount - 1))
     }
@@ -85,20 +89,32 @@ func tabReentryTargetIndex(
 }
 
 /// The gap between tabs, from 0 before the first to `tabCount` after the last, nearest the pointer.
+/// Tab widths as the strip lays them out, the active tab roomier than the
+/// resting ones, for drop geometry that must land where the pills are.
+func tabStripWidths(tabStripRect: Rect, tabCount: Int, minimumTabWidth: CGFloat, activeIndex: Int?) -> [CGFloat] {
+    windowTabStripTabWidths(
+        stripWidth: tabStripRect.width,
+        isActive: (0 ..< tabCount).map { $0 == activeIndex },
+        minimum: minimumTabWidth)
+}
+
 func tabInsertionSlot(
     mouseLocation: CGPoint,
     tabStripRect: Rect,
     tabCount: Int,
     minimumTabWidth: CGFloat = windowTabStripMinimumTabWidth,
+    activeIndex: Int? = nil,
 ) -> Int {
     guard tabCount > 0, tabStripRect.width > 0 else { return 0 }
-    let tabWidth = windowTabStripTabWidth(stripWidth: tabStripRect.width, count: tabCount, minimum: minimumTabWidth)
-    let effectiveTabWidth = tabWidth + windowTabStripTabSpacing
-    let firstTabMinX = tabStripRect.minX + windowTabStripContentHorizontalPadding
-    let localX = mouseLocation.x - firstTabMinX
-    let hoveredTabIndex = max(0, min(Int(floor(localX / effectiveTabWidth)), tabCount - 1))
-    let hoveredTabCenterX = firstTabMinX + CGFloat(hoveredTabIndex) * effectiveTabWidth + tabWidth / 2
-    return hoveredTabIndex + (mouseLocation.x >= hoveredTabCenterX ? 1 : 0)
+    let widths = tabStripWidths(tabStripRect: tabStripRect, tabCount: tabCount,
+                                minimumTabWidth: minimumTabWidth, activeIndex: activeIndex)
+    var centreX = tabStripRect.minX + windowTabStripContentHorizontalPadding
+    var slot = 0
+    for width in widths {
+        if mouseLocation.x >= centreX + width / 2 { slot += 1 }
+        centreX += width + windowTabStripTabSpacing
+    }
+    return slot
 }
 
 func tabReentrySourceVisualOffset(
@@ -107,15 +123,15 @@ func tabReentrySourceVisualOffset(
     tabCount: Int,
     sourceIndex: Int,
     minimumTabWidth: CGFloat = windowTabStripMinimumTabWidth,
+    activeIndex: Int? = nil,
 ) -> CGFloat {
-    guard tabCount > 1, tabStripRect.width > 0 else { return 0 }
-    let tabWidth = windowTabStripTabWidth(stripWidth: tabStripRect.width, count: tabCount, minimum: minimumTabWidth)
-    let effectiveTabWidth = tabWidth + windowTabStripTabSpacing
-    let sourceCenterX = tabStripRect.minX
-        + windowTabStripContentHorizontalPadding
-        + CGFloat(sourceIndex) * effectiveTabWidth
-        + tabWidth / 2
-    let minOffset = -CGFloat(sourceIndex) * effectiveTabWidth
-    let maxOffset = CGFloat(max(tabCount - 1 - sourceIndex, 0)) * effectiveTabWidth
+    guard tabCount > 1, tabStripRect.width > 0, (0 ..< tabCount).contains(sourceIndex) else { return 0 }
+    let widths = tabStripWidths(tabStripRect: tabStripRect, tabCount: tabCount,
+                                minimumTabWidth: minimumTabWidth, activeIndex: activeIndex)
+    let sourceStartX = tabStripRect.minX + windowTabStripContentHorizontalPadding
+        + widths[..<sourceIndex].reduce(0) { $0 + $1 + windowTabStripTabSpacing }
+    let sourceCenterX = sourceStartX + widths[sourceIndex] / 2
+    let minOffset = windowTabSlotOffset(widths: widths, sourceIndex: sourceIndex, targetIndex: 0)
+    let maxOffset = windowTabSlotOffset(widths: widths, sourceIndex: sourceIndex, targetIndex: tabCount - 1)
     return max(min(mouseLocation.x - sourceCenterX, maxOffset), minOffset)
 }

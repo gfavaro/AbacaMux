@@ -3,6 +3,19 @@ import AppKit
 struct WindowTabStripLayoutContext {
     let strip: WindowTabStripViewModel
     let width: CGFloat
+    /// Per-tab widths in strip order: the active tab is roomier than the
+    /// resting ones (see windowTabStripTabWidths). Computed once, since
+    /// every tab, offset and drag event reads them.
+    let tabWidths: [CGFloat]
+
+    init(strip: WindowTabStripViewModel, width: CGFloat) {
+        self.strip = strip
+        self.width = width
+        tabWidths = windowTabStripTabWidths(
+            stripWidth: strip.isWorkspaceTabs ? workspaceTabBarTabsStripWidth(width) : width,
+            isActive: strip.tabs.map(\.isActive),
+            minimum: strip.isWorkspaceTabs ? workspaceTabStripMinimumTabWidth : windowTabStripMinimumTabWidth)
+    }
 
     var tabOrder: [UInt32] {
         strip.tabs.map(\.windowId)
@@ -12,14 +25,16 @@ struct WindowTabStripLayoutContext {
         Dictionary(uniqueKeysWithValues: strip.tabs.enumerated().map { ($0.element.windowId, $0.offset) })
     }
 
-    var tabWidth: CGFloat {
-        windowTabStripTabWidth(stripWidth: strip.isWorkspaceTabs ? workspaceTabBarTabsStripWidth(width) : width,
-                               count: max(strip.tabs.count, 1),
-                               minimum: strip.isWorkspaceTabs ? workspaceTabStripMinimumTabWidth : windowTabStripMinimumTabWidth)
+    func tabWidth(at index: Int) -> CGFloat {
+        tabWidths.indices.contains(index) ? tabWidths[index] : windowTabStripPreferredTabWidth
     }
 
-    var effectiveTabWidth: CGFloat {
-        tabWidth + windowTabStripTabSpacing
+    /// The slot a tab arriving from elsewhere opens: a resting tab's width
+    /// at this bar's current density.
+    var incomingTabWidth: CGFloat {
+        let widths = tabWidths
+        let resting = strip.tabs.enumerated().first { !$0.element.isActive }?.offset
+        return resting.map { widths[$0] } ?? widths.first ?? windowTabStripPreferredTabWidth
     }
 
     var scrollViewportWidth: CGFloat {
@@ -27,7 +42,7 @@ struct WindowTabStripLayoutContext {
     }
 
     var scrollContentWidth: CGFloat {
-        CGFloat(strip.tabs.count) * tabWidth
+        tabWidths.reduce(0, +)
             + CGFloat(max(strip.tabs.count - 1, 0)) * windowTabStripTabSpacing
             + windowTabStripContentHorizontalPadding * 2
     }

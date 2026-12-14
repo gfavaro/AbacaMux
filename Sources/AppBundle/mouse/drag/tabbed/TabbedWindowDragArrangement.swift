@@ -75,7 +75,8 @@ final class TabbedWindowDragArrangement: WindowDragArrangement {
                     orderBeforeDrop: bar,
                     sourceVisualOffset: tabReentrySourceVisualOffset(mouseLocation: mouse, tabStripRect: tabbedBarTabsRect(area: area, host: host),
                                                                      tabCount: bar.count, sourceIndex: sourceIndex,
-                                                                     minimumTabWidth: workspaceTabStripMinimumTabWidth),
+                                                                     minimumTabWidth: workspaceTabStripMinimumTabWidth,
+                                                                     activeIndex: bar.firstIndex(of: host.displayedWindow?.windowId ?? 0)),
                 ))
                 return true
             default:
@@ -326,10 +327,12 @@ private func tabbedBarDropDestination(
         guard bar.count > 1 else { return nil }
         kind = .reorderTab(windowId: sourceWindow.windowId, targetIndex: tabReentryTargetIndex(
             mouseLocation: mouseLocation, tabStripRect: tabs, tabCount: bar.count, sourceIndex: sourceIndex,
-            minimumTabWidth: workspaceTabStripMinimumTabWidth))
+            minimumTabWidth: workspaceTabStripMinimumTabWidth,
+            activeIndex: bar.firstIndex(of: host.displayedWindow?.windowId ?? 0)))
     } else {
         kind = .insertTab(targetWindowId: targetWindow.windowId, index: tabInsertionSlot(
-            mouseLocation: mouseLocation, tabStripRect: tabs, tabCount: bar.count, minimumTabWidth: workspaceTabStripMinimumTabWidth))
+            mouseLocation: mouseLocation, tabStripRect: tabs, tabCount: bar.count, minimumTabWidth: workspaceTabStripMinimumTabWidth,
+            activeIndex: bar.firstIndex(of: host.displayedWindow?.windowId ?? 0)))
     }
     let moves = if case .insertTab = kind { true } else { false }
     return WindowDragIntentDestination(

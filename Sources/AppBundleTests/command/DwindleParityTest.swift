@@ -130,7 +130,7 @@ final class DwindleParityTest: XCTestCase {
         let rect = Rect(topLeftX: 0, topLeftY: 0, width: 1000, height: 600)
         let gaps = ResolvedGaps(gaps: .zero, monitor: focus.workspace.workspaceMonitor)
         XCTAssertEqual(root.minimumLayoutExtent(along: .h, gaps: gaps, rect: rect), 706)
-        XCTAssertEqual(root.minimumLayoutExtent(along: .v, gaps: gaps, rect: rect), 200 + resolvedWindowTabReservedHeight() + 3,
+        XCTAssertEqual(root.minimumLayoutExtent(along: .v, gaps: gaps, rect: rect), 200 + resolvedWindowTabReservedHeight() + windowTabGroupShellBottomInset(),
             "A tab group reserves no header; its pills sit in the gap")
         root.setDwindleSplitRatio(0.9, at: 0)
         let frames = root.dwindleChildFrames(in: rect, gaps: gaps)

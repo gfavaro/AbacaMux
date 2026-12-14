@@ -290,8 +290,8 @@ final class ModeHintPanel {
         NSLayoutConstraint.activate([
             label.topAnchor.constraint(equalTo: cap.topAnchor, constant: 1),
             label.bottomAnchor.constraint(equalTo: cap.bottomAnchor, constant: -2),
-            label.leadingAnchor.constraint(equalTo: cap.leadingAnchor, constant: 6),
-            label.trailingAnchor.constraint(equalTo: cap.trailingAnchor, constant: -6),
+            label.leadingAnchor.constraint(equalTo: cap.leadingAnchor, constant: 5),
+            label.trailingAnchor.constraint(equalTo: cap.trailingAnchor, constant: -5),
         ])
         return cap
     }
@@ -377,13 +377,13 @@ final class ModeHintPanel {
         let columnsStack = NSStackView(views: columns)
         columnsStack.orientation = split.count > 1 ? .horizontal : .vertical
         columnsStack.alignment = .top
-        columnsStack.spacing = split.count > 1 ? SpacingToken.xxl + SpacingToken.xs : SpacingToken.m
+        columnsStack.spacing = split.count > 1 ? SpacingToken.xl : SpacingToken.m
 
         let stack = NSStackView(views: [header, columnsStack])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = SpacingToken.s
-        stack.edgeInsets = NSEdgeInsets(top: SpacingToken.m, left: SpacingToken.l, bottom: SpacingToken.m, right: SpacingToken.l)
+        stack.spacing = SpacingToken.xs
+        stack.edgeInsets = NSEdgeInsets(top: SpacingToken.s, left: SpacingToken.m, bottom: SpacingToken.s, right: SpacingToken.m)
         contentStack?.removeFromSuperview()
         contentStack = stack
         effect.addSubview(stack)

@@ -310,7 +310,7 @@ enum ChromeSolidColor: String, CaseIterable, Identifiable, Sendable {
 
 struct WindowTabsConfig: ConvenienceCopyable, Equatable, Sendable {
     var enabled: Bool = true
-    var height: Int = 36
+    var height: Int = 30
 }
 
 /// What new workspaces start with: a container layout for their tree, or the Scrolling strip.

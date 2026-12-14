@@ -19,7 +19,7 @@ struct WindowTabItemView: View {
         // A tab squeezed to its icon drops the title, which its tooltip still gives.
         let iconOnly = width < windowTabIconOnlyWidth
         let pillRadius = windowTabPillCornerRadius(height: height)
-        HStack(spacing: SpacingToken.s) {
+        HStack(spacing: 6) {
             // Resting tabs recede as a whole, icon included, so the active
             // tab's app reads first.
             appIcon(size: 14)
@@ -33,7 +33,7 @@ struct WindowTabItemView: View {
             }
         }
         .foregroundStyle(tabForegroundStyle)
-        .padding(.horizontal, iconOnly ? 0 : 10)
+        .padding(.horizontal, iconOnly ? 0 : 8)
         .frame(width: width, height: height, alignment: iconOnly ? .center : .leading)
         .help(tab.title.isEmpty ? tab.appName : tab.title)
         .background {

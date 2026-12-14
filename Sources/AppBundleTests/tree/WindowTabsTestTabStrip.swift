@@ -228,8 +228,8 @@ import XCTest
             - 18
 
         XCTAssertEqual(windowTabStripScrollViewportWidth(stripWidth: stripWidth), expectedViewportWidth)
-        XCTAssertEqual(windowTabStripTabWidth(stripWidth: stripWidth, count: 1), 240)
-        XCTAssertEqual(windowTabStripTabWidth(stripWidth: stripWidth, count: 2), 132)
+        XCTAssertEqual(windowTabStripTabWidth(stripWidth: stripWidth, count: 1), 184)
+        XCTAssertEqual(windowTabStripTabWidth(stripWidth: stripWidth, count: 2), 137.5)
         XCTAssertEqual(windowTabStripTabWidth(stripWidth: stripWidth, count: 3), windowTabStripMinimumTabWidth)
         XCTAssertLessThanOrEqual(
             CGFloat(2) * windowTabStripTabWidth(stripWidth: stripWidth, count: 2)
@@ -253,20 +253,17 @@ import XCTest
         XCTAssertFalse(isWindowTabStripScrollBackgroundDragStart(
             localX: tabsStart + 12,
             contentMinX: 0,
-            tabWidth: tabWidth,
-            tabCount: 2,
+            tabsWidth: tabWidth * 2 + windowTabStripTabSpacing,
         ))
         XCTAssertFalse(isWindowTabStripScrollBackgroundDragStart(
             localX: tabsEnd - 12,
             contentMinX: 0,
-            tabWidth: tabWidth,
-            tabCount: 2,
+            tabsWidth: tabWidth * 2 + windowTabStripTabSpacing,
         ))
         XCTAssertTrue(isWindowTabStripScrollBackgroundDragStart(
             localX: tabsEnd + 12,
             contentMinX: 0,
-            tabWidth: tabWidth,
-            tabCount: 2,
+            tabsWidth: tabWidth * 2 + windowTabStripTabSpacing,
         ))
     }
 

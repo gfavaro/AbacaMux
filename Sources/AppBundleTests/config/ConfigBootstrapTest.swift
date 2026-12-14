@@ -75,7 +75,7 @@ final class ConfigBootstrapTest: XCTestCase {
         XCTAssertEqual(bindingMap["alt-slash"], "layout horizontal vertical")
         XCTAssertNil(bindingMap["alt-comma"])
         XCTAssertTrue(parsedConfig.windowTabs.enabled)
-        XCTAssertEqual(parsedConfig.windowTabs.height, 36)
+        XCTAssertEqual(parsedConfig.windowTabs.height, 30)
         XCTAssertFalse(parsedConfig.legacySidebar.enabled) // Mapa-first: sidebar surface retired
         XCTAssertEqual(parsedConfig.legacySidebar.width, 280)
         XCTAssertTrue(parsedConfig.autoReloadConfig)
