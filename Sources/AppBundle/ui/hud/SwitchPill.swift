@@ -218,7 +218,7 @@ func presentSwitchPillIfNeeded(event: RefreshSessionEvent, before: SwitchPillSna
         changed: changed, focusedMonitorKey: mapaMonitorKey(focus.workspace.workspaceMonitor)),
         let monitor = sortedMonitors.first(where: { mapaMonitorKey($0) == targetKey })
     else { return }
-    SwitchPillPanel.shared.present(cells: switchPillCells(on: monitor), monitor: monitor, origin: origin)
+    SwitchPillPanel.shared.present(cells: switchPillCells(on: monitor), monitor: monitor)
 }
 
 @MainActor
@@ -250,7 +250,7 @@ final class SwitchPillPanel {
         panel.hasShadow = true
     }
 
-    func present(cells: [SwitchPillCell], monitor: Monitor, origin: SwitchPillOrigin) {
+    func present(cells: [SwitchPillCell], monitor: Monitor) {
         guard !cells.isEmpty else { return }
         // A confirmed switch supersedes any scrub preview in flight.
         scrubState = nil
