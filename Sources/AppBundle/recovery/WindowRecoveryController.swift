@@ -150,7 +150,7 @@ final class WindowRecoveryController {
     var diagnosticSummary: String {
         let count = recoverableEntries.count
         let error = initializationError ?? journal?.lastError
-        return "\(count) windows from a previous session can be recovered" + (error.map { "; WARNING: \($0)" } ?? "")
+        return "\(pluralizedCount(count, "window")) from a previous session can be recovered" + (error.map { "; WARNING: \($0)" } ?? "")
     }
 
     func finishCleanly(preserving identities: [RecoveryWindowIdentity] = []) { journal?.finishCleanly(preserving: identities) }
@@ -291,7 +291,7 @@ final class WindowRecoveryController {
             failures.append(error.localizedDescription)
         }
         let status = TrayMenuModel.shared.isEnabled ? "Tiling could not be paused." : "Tiling remains paused; use Enable to resume."
-        return "Restored \(restored) of \(entries.count) windows. \(status)\n" +
+        return "Restored \(restored) of \(pluralizedCount(entries.count, "window")). \(status)\n" +
             (failures.isEmpty ? "" : "Unresolved entries were preserved for another attempt.\n" + failures.joined(separator: "\n"))
     }
 }

@@ -94,7 +94,7 @@ struct SetupTourView: View {
                             .background(RoundedRectangle(cornerRadius: 8)
                                 .stroke(card.isCurrent ? Color.accentColor : Color.secondary.opacity(0.4)))
                             .accessibilityElement(children: .combine)
-                            .accessibilityLabel("\(card.name), \(card.arrangement), \(card.appBundleIds.count) apps\(card.isCurrent ? ", current" : "")")
+                            .accessibilityLabel("\(card.name), \(card.arrangement), \(pluralizedCount(card.appBundleIds.count, "app"))\(card.isCurrent ? ", current" : "")")
                         }
                     }
                 }

@@ -2,6 +2,12 @@ public typealias Parsed<T> = Result<T, String>
 extension String: @retroactive Error {} // Make it possible to use String in Result. todo migrate to self written Result monad
 extension Array: @retroactive Error where Element: Error {} // Make it possible to use [String] in Result. todo migrate to self written Result monad
 
+/// "1 window" / "2 windows": count with its noun, singular exactly at one.
+/// Every user-visible count goes through here so "1 windows" cannot recur.
+public func pluralizedCount(_ count: Int, _ singular: String, _ plural: String? = nil) -> String {
+    "\(count) \(count == 1 ? singular : (plural ?? singular + "s"))"
+}
+
 extension String {
     public func trim() -> String {
         self.trimmingCharacters(in: .whitespacesAndNewlines)

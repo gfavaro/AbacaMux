@@ -85,7 +85,7 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted(), d
     io.out("  workspace restoration: \(pendingRestartWindowCount) saved windows awaiting a unique match")
     pendingRestartSummaryLines().forEach { io.out($0) }
     let learned = MacWindow.allWindows.filter { !$0.learnedMinimum.isEmpty }
-    io.out("  learned minimum sizes: \(learned.count) windows (persisted observations used by layout fitting)")
+    io.out("  learned minimum sizes: \(pluralizedCount(learned.count, "window")) (persisted observations used by layout fitting)")
     for window in learned.sorted(by: { $0.windowId < $1.windowId }) {
         let minimum = window.learnedMinimum.size
         io.out("    window \(window.windowId): width=\(minimum.width) height=\(minimum.height)pt (0 = unknown)")
@@ -173,7 +173,7 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted(), d
     io.out("")
 
     let workspaces = Workspace.all
-    io.out("State: \(workspaces.count) workspaces, \(MacWindow.allWindows.count) windows, focus=\(focus.windowOrNil?.windowId.description ?? "none") (workspace \(focus.workspace.name))")
+    io.out("State: \(pluralizedCount(workspaces.count, "workspace")), \(pluralizedCount(MacWindow.allWindows.count, "window")), focus=\(focus.windowOrNil?.windowId.description ?? "none") (workspace \(focus.workspace.name))")
     io.out("")
 
     // Per-app AX latency: time a trivial round-trip to each app's AX thread. Apps near the

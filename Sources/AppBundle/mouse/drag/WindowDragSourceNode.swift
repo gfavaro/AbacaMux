@@ -110,7 +110,7 @@ func dragSourceTitle(for sourceWindow: Window, subject: WindowDragSubject) -> St
             group.mostRecentWindowRecursive ??
             group.anyLeafWindowRecursive ??
             sourceWindow
-        return "\(windowDisplayLabel(for: representativeWindow)) • \(windowCount) windows"
+        return "\(windowDisplayLabel(for: representativeWindow)) • \(pluralizedCount(windowCount, "window"))"
     }
     return windowDisplayLabel(for: sourceWindow)
 }
