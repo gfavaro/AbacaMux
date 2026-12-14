@@ -72,7 +72,7 @@ private func performNormalizeLayoutReason() async throws {
 @MainActor
 private func validateStillPopups() async throws {
     try await measuredRuntimeStage(.popupValidation) {
-        let popups = macosPopupWindowsContainer.children.compactMap { $0 as? MacWindow }
+        let popups = macosPopupWindowsContainer.children.compactMap { $0 as? MacWindow }.filter { !$0.isIgnoredByRule }
         // Heuristic reads overlap across apps; the relayout/detection
         // mutations below still run one popup at a time, in container order.
         let prefetch = OrderedConcurrentPrefetch<ObjectIdentifier, Bool>()

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Declarative window rules: `[[on-window-detected]]` accepts
+  `float = true/false`, `sticky = true` (a float that follows workspace
+  switches on its display, carried by every switch path), `ignore =
+  true` (unmanaged, parked and exempt from popup revalidation; cannot
+  combine with the others) and `workspace = 'name'` routing, combinable
+  with legacy `run`. Routing targets must be named persistent
+  workspaces — `doctor` warns on dynamic or numeric targets, exactly as
+  for `run = 'move-node-to-workspace …'`. Dialogs/modals are never
+  ignored or routed. Manual toggles: `winmuxx ctl sticky` /
+  `winmuxx ctl ignore` (bindable; Settings → Rules can add sticky/ignore
+  app rules).
+
 - Setup tour: the first-run welcome is now a schematic preview of your
   spaces (geometry and app icons only — no screenshots, no Screen
   Recording) with Arrange (explicit apply only: balances the focused

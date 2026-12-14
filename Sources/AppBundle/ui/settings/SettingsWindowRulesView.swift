@@ -21,7 +21,14 @@ struct SettingsRuleRow: Identifiable, Equatable {
         } else { matches = "Custom rule" }
         let row = (try? TOMLTable(string: block))?["on-window-detected"]?.array?.first?.table
         let commands = row?["run"]?.string.map { [$0] } ?? row?["run"]?.array?.compactMap(\.string) ?? []
-        actions = commands.isEmpty ? "No actions" : commands.joined(separator: " → ")
+        var declarative: [String] = []
+        if row?["ignore"]?.bool == true { declarative.append("ignore") }
+        if let route = row?["workspace"]?.string { declarative.append("workspace \(route)") }
+        if row?["float"]?.bool == true { declarative.append("float") }
+        if row?["float"]?.bool == false { declarative.append("tile") }
+        if row?["sticky"]?.bool == true { declarative.append("sticky") }
+        let all = declarative + commands
+        actions = all.isEmpty ? "No actions" : all.joined(separator: " → ")
     }
 }
 
@@ -335,6 +342,8 @@ struct SettingsWindowRulesView: View {
                         chooseApp(for: "move-node-to-workspace " + settingsQuotedString(focus.workspace.name))
                     }
                     Button("Always Float App…") { chooseApp(for: "layout floating") }
+                    Button("Sticky App…") { chooseApp(for: "ctl sticky") }
+                    Button("Ignore App…") { chooseApp(for: "ctl ignore") }
                     Button("Custom Rule…") { rules.add() }
                 }
                 .accessibilityIdentifier("settings.rules.add")

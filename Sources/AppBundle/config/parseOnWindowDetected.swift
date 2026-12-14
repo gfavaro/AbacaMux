@@ -5,9 +5,30 @@ struct WindowDetectedCallback: ConvenienceCopyable, Equatable {
     var matcher: WindowDetectedCallbackMatcher = WindowDetectedCallbackMatcher()
     var checkFurtherCallbacks: Bool = false
     var rawRun: [any Command]? = nil
+    /// Declarative actions (Spaceman-style), combinable with `run`:
+    /// float, ignore (unmanaged), sticky (float following workspace
+    /// switches), and workspace routing (doctor warns unless the target
+    /// is a named persistent workspace).
+    var float: Bool?
+    var ignore: Bool?
+    var sticky: Bool?
+    var routeWorkspace: String?
 
-    var run: [any Command] {
-        rawRun ?? dieT("ID-46D063B2 should have discarded nil")
+    var run: [any Command] { rawRun ?? [] }
+
+    var hasDeclarativeAction: Bool {
+        float != nil || ignore != nil || sticky != nil || routeWorkspace != nil
+    }
+
+    /// Human summary for Settings/doctor, in application order.
+    var declarativeSummary: [String] {
+        var parts: [String] = []
+        if ignore == true { parts.append("ignore") }
+        if let routeWorkspace { parts.append("workspace \(routeWorkspace)") }
+        if float == true { parts.append("float") }
+        if float == false { parts.append("tile") }
+        if sticky == true { parts.append("sticky") }
+        return parts
     }
 
     var debugJson: Json {
@@ -16,11 +37,16 @@ struct WindowDetectedCallback: ConvenienceCopyable, Equatable {
         if let commands = rawRun {
             result["commands"] = .string(commands.prettyDescription)
         }
+        if hasDeclarativeAction {
+            result["declarative"] = .string(declarativeSummary.joined(separator: ", "))
+        }
         return .dict(result)
     }
 
     static func == (lhs: WindowDetectedCallback, rhs: WindowDetectedCallback) -> Bool {
         return lhs.matcher == rhs.matcher && lhs.checkFurtherCallbacks == rhs.checkFurtherCallbacks &&
+            lhs.float == rhs.float && lhs.ignore == rhs.ignore && lhs.sticky == rhs.sticky &&
+            lhs.routeWorkspace == rhs.routeWorkspace &&
             lhs.run.count == rhs.run.count &&
             zip(lhs.run, rhs.run).allSatisfy { $0.equals($1) }
     }
@@ -87,6 +113,10 @@ private let windowDetectedParser: [String: any ParserProtocol<WindowDetectedCall
     "if": Parser(\.matcher, parseMatcher),
     "check-further-callbacks": Parser(\.checkFurtherCallbacks, parseBool),
     "run": Parser(\.rawRun, upcast { parseCommandOrCommands($0).toParsedToml($1) }),
+    "float": Parser(\.float, upcast(parseBool)),
+    "ignore": Parser(\.ignore, upcast(parseBool)),
+    "sticky": Parser(\.sticky, upcast(parseBool)),
+    "workspace": Parser(\.routeWorkspace, upcast(parseString)),
 ]
 
 private let matcherParsers: [String: any ParserProtocol<WindowDetectedCallbackMatcher>] = [
@@ -126,8 +156,11 @@ private func parseWindowDetectedCallback(_ raw: TOMLValueConvertible, _ backtrac
     var myErrors: [TomlParseError] = []
     let callback = parseTable(raw, WindowDetectedCallback(), windowDetectedParser, backtrace, &myErrors)
 
-    if callback.rawRun == nil { // ID-46D063B2
-        myErrors.append(.semantic(backtrace, "'run' is mandatory key"))
+    if callback.rawRun == nil && !callback.hasDeclarativeAction {
+        myErrors.append(.semantic(backtrace, "'run' is mandatory unless float, ignore, sticky or workspace is set"))
+    }
+    if callback.ignore == true && (callback.float != nil || callback.sticky != nil || callback.routeWorkspace != nil) {
+        myErrors.append(.semantic(backtrace, "'ignore' cannot be combined with float, sticky or workspace"))
     }
 
     if !myErrors.isEmpty {

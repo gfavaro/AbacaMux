@@ -3,14 +3,14 @@ public struct CtlCmdArgs: CmdArgs {
     public init(rawArgs: StrArrSlice) { self.commonState = .init(rawArgs) }
 
     public enum Action: String, CaseIterable, Sendable {
-        case wrong, tour
+        case wrong, tour, sticky, ignore
     }
 
     public static let parser: CmdParser<Self> = .init(
         kind: .ctl,
         allowInConfig: true,
         help: """
-            USAGE: ctl wrong [--note <text>] | ctl tour
+            USAGE: ctl wrong [--note <text>] | ctl tour | ctl sticky | ctl ignore
 
             Mark that something looks wrong right now. Appends a title-free
             diagnostic snapshot (workspaces, window ids, app bundle ids,
@@ -22,6 +22,11 @@ public struct CtlCmdArgs: CmdArgs {
             ctl tour opens the setup tour (schematic preview with
             Arrange/Skip/Undo) in Settings. It is the explicit way back
             in; existing installs are otherwise never shown it again.
+
+            ctl sticky toggles the focused window as a sticky float that
+            follows workspace switches on its display. ctl ignore toggles
+            it unmanaged (parked, never tiled or moved); toggling again
+            relayouts it into the focused workspace.
             """,
         flags: [
             "--note": singleValueSubArgParser(\.note, "<text>") { $0 },

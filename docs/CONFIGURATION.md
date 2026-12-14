@@ -407,6 +407,6 @@ canonical struct defaults mirrored by the starter config.
 | `animations` | Window animations: enabled and duration-ms, 0–2000. |
 | `workspace` | Per-workspace arrangement and orientation, with display overrides. |
 | `workspace-to-monitor-force-assignment` | Pin internal workspace names to displays. |
-| `on-window-detected` | Rules matched when a window is detected; placement rules belong on persistent workspaces. |
+| `on-window-detected` | Rules matched when a window is detected: `run` commands and/or declarative `float`, `sticky` (float following workspace switches), `ignore` (unmanaged) and `workspace = 'name'` routing; routing targets belong on named persistent workspaces (doctor warns otherwise). Dialogs are never ignored or routed. |
 | `mode` | Shortcut modes: bindings, sequences, taps, timeout and indicator. |
 | `key-mapping` | Keyboard layout preset and custom key notation mapping. |

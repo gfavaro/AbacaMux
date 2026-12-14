@@ -34,6 +34,13 @@ open class Window: TreeNode, Hashable {
     /// the window's workspace instead, as it does for tiled windows.
     /// Cleared when the user changes the window's layout explicitly.
     var workspaceAssignmentIsExplicit = false
+    /// Sticky floating window: follows workspace switches on its display
+    /// (rebound to the newly active workspace), set by a `sticky = true`
+    /// window rule or `ctl sticky`. Runtime only; rules reapply it.
+    @MainActor var isSticky = false
+    /// Ignored by a window rule (`ignore = true` / `ctl ignore`): parked
+    /// in the popup container, unmanaged, exempt from popup revalidation.
+    @MainActor var isIgnoredByRule = false
     @MainActor var isRestoringMinimizedWindow = false
     @MainActor private var minimizedOriginWorkspaceId: WorkspaceId?
 

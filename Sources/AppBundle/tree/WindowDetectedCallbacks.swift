@@ -64,7 +64,10 @@ private final class WindowRuleDialogCheck {
     private var answer: Bool?
     init(_ window: Window) { self.window = window }
     func isDialog(for commands: [any Command]) async -> Bool {
-        guard commands.contains(where: isWindowRelocation) else { return false }
+        guard commands.contains(where: isWindowRelocation) else {
+            // Declarative routing/ignore need the same dialog answer.
+            return (try? await (window as? MacWindow)?.isDialogHeuristic(getWindowLevel(for: window.windowId))) ?? window.isDialogOrModal
+        }
         if let answer { return answer }
         let result = (try? await (window as? MacWindow)?.isDialogHeuristic(getWindowLevel(for: window.windowId))) ?? false
         answer = result
@@ -85,7 +88,11 @@ private func onWindowDetected(_ window: Window) async throws {
         var context = hookEnvironment(event: "window-detected").copy(\.windowId, window.windowId)
         context.extraEnvironment["WINMUX_WORKSPACE"] = window.nodeWorkspace?.name ?? ""
         context.extraEnvironment["WINMUX_MONITOR_UUID"] = window.nodeWorkspace?.workspaceMonitor.displayUUID ?? ""
-        let commands = windowRuleCommands(callback.run, isDialog: await dialog.isDialog(for: callback.run))
+        let isDialog = await dialog.isDialog(for: callback.run)
+        if try await applyDeclarativeWindowRule(callback, to: window, isDialog: isDialog) {
+            return // ignored: unmanaged, no further rules
+        }
+        let commands = windowRuleCommands(callback.run, isDialog: isDialog)
         _ = try await commands.runCmdSeq(context, .emptyStdin)
         if !callback.checkFurtherCallbacks {
             return

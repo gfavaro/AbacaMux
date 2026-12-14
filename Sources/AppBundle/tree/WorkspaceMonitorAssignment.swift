@@ -128,7 +128,10 @@ extension CGPoint {
         let diagnosticContext = runtime.events.isRecording
             ? "label=\(workspaceDisplayName(workspace.name)) · shortcut=\(workspaceNavigationShortcut(workspace)?.notation ?? "unbound") · display=\(sortedMonitors.first { $0.rect.topLeftCorner == self }?.name ?? "Unknown")"
             : nil
+        let outgoing = runtime.workspaces.monitorViewportsById[viewportId]?.activeWorkspaceId
+            .flatMap { runtime.workspaces.workspaceById[$0] }
         _ = runtime.workspaces.setActiveWorkspace(workspace, on: viewportId, diagnosticContext: diagnosticContext)
+        carryStickyWindows(from: outgoing, to: workspace)
         checkWorkspaceHierarchyInvariants()
         return true
     }

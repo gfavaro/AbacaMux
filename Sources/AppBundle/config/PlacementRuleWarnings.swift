@@ -44,6 +44,18 @@ private func legacyProjectCommandWarnings(_ config: Config) -> [String] {
 func placementRuleWarnings(_ config: Config) -> [String] {
     var warnings: [String] = []
     for callback in config.onWindowDetected {
+        if let route = callback.routeWorkspace {
+            let app = callback.matcher.appId.map { " for app '\($0)'" } ?? ""
+            if parsePositiveWorkspaceDisplayIndex(route) != nil {
+                warnings.append(
+                    "on-window-detected rule\(app) routes windows to workspace '\(route)', a numeric display position that shifts on reorder even when listed in persistent-workspaces; use a named persistent workspace or remove the rule",
+                )
+            } else if !config.persistentWorkspaces.contains(route) {
+                warnings.append(
+                    "on-window-detected rule\(app) routes windows to workspace '\(route)', which is not listed in persistent-workspaces; routing targets must be fixed/persistent — pin it in persistent-workspaces or remove the rule",
+                )
+            }
+        }
         for command in callback.rawRun ?? [] {
             let app = callback.matcher.appId.map { " for app '\($0)'" } ?? ""
             if let move = command as? MoveNodeToWorkspaceCommand {
