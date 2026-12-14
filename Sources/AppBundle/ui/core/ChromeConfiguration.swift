@@ -10,7 +10,6 @@ struct ChromeConfiguration: Equatable {
     var theme: AppAppearance = .system
     var appearance: ChromeSurfaceKind = .system
     var frostedTint: ChromeFrostedTint = .automatic
-    var chromeStyle: ChromeStyle = .liquidGlass
     var solidChromeColor: ChromeSolidColor = .midnight
     var solidChromeCustomColor: String = "#191B20"
     /// Wallpaper sampling strip for the frosted veil, from the legacy
@@ -21,8 +20,6 @@ struct ChromeConfiguration: Equatable {
     func usesWallpaperContrast(reduceTransparency: Bool) -> Bool {
         appearance == .system && !reduceTransparency && frostedTint == .automatic
     }
-
-    static let empty = ChromeConfiguration()
 }
 
 @MainActor
@@ -31,7 +28,6 @@ func chromeConfiguration() -> ChromeConfiguration {
         theme: config.appearance,
         appearance: config.legacySidebar.effectiveAppearance,
         frostedTint: config.legacySidebar.frostedTint,
-        chromeStyle: config.legacySidebar.chromeStyle,
         solidChromeColor: config.legacySidebar.solidChromeColor,
         solidChromeCustomColor: config.legacySidebar.solidChromeCustomColor,
         wallpaperSampleWidth: CGFloat(config.legacySidebar.width),
@@ -144,14 +140,6 @@ func chromeFrostedVeilOpacity(tint: ChromeFrostedTint, hasWallpaperSample: Bool)
 }
 
 extension ChromeFrostedTint {
-    var preferredColorScheme: ColorScheme? {
-        switch self {
-            case .automatic: nil
-            case .white, .cyan, .pink, .ice: .light
-            case .black, .indigo, .purple, .aurora: .dark
-        }
-    }
-
     func colors(colorScheme: ColorScheme, wallpaperSample: ChromeWallpaperSample? = nil) -> [Color] {
         if self == .automatic, let wallpaperSample { return [wallpaperSample.color] }
         return switch self {
@@ -177,11 +165,6 @@ func chromeSolidColorScheme(_ color: Color) -> ColorScheme {
     }
     let luminance = 0.2126 * linear(rgb.redComponent) + 0.7152 * linear(rgb.greenComponent) + 0.0722 * linear(rgb.blueComponent)
     return luminance > 0.179 ? .light : .dark
-}
-
-func chromeColor(hex: String) -> Color? {
-    guard let nsColor = chromeNSColor(hex: hex) else { return nil }
-    return Color(nsColor: nsColor)
 }
 
 func chromeNSColor(hex: String) -> NSColor? {

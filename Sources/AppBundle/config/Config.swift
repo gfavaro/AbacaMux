@@ -176,19 +176,7 @@ enum ChromeFrostedTint: String, CaseIterable, Identifiable, Sendable {
     case automatic, white, black, cyan, pink, indigo, purple, ice, aurora
 
     var id: String { rawValue }
-    var title: String {
-        switch self {
-            case .automatic: "Automatic"
-            case .white: "White"
-            case .black: "Black"
-            case .cyan: "Cyan"
-            case .pink: "Pink"
-            case .indigo: "Indigo"
-            case .purple: "Purple"
-            case .ice: "Ice — cyan / pink"
-            case .aurora: "Aurora — indigo / purple"
-        }
-    }
+
 }
 
 enum ChromeStyle: String, CaseIterable, Identifiable, Sendable {
@@ -305,27 +293,6 @@ enum ChromeSolidColor: String, CaseIterable, Identifiable, Sendable {
 struct WindowTabsConfig: ConvenienceCopyable, Equatable, Sendable {
     var enabled: Bool = true
     var height: Int = 36
-}
-
-extension LegacySidebarConfig {
-    @MainActor
-    func resolvedMonitor(sortedMonitors: [Monitor]) -> Monitor? {
-        monitor.lazy
-            .compactMap { $0.resolveMonitor(sortedMonitors: sortedMonitors) }
-            .first
-    }
-
-    @MainActor
-    func resolvedMonitors(sortedMonitors: [Monitor]) -> [Monitor] {
-        guard !monitor.isEmpty else { return sortedMonitors }
-        if monitor == [.main] {
-            return sortedMonitors
-        }
-        var seenTopLeftCorners = Set<CGPoint>()
-        return monitor
-            .compactMap { $0.resolveMonitor(sortedMonitors: sortedMonitors) }
-            .filter { seenTopLeftCorners.insert($0.rect.topLeftCorner).inserted }
-    }
 }
 
 /// What new workspaces start with: a container layout for their tree, or the Scrolling strip.

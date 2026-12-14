@@ -192,8 +192,6 @@ extension TreeNode {
 /// The drift is bounded at one ulp rather than cumulative -- `delta` is recomputed from the
 /// absolute target width each pass, so the error cannot integrate -- which is why a sub-pixel
 /// tolerance is the right fix and redistributing the weights differently is not needed.
-private let reusableFrameTolerance: CGFloat = 1e-6
-
 private func canReuseLastAppliedWindowFrame(previousPhysicalRect: Rect?, nextPhysicalRect: Rect) -> Bool {
     guard refreshSessionEvent?.canReuseLastAppliedWindowFrames == true else { return false }
     guard let previousPhysicalRect else { return false }

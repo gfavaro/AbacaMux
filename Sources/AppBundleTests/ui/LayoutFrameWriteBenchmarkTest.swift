@@ -17,7 +17,7 @@ final class LayoutFrameWriteBenchmarkTest: XCTestCase {
     /// The reuse check has two failure directions and the scenarios above only cover one.
     /// Too tight a tolerance rewrites every frame on every idle pass; too loose a tolerance
     /// swallows a real move and the window silently stops following the layout. This locks
-    /// the second direction: raising reusableFrameTolerance to a pixel-scale value fails here.
+    /// the second direction: loosening the native-target comparison to a pixel-scale tolerance fails here.
     @MainActor
     func testFrameReuseStillWritesAfterRealMove() async throws {
         setUpWorkspacesForTests()

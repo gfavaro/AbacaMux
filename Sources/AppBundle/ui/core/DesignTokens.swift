@@ -4,16 +4,8 @@ import SwiftUI
 // through ChromeAppearance so helper surfaces follow the selected app theme.
 
 enum GlassToken {
-    // Surface recipe (originally the sidebar surface, now shared by all chrome)
-    static let tint = Color(hue: 0, saturation: 0, brightness: 0.50)
-    static let tintOpacity: Double = 0.06
-    static let scrimOpacity: Double = 0.58
-    static let highlightPeak: Double = 0.08
     static let borderOpacity: Double = 0.10
     static let separatorOpacity: Double = 0.07
-    // Width of the refractive Liquid Glass edge band (macOS 26). Wider = more visible
-    // refraction; the main knob for how pronounced the glassy border reads.
-    static let refractiveBorderWidth: CGFloat = 3
 
     // Interactive fills layered on glass
     static let fillActive: Double = 0.16
@@ -57,7 +49,6 @@ enum SpacingToken {
 
 enum RadiusToken {
     static let row: CGFloat = 8 // rows, drag proxies, small chips
-    static let card: CGFloat = 10 // status cards, dropdown menus
     static let section: CGFloat = 12 // sidebar sections, tab strip, alert panels
     static let panel: CGFloat = 14 // panel outer edges
 }
@@ -75,31 +66,22 @@ struct ShadowToken {
 
     static let resting = ShadowToken(opacity: 0.15, radius: 6, y: 2)
     static let raised = ShadowToken(opacity: 0.18, radius: 8, y: 4)
-    static let hover = ShadowToken(opacity: 0.35, radius: 12, y: 6)
 }
 
 enum MotionToken {
     // All chrome springs are critically damped (damping 1.0): macOS system
     // motion reaches its target without overshoot; bounce reads as foreign.
-    static let hover = Animation.interactiveSpring(response: 0.34, dampingFraction: 1.0, blendDuration: 0.06)
     static let pill = Animation.spring(response: 0.28, dampingFraction: 1.0, blendDuration: 0.08)
     static let appear = Animation.spring(response: 0.30, dampingFraction: 1.0)
     static let quick = Animation.easeOut(duration: 0.12)
 
-    /// Panel width follows the pointer, so it should track quickly and settle
-    /// without the mechanical symmetry of an ease-in-out curve.
-    static let panel = Animation.interactiveSpring(response: 0.24, dampingFraction: 1.0, blendDuration: 0.05)
     /// Direct-manipulation reorder: responsive, with just enough give to feel physical.
     static let reorder = Animation.interactiveSpring(response: 0.22, dampingFraction: 1.0, blendDuration: 0.04)
     /// Neighboring cards opening/closing a landing slot: tuned close to the
     /// drag spring so the list reacts crisply instead of trailing the pointer;
     /// the slot-change hysteresis, not spring lag, prevents bounce.
     static let reorderNeighbor = Animation.spring(response: 0.22, dampingFraction: 1.0, blendDuration: 0.04)
-    /// Release settle for the carried card: critically damped (damping 1.0)
-    /// so it arrives promptly with no overshoot bounce past the slot.
-    static let reorderSettle = Animation.spring(response: 0.3, dampingFraction: 1.0, blendDuration: 0.04)
-    /// Layout/state changes that are not pointer-driven.
-    static let layout = Animation.spring(response: 0.32, dampingFraction: 1.0, blendDuration: 0.04)
+
 }
 
 extension View {
@@ -141,79 +123,5 @@ extension Color {
     var chromeHex: String {
         let components = NSColor(self).usingColorSpace(.sRGB) ?? .black
         return String(format: "#%02X%02X%02X", Int((components.redComponent * 255).rounded()), Int((components.greenComponent * 255).rounded()), Int((components.blueComponent * 255).rounded()))
-    }
-}
-
-/// The shared glass surface: glass/blur base, dark scrim, neutral tint, top highlight,
-/// hairline border.
-struct GlassSurface<S: Shape>: View {
-    @Environment(\.colorScheme) private var colorScheme
-    let shape: S
-    var hasHighlight: Bool = true
-    var hasBorder: Bool = true
-    var style: ChromeStyle = .liquidGlass
-    var solidColor: Color = .black
-
-    var body: some View {
-        ZStack {
-            base
-            if style == .liquidGlass {
-                shape.fill(Color.black.opacity(GlassToken.scrimOpacity))
-                shape.fill(GlassToken.tint.opacity(GlassToken.tintOpacity))
-                    .blendMode(.plusLighter)
-            }
-            if hasHighlight, style == .liquidGlass {
-                shape.fill(
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color.white.opacity(GlassToken.highlightPeak), location: 0),
-                            .init(color: Color.white.opacity(GlassToken.highlightPeak * 0.25), location: 0.12),
-                            .init(color: Color.clear, location: 0.45),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom,
-                    )
-                )
-                .blendMode(.screen)
-            }
-            if hasBorder {
-                borderEdge
-            }
-        }
-        .compositingGroup()
-        // `glassEffect` is backed by a rectangular AppKit layer. Clip the composed result,
-        // not only its SwiftUI fills, so that backing layer cannot show beyond a shaped edge.
-        .clipShape(shape)
-    }
-
-    @ViewBuilder
-    private var base: some View {
-        switch style {
-        case .solid:
-            shape.fill(solidColor)
-        case .liquidGlass:
-            Color.clear.glassEffect(.regular.interactive(false), in: shape)
-        }
-    }
-
-    /// Scheme-aware edge: a white hairline vanishes against light
-    /// surroundings, a black one against dark.
-    private var borderColor: Color {
-        (colorScheme == .dark ? Color.white : Color.black).opacity(GlassToken.borderOpacity)
-    }
-
-    /// The outer edge: a ring of real Liquid Glass masked to just the border band, so the edge
-    /// refracts — light bends along the rounded corner like the native material — over a faint
-    /// hairline that keeps the outline defined. Solid chrome gets the plain hairline.
-    @ViewBuilder
-    private var borderEdge: some View {
-        if style == .liquidGlass {
-            Color.clear
-                .glassEffect(.regular, in: shape)
-                .mask(shape.stroke(lineWidth: GlassToken.refractiveBorderWidth))
-                .overlay(shape.stroke(borderColor, lineWidth: StrokeToken.hairline))
-        } else {
-            shape.stroke(borderColor, lineWidth: StrokeToken.hairline)
-        }
     }
 }

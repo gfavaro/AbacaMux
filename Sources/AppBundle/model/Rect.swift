@@ -26,10 +26,6 @@ struct Rect: ConvenienceCopyable, WinMuxAny, Equatable, Sendable {
 }
 
 extension CGRect {
-    func monitorFrameNormalized() -> Rect {
-        monitorFrameNormalized(mainHeight: mainMonitor.height)
-    }
-
     /// Passing the height explicitly lets the main monitor be built without recursively
     /// asking for mainMonitor while normalizing its own frame.
     func monitorFrameNormalized(mainHeight: CGFloat) -> Rect {

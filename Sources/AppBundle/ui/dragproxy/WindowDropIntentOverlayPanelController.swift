@@ -28,10 +28,6 @@ final class WindowDropIntentOverlayPanelController {
         panel.isVisible
     }
 
-    var level: NSWindow.Level {
-        panel.level
-    }
-
     func show(_ model: WindowDropIntentOverlayModel) {
         let activeZone = model.activeZone?.rawValue ?? "nil"
         guard let frame = Self.panelFrame(for: model.targetFrame)?.alignedToBackingPixels() else {

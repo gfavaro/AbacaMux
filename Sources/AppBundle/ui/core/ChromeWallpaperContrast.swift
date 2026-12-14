@@ -6,8 +6,6 @@ import SwiftUI
 enum ChromeWallpaperTone: Sendable {
     case light, dark
 
-    var colorScheme: ColorScheme { self == .light ? .light : .dark }
-
     /// Compare the weaker contrast at each end of the sampled luminance distribution.
     /// In near-ties, prefer dark text: macOS's menu-bar material lifts mid-tone wallpaper
     /// enough that its labels commonly resolve dark even when the raw wallpaper barely
@@ -28,16 +26,6 @@ enum ChromeWallpaperTone: Sendable {
         }
         return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
     }
-}
-
-func chromeResolvedColorScheme(
-    menuBarColorScheme: ColorScheme?,
-    wallpaperTone: ChromeWallpaperTone?,
-    systemColorScheme: ColorScheme
-) -> ColorScheme {
-    // A status item's appearance is not display-local. Prefer a reliable sample
-    // from this monitor; dynamic/unsupported wallpapers use the native fallback.
-    return wallpaperTone?.colorScheme ?? menuBarColorScheme ?? systemColorScheme
 }
 
 struct ChromeWallpaperRequest: Sendable, Hashable {
@@ -72,7 +60,6 @@ struct ChromeWallpaperRequest: Sendable, Hashable {
 }
 
 struct ChromeWallpaperSample: Sendable, Equatable {
-    let tone: ChromeWallpaperTone
     let red: Double
     let green: Double
     let blue: Double
@@ -88,10 +75,6 @@ actor ChromeWallpaperAnalyzer {
     static let shared = ChromeWallpaperAnalyzer()
     private var cache: [ChromeWallpaperRequest: (Date?, UInt64?, ChromeWallpaperSample?)] = [:]
     private(set) var analysisCount = 0
-
-    func tone(for request: ChromeWallpaperRequest) -> ChromeWallpaperTone? {
-        profile(for: request)?.tone
-    }
 
     func profile(for request: ChromeWallpaperRequest) -> ChromeWallpaperSample? {
         guard request.url.isFileURL, request.screenWidth > 0, request.screenHeight > 0 else { return nil }
@@ -163,9 +146,9 @@ actor ChromeWallpaperAnalyzer {
                     ))
                 }
             }
-            guard let tone = ChromeWallpaperTone.classify(luminances: luminances) else { return nil }
+            guard ChromeWallpaperTone.classify(luminances: luminances) != nil else { return nil }
             let count = Double(luminances.count)
-            return ChromeWallpaperSample(tone: tone, red: red / count, green: green / count, blue: blue / count)
+            return ChromeWallpaperSample(red: red / count, green: green / count, blue: blue / count)
         }
     }
 }
