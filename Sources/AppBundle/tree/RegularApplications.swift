@@ -12,8 +12,6 @@ final class RegularApplications {
     private var policies: [pid_t: NSKeyValueObservation] = [:]
     private var regular: [pid_t: NSRunningApplication] = [:]
 
-    var all: [NSRunningApplication] { byPid.map(\.value) }
-
     /// Keyed by pid, so callers need not ask each app for it: after every app activation AppKit
     /// fetches even `processIdentifier` again from LaunchServices, once per app.
     var byPid: [pid_t: NSRunningApplication] {

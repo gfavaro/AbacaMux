@@ -9,7 +9,7 @@ final class NativeOverlayRenderingTest: WorkspaceTestCase {
     func testMapaSearchAndCardsRenderInLightDarkAndIncreasedContrast() async throws {
         let model = MapaModel()
         model.monitors = [MapaMonitorInfo(key: "0,0", name: "Main",
-            frame: CGRect(x: 0, y: 0, width: 1200, height: 800), isMain: true)]
+            frame: CGRect(x: 0, y: 0, width: 1200, height: 800))]
         model.cards = ["Research", "Development"].enumerated().map { index, name in
             MapaWorkspaceCard(id: "\(index + 1)", displayName: name, monitorName: "",
                 monitorKey: "0,0", isFocused: index == 0, isVisible: index == 0,

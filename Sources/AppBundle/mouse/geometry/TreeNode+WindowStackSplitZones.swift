@@ -1,5 +1,3 @@
-import Common
-
 extension TreeNode {
     @MainActor
     func stackSplitDropZoneRect(position: WindowStackSplitPosition) -> Rect? {

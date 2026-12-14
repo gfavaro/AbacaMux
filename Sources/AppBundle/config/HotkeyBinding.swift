@@ -62,10 +62,6 @@ private let tapBindingMaxHold: Duration = .milliseconds(300)
 /// the mode itself allows; a timeout of 0 disables expiry for both. The
 /// mode deadline is re-armed by every accepted sequence step, so in a timed
 /// mode the sequence and the mode expire together.
-@MainActor func sequenceIsFresh(mode: Mode) -> Bool {
-    sequenceIsFresh(timeoutMs: mode.timeoutMs)
-}
-
 @MainActor private func sequenceIsFresh(timeoutMs: Int) -> Bool {
     guard !hotkeyState.sequenceProgress.isEmpty else { return false }
     guard timeoutMs > 0 else { return true }

@@ -1,5 +1,3 @@
-import Common
-
 /// Everything the Tabbed arrangement keeps for a workspace.
 struct TabbedWorkspaceState {
     /// The tab groups; kept while other arrangements show, so returning to Tabbed finds them again.

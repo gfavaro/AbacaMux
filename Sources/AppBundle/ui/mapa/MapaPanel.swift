@@ -456,7 +456,7 @@ func mapaSettingsKey(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags,
 func mapaCloseKey(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags,
                   character: String?) -> Bool {
     modifierFlags.intersection([.command, .option, .control, .shift]) == [.command] &&
-        character?.lowercased() == "w"
+        (keyCode == 13 || character?.lowercased() == "w")
 }
 
 /// Whether a key event is the configured Mapa shortcut. F-keys match by

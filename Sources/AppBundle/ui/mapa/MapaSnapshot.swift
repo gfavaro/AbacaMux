@@ -78,7 +78,6 @@ func buildMapaMonitors() -> [MapaMonitorInfo] {
             name: monitor.name,
             frame: CGRect(x: monitor.rect.topLeftX, y: monitor.rect.topLeftY,
                           width: monitor.rect.width, height: monitor.rect.height),
-            isMain: monitor.isMain,
         )
     }
 }

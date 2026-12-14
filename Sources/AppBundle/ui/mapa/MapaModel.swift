@@ -38,7 +38,6 @@ struct MapaMonitorInfo: Identifiable, Equatable {
     let key: String
     let name: String
     let frame: CGRect
-    let isMain: Bool
     var id: String { key }
 }
 

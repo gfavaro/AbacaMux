@@ -25,26 +25,6 @@ enum Json: Encodable, Equatable {
         }
     }
 
-    static func newOrDie(_ value: Any?) -> Json {
-        if let value = value as? [String: Any?] {
-            return .dict(value.mapValues(newOrDie))
-        } else if let value = value as? [Any?] {
-            return .array(value.map(newOrDie))
-        } else if let value = value as? Int {
-            return .int(value)
-        } else if let value = value as? UInt32 {
-            return .uint32(value)
-        } else if let value = value as? Bool {
-            return .bool(value)
-        } else if let value = value as? String {
-            return .string(value)
-        } else if value == nil || value is NSNull {
-            return .null
-        } else {
-            die("Can't parse \(String(describing: value)) (\(type(of: value))) to JSON")
-        }
-    }
-
     static func stringOrNull(_ str: String?) -> Json { str.map(Json.string) ?? .null }
 
     var rawValue: Any? {

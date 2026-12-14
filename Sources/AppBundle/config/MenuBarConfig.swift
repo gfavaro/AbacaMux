@@ -25,13 +25,6 @@ enum MenuBarIndicator: String, CaseIterable, Identifiable, Sendable {
     /// The workspace of every display, the main one first, with the focused display's in bold.
     case allDisplays = "all-displays"
     var id: String { rawValue }
-    var title: String {
-        switch self {
-            case .icon: "Icon"
-            case .workspace: "Workspace"
-            case .allDisplays: "All displays"
-        }
-    }
 }
 
 /// One display's entry in the menu bar when it lists every display.

@@ -353,11 +353,11 @@ final class MapaTest: XCTestCase {
                        .assign)
 
         let left = MapaMonitorInfo(key: "0,0", name: "Built-in",
-                                   frame: CGRect(x: 0, y: 0, width: 1512, height: 982), isMain: true)
+                                   frame: CGRect(x: 0, y: 0, width: 1512, height: 982))
         let right = MapaMonitorInfo(key: "1512,0", name: "External",
-                                    frame: CGRect(x: 1512, y: 0, width: 2560, height: 1440), isMain: false)
+                                    frame: CGRect(x: 1512, y: 0, width: 2560, height: 1440))
         let above = MapaMonitorInfo(key: "0,-982", name: "Above",
-                                    frame: CGRect(x: 0, y: -982, width: 1512, height: 982), isMain: false)
+                                    frame: CGRect(x: 0, y: -982, width: 1512, height: 982))
         let monitors = [left, right, above]
         XCTAssertEqual(mapaMonitorInDirection(from: "0,0", dx: 1, dy: 0, monitors: monitors)?.key, "1512,0")
         XCTAssertEqual(mapaMonitorInDirection(from: "1512,0", dx: -1, dy: 0, monitors: monitors)?.key, "0,0")

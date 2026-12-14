@@ -114,16 +114,3 @@ private final class DisplayRefreshLinkTarget: NSObject {
 
     @objc func frame(_ link: CADisplayLink) { callback(link.timestamp) }
 }
-
-func displayRefreshInterpolate(_ start: CGFloat, _ end: CGFloat, progress: CGFloat) -> CGFloat {
-    start + (end - start) * progress
-}
-
-func displayRefreshInterpolate(_ start: CGRect, _ end: CGRect, progress: CGFloat) -> CGRect {
-    CGRect(
-        x: displayRefreshInterpolate(start.minX, end.minX, progress: progress),
-        y: displayRefreshInterpolate(start.minY, end.minY, progress: progress),
-        width: displayRefreshInterpolate(start.width, end.width, progress: progress),
-        height: displayRefreshInterpolate(start.height, end.height, progress: progress),
-    )
-}
