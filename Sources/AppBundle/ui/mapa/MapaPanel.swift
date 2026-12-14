@@ -21,6 +21,8 @@ final class MapaPanel: NSPanelHud {
     private let loadCards: @MainActor () async -> [MapaWorkspaceCard]
     var undoStack = MapaUndoStack<MapaUndoEntry>()
     private var activationObserverTokens: [NSObjectProtocol] = []
+    /// Injectable for tests; Cmd+, opens Settings, macOS-style.
+    var openSettings: @MainActor () -> Void = { ShortcutSettingsModel.shared.requestWindowOpen() }
 
     func loadCardsForReload() async -> [MapaWorkspaceCard] { await loadCards() }
 
@@ -270,6 +272,20 @@ final class MapaPanel: NSPanelHud {
                 beginRename(card)
                 return
             }
+            // Mac conventions first: Cmd+, opens Settings (closing the
+            // Mapa; plain comma still types into the filter), Cmd+W
+            // closes the Mapa like a window, restoring focus like Esc.
+            if mapaSettingsKey(keyCode: event.keyCode, modifierFlags: event.modifierFlags,
+                               character: event.charactersIgnoringModifiers) {
+                dismiss(restoreFocus: false)
+                openSettings()
+                return
+            }
+            if mapaCloseKey(keyCode: event.keyCode, modifierFlags: event.modifierFlags,
+                            character: event.charactersIgnoringModifiers) {
+                dismiss(restoreFocus: true)
+                return
+            }
             // System exits (Cmd-Tab, Cmd-H, Mission Control keys) close
             // the Mapa and fall through to super, so macOS still runs
             // the switch/hide. Most never reach the app — WindowServer
@@ -425,6 +441,22 @@ func mapaSystemExitKey(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags,
             return character?.lowercased() == "h" &&
                 (flags == [.command] || flags == [.command, .option])
     }
+}
+
+/// Cmd+, — the macOS Settings convention. Command only: a plain comma
+/// (or Shift+comma) still types into the Mapa filter.
+func mapaSettingsKey(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags,
+                     character: String?) -> Bool {
+    modifierFlags.intersection([.command, .option, .control, .shift]) == [.command] &&
+        (keyCode == 43 || character == ",")
+}
+
+/// Cmd+W — close the Mapa like a window. Command only, so typing and
+/// Option/Control chords keep their Mapa meanings.
+func mapaCloseKey(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags,
+                  character: String?) -> Bool {
+    modifierFlags.intersection([.command, .option, .control, .shift]) == [.command] &&
+        character?.lowercased() == "w"
 }
 
 /// Whether a key event is the configured Mapa shortcut. F-keys match by

@@ -96,6 +96,13 @@ final class ActionMenuTest: XCTestCase {
             XCTAssertEqual(menu.items[about + 1].preferredImageVisibility, .hidden)
         }
         XCTAssertTrue(menu.items[about].isEnabled)
+        // Mac conventions: Settings is Cmd+,, Quit is Cmd+Q.
+        let settings = menu.items[about + 1]
+        XCTAssertEqual(settings.keyEquivalent, ",")
+        XCTAssertEqual(settings.keyEquivalentModifierMask, .command)
+        let quit = try XCTUnwrap(menu.items.first { $0.title == "Quit AbacaMux" })
+        XCTAssertEqual(quit.keyEquivalent, "q")
+        XCTAssertEqual(quit.keyEquivalentModifierMask, .command)
         let credits = aboutPanelCredits()
         XCTAssertTrue(credits.string.contains("WinMux by Zimeng Xiong"), credits.string)
         let link = credits.attribute(.link, at: credits.length - 1, effectiveRange: nil) as? URL

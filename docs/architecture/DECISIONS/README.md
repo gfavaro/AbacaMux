@@ -21,3 +21,4 @@ These records document observed implementation. They do not claim that a particu
 - [ADR-017: Positional workspace numbering (upstream model)](017-positional-workspace-numbering.md) (Accepted)
 - [ADR-018: Remove projects; one flat workspace list](018-remove-projects.md) (Accepted)
 - [ADR-019: Concurrent AX reads, ordered tree mutation](019-concurrent-ax-reads-ordered-mutation.md) (Accepted)
+- [ADR-020: As Mac-like as possible](020-as-mac-like-as-possible.md) (Accepted)

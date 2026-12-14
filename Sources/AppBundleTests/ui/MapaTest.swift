@@ -567,3 +567,47 @@ final class MapaSystemExitTest: WorkspaceTestCase {
         XCTAssertFalse(mapa.isMapaActive, "Cmd-Tab closes the Mapa and falls through to macOS")
     }
 }
+
+/// Mac conventions inside the Mapa: Cmd+, opens Settings, Cmd+W closes.
+@MainActor
+final class MapaMacConventionTest: WorkspaceTestCase {
+    func testSettingsAndCloseKeyClassification() {
+        XCTAssertTrue(mapaSettingsKey(keyCode: 43, modifierFlags: [.command], character: ","))
+        XCTAssertFalse(mapaSettingsKey(keyCode: 43, modifierFlags: [], character: ","),
+                       "plain comma still types into the filter")
+        XCTAssertFalse(mapaSettingsKey(keyCode: 43, modifierFlags: [.shift], character: "<"))
+        XCTAssertFalse(mapaSettingsKey(keyCode: 43, modifierFlags: [.command, .shift], character: "<"))
+        XCTAssertTrue(mapaCloseKey(keyCode: 13, modifierFlags: [.command], character: "w"))
+        XCTAssertFalse(mapaCloseKey(keyCode: 13, modifierFlags: [], character: "w"),
+                       "plain w still types into the filter")
+        XCTAssertFalse(mapaCloseKey(keyCode: 13, modifierFlags: [.command, .option], character: "w"))
+    }
+
+    func testCmdCommaClosesMapaAndOpensSettings() async throws {
+        let mapa = MapaPanel(loadCards: { [] }, nativePresentation: false)
+        var opened = 0
+        mapa.openSettings = { opened += 1 }
+        await mapa.show()
+        XCTAssertTrue(mapa.isMapaActive)
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command],
+            timestamp: 0, windowNumber: mapa.windowNumber, context: nil,
+            characters: ",", charactersIgnoringModifiers: ",",
+            isARepeat: false, keyCode: 43))
+        mapa.sendEvent(event)
+        XCTAssertFalse(mapa.isMapaActive)
+        XCTAssertEqual(opened, 1)
+    }
+
+    func testCmdWClosesMapa() async throws {
+        let mapa = MapaPanel(loadCards: { [] }, nativePresentation: false)
+        await mapa.show()
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command],
+            timestamp: 0, windowNumber: mapa.windowNumber, context: nil,
+            characters: "w", charactersIgnoringModifiers: "w",
+            isARepeat: false, keyCode: 13))
+        mapa.sendEvent(event)
+        XCTAssertFalse(mapa.isMapaActive)
+    }
+}

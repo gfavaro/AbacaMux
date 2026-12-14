@@ -6,6 +6,19 @@ that work. There is no sidebar; mapa-first is the identity. Its defining capabil
 to another display while retaining its windows and layout. Contributors should
 evaluate changes against that workflow.
 
+## As Mac-like as possible
+
+When in doubt, do what macOS does (ADR-020). System shortcuts keep
+their system meaning — Cmd-Tab switches apps and the Mapa gets out of
+the way, Cmd+, opens Settings, Cmd+W closes the Mapa like a window,
+Cmd+H hides, Cmd+Q quits, Esc cancels restoring focus. Native menus
+with standard key equivalents, native alerts, SF Symbols, system
+accent by default, VoiceOver labels, Reduce Motion/Transparency and
+Increase Contrast are part of the design, not polish. Accessibility
+is the only permission; the Mapa is schematic so it never needs
+Screen Recording. A tiling convention that fights a macOS convention
+loses, unless an ADR records the maintainer deciding otherwise.
+
 ## A workspace is a portable unit of work
 
 Move the workspace with its tiled windows, floating windows, nested containers

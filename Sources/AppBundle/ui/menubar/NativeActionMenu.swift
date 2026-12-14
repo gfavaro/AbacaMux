@@ -278,6 +278,8 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
         }
         menu.addItem(callbackItem("About AbacaMux", #selector(showAbout)))
         let settingsItem = callbackItem("Settings…", #selector(openSettings))
+        settingsItem.keyEquivalent = ","
+        settingsItem.keyEquivalentModifierMask = .command
         settingsItem.image = nil
         if #available(macOS 27.0, *) { settingsItem.preferredImageVisibility = .hidden }
         menu.addItem(settingsItem)
@@ -285,7 +287,10 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
         menu.addItem(callbackItem("Open Config…", #selector(openConfigFile)))
         menu.addItem(callbackItem("Diagnostics…", #selector(openDiagnostics)))
         _ = addCommand(TrayMenuModel.shared.isEnabled ? "Pause Window Management" : "Resume Window Management", script: "enable toggle", to: menu, requiresWindow: false, allowDisabled: true)
-        menu.addItem(callbackItem("Quit AbacaMux", #selector(quit)))
+        let quitItem = callbackItem("Quit AbacaMux", #selector(quit))
+        quitItem.keyEquivalent = "q"
+        quitItem.keyEquivalentModifierMask = .command
+        menu.addItem(quitItem)
         normalizeActionMenuSeparators(menu)
     }
 

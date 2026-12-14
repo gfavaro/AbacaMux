@@ -44,6 +44,9 @@ one. Accessibility is the only permission it needs.
 | Enter | Enter the selected workspace, or focus the searched/Tab-selected window |
 | Esc | Close, restoring focus (cancels rename/close confirmation first) |
 | Cmd+R, F2, pencil, double-click name | Rename the workspace inline (persisted as its label) |
+| Cmd+, | Close the Mapa and open Settings (plain comma still types into the filter) |
+| Cmd+W | Close the Mapa like a window, restoring focus |
+| Cmd-Tab, Cmd+H, Mission Control keys | Close the Mapa and let macOS switch/hide (no focus fight) |
 | Cmd+N | Create an empty workspace |
 | Cmd+Backspace (or the ×) | Close the selected workspace; with windows it asks first, and the windows move to the neighbouring workspace |
 | Cmd+Z | Undo the last reorganize action of this Mapa session |
