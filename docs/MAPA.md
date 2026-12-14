@@ -59,6 +59,12 @@ creates a new workspace holding the Tab-selected window, like dropping it
 on the "+" ghost card (not while filtering, when the ghost card is
 hidden).
 
+Card width follows each display's aspect ratio at a fixed row height
+(ultrawide cards wider, built-in squarer; the ghost matches its
+group), so tile geometry reads at the display's real proportions.
+Cards cap at the panel width and wrap into rows; the Mapa scrolls
+vertically.
+
 ## Dragging and reorganizing
 
 The Mapa is also the reorganizer:

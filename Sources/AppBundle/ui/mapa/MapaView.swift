@@ -103,10 +103,15 @@ struct MapaView: View {
                                         if !group.monitorName.isEmpty {
                                             monitorGroupHeader(group)
                                         }
-                                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 300, maximum: 420), spacing: SpacingToken.m)],
+                                        // Card width follows this display's
+                                        // aspect ratio at the fixed row
+                                        // height; the ghost matches its group.
+                                        let cardWidth = model.cardWidth(monitorKey: group.monitorKey)
+                                        LazyVGrid(columns: [GridItem(.adaptive(minimum: cardWidth, maximum: cardWidth), spacing: SpacingToken.m)],
                                                   alignment: .leading, spacing: SpacingToken.m) {
                                             ForEach(group.cards) { card in
-                                                cardView(card, selected: model.selectedCard?.id == card.id)
+                                                cardView(card, selected: model.selectedCard?.id == card.id,
+                                                         width: cardWidth)
                                                     .id(card.id)
                                             }
                                             // One ghost, in the main display's
@@ -115,7 +120,7 @@ struct MapaView: View {
                                             // there while creating on the focused
                                             // display. Hidden while filtering.
                                             if model.query.isEmpty, group.monitorKey == ghostMonitorKey {
-                                                ghostCard(monitorKey: group.monitorKey)
+                                                ghostCard(monitorKey: group.monitorKey, width: cardWidth)
                                             }
                                         }
                                     }
@@ -155,10 +160,10 @@ struct MapaView: View {
         .offset(y: (1 - model.openingProgress) * 18)
         .background { OverlaySurface(cornerRadius: 0) }
         .modifier(OverlayAppearance())
-        .onGeometryChange(for: Int.self) { proxy in
-            max(1, Int((proxy.size.width - 32) / 312))
-        } action: { columns in
-            if model.columns != columns { model.columns = columns }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            max(0, proxy.size.width - 32)
+        } action: { contentWidth in
+            if model.contentWidth != contentWidth { model.contentWidth = contentWidth }
         }
     }
 
@@ -294,7 +299,7 @@ struct MapaView: View {
         }
     }
 
-    private func ghostCard(monitorKey: String) -> some View {
+    private func ghostCard(monitorKey: String, width: CGFloat) -> some View {
         Button {
             actions.create(.ghost(monitorKey: monitorKey))
         } label: {
@@ -305,7 +310,7 @@ struct MapaView: View {
                 Text(isNewWorkspaceDropTarget ? "The dragged window moves into it" : "On the main display · or drop a window here")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            .frame(width: 300, height: 120)
+            .frame(width: width, height: mapaCardHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -416,16 +421,18 @@ struct MapaView: View {
     }
 
     @ViewBuilder
-    private func cardView(_ card: MapaWorkspaceCard, selected: Bool) -> some View {
+    private func cardView(_ card: MapaWorkspaceCard, selected: Bool, width: CGFloat) -> some View {
         let isDropCard = draggingWindow != nil && dropTarget?.cardId == card.id
         let isReorderTarget = reorderTarget?.targetId == card.id
         let isSwapTarget = cardSwapTarget?.id == card.id
         VStack(alignment: .leading, spacing: SpacingToken.s) {
             cardHeader(card)
+                .frame(height: 24)
             schematic(card, selected: selected)
-                .frame(height: 158)
+                .frame(height: mapaCardSchematicHeight)
         }
         .padding(10)
+        .frame(width: width, height: mapaCardHeight)
         .background {
             RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
                 .fill(Color.primary.opacity(selected ? GlassToken.fillActive : GlassToken.fillResting))

@@ -68,7 +68,6 @@ final class MapaTest: XCTestCase {
         let model = MapaModel()
         model.cards = [card("1", "One", tiles: [tile(1, "A", "a"), tile(2, "B", "b")]),
                        card("2", "Two", tiles: [tile(3, "C", "c")])]
-        model.columns = 2
         XCTAssertNil(model.enterTile)
         model.cycleTile(backwards: false)
         XCTAssertEqual(model.enterTile?.id, 1)

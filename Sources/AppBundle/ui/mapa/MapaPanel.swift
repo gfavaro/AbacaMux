@@ -388,12 +388,12 @@ final class MapaPanel: NSPanelHud {
             let filtered = model.filteredCards
             if model.query.isEmpty,
                mapaOptionArrowCreatesWorkspace(current: model.selection, dx: arrow.dx, dy: arrow.dy,
-                                               count: filtered.count, columns: model.columns) {
+                                               count: filtered.count, columns: model.selectedCardColumns) {
                 moveMapaWindowToNewWorkspace(windowId: tile.id, tabCount: tile.tabCount)
                 return true
             }
             let targetIndex = mapaGridSelection(current: model.selection, dx: arrow.dx, dy: arrow.dy,
-                                                count: filtered.count, columns: model.columns)
+                                                count: filtered.count, columns: model.selectedCardColumns)
             guard targetIndex != model.selection, filtered.indices.contains(targetIndex) else { return true }
             moveMapaWindow(windowId: tile.id, tabCount: tile.tabCount,
                            to: MapaDropTarget(cardId: filtered[targetIndex].id, tileId: nil, zone: nil))

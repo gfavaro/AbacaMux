@@ -353,6 +353,41 @@ func mapaBestMatchingTile(in card: MapaWorkspaceCard, query: String) -> MapaWind
         .max { $0.1 < $1.1 }?.0
 }
 
+/// Fixed card row height: every card — and the ghost — is this tall,
+/// whatever display it belongs to. The schematic inside keeps a fixed
+/// height too, so rows never change height between display groups.
+let mapaCardSchematicHeight: CGFloat = 158
+let mapaCardHeight: CGFloat = 210
+
+/// Card width for a display: the schematic keeps the display's real
+/// aspect ratio at the fixed schematic height (an ultrawide's cards
+/// are wider, a built-in's squarer), plus card padding. Clamped so a
+/// portrait display still gets a usable card and a 32:9 does not eat
+/// the row, and capped at the panel's content width so a card never
+/// overflows sideways — extra cards wrap to more rows and scroll.
+func mapaCardWidth(displayFrame: CGRect, contentWidth: CGFloat = 0) -> CGFloat {
+    guard displayFrame.width > 0, displayFrame.height > 0,
+          displayFrame.width.isFinite, displayFrame.height.isFinite
+    else { return 300 }
+    let schematicWidth = min(440, max(190, mapaCardSchematicHeight * displayFrame.width / displayFrame.height))
+    let width = schematicWidth + 20 // card padding, both sides
+    guard contentWidth > 0 else { return width }
+    return min(width, max(210, contentWidth))
+}
+
+/// How many cards of this width fit one row of the panel content.
+func mapaCardColumns(contentWidth: CGFloat, cardWidth: CGFloat, spacing: CGFloat = 12) -> Int {
+    guard contentWidth > 0, cardWidth > 0 else { return 3 }
+    return max(1, Int((contentWidth + spacing) / (cardWidth + spacing)))
+}
+
+/// Rows a group wraps into at this column count (the Mapa scrolls
+/// vertically; cards never shrink below their aspect width to fit).
+func mapaCardRows(count: Int, columns: Int) -> Int {
+    guard count > 0 else { return 0 }
+    return Int(ceil(Double(count) / Double(max(1, columns))))
+}
+
 /// Arrow-key navigation over the card grid. Clamps at edges (no wrap:
 /// wrapping in a spatial grid loses the user's place).
 func mapaGridSelection(current: Int, dx: Int, dy: Int, count: Int, columns: Int) -> Int {
@@ -411,7 +446,9 @@ final class MapaModel {
     /// Connected displays, for the explicit show-on-display choice.
     var monitors: [MapaMonitorInfo] = []
     var selection = 0
-    var columns = 3
+    /// Panel content width, fed by the view's geometry; card widths
+    /// cap at it and per-group column counts derive from it.
+    var contentWidth: CGFloat = 0
     /// Explicitly Tab-selected window inside the selected card.
     var selectedTileId: UInt32?
     var renamingCardId: String?
@@ -447,9 +484,24 @@ final class MapaModel {
         return mapaBestMatchingTile(in: card, query: query)
     }
 
+    /// Card width for one display group (aspect-proportional).
+    func cardWidth(monitorKey: String) -> CGFloat {
+        let frame = monitors.first { $0.key == monitorKey }?.frame ?? .zero
+        return mapaCardWidth(displayFrame: frame, contentWidth: contentWidth)
+    }
+
+    /// Columns in the selected card's display group: vertical moves
+    /// stride by the row the selection actually sits in, which now
+    /// differs between an ultrawide group and a built-in group.
+    var selectedCardColumns: Int {
+        guard let selectedCard else { return 3 }
+        return mapaCardColumns(contentWidth: contentWidth,
+                               cardWidth: cardWidth(monitorKey: selectedCard.monitorKey))
+    }
+
     func move(dx: Int, dy: Int) {
         selection = mapaGridSelection(current: selection, dx: dx, dy: dy,
-                                      count: filteredCards.count, columns: columns)
+                                      count: filteredCards.count, columns: selectedCardColumns)
         selectedTileId = nil
     }
 

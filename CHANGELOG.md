@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Mapa cards now carry their display's proportions. Card width is
+  proportional to the display's aspect ratio at a fixed row height:
+  ultrawide workspaces get wider cards, built-in ones squarer, and the
+  schematic tiles inside keep the display's real geometry. The "+"
+  ghost matches its display group's card width and height. Cards
+  never overflow the panel sideways — they cap at the content width
+  and wrap into more rows for the vertical scroll — and keyboard
+  navigation strides by the selected card's own group. A single 16:9
+  display keeps roughly the old card size.
+
 - Creating a workspace in the Mapa works again. The "+" ghost, the
   header button and Cmd+N all showed "Created workspace" and then no
   new card: creation used the transient blank slot, which the
