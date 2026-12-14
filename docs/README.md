@@ -20,6 +20,7 @@ Start with the [project README](../README.md), then pick a path.
 | [Windows](WINDOWS.md) | Lone-window width, tab groups, stacks, tiling and floating |
 | [Workspaces and displays](WORKSPACES.md) | Persistent slots, navigation, monitors, swipes |
 | [Mapa](MAPA.md) | The fullscreen schematic overview: triggers, keyboard, drag, displays |
+| [Labs](LABS.md) | Experimental opt-ins, and the audit of what belongs there |
 | [Borders and spacing](APPEARANCE.md) | Window borders and gaps |
 | [Shortcuts and launching](SHORTCUTS.md) | Launching apps, modifier sides, opening the Mapa |
 | [Menu bar and recovery](MENU_BAR.md) | Indicator, menu, `doctor`, restart and crash recovery |

@@ -1,4 +1,7 @@
 private let agent_help = """
+    EXPERIMENTAL: agent-oriented layout JSON, kept for agent-driven
+    workflows. The format may change; read `agent skill` first.
+
     USAGE: agent [-h|--help] query [--path <path>]
        OR: agent [-h|--help] check --path <path>
        OR: agent [-h|--help] apply --path <path>

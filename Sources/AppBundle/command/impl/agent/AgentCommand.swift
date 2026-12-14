@@ -95,7 +95,7 @@ private func describeAgentJsonError(_ error: Error) -> String {
 private let agentSkillText = """
     ---
     name: winmux-agent
-    description: Use when arranging AbacaMux windows through the agent JSON interface. Query to a file, read that exact file, edit it, then apply that exact file.
+    description: Use when arranging AbacaMux windows through the experimental agent JSON interface. Query to a file, read that exact file, edit it, then apply that exact file.
     ---
 
     # AbacaMux Agent
