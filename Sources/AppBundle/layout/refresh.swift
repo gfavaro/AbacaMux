@@ -543,6 +543,11 @@ private func refreshBarrier() async throws {
         frontmostAppBundleId: isLockScreenApp(NSWorkspace.shared.frontmostApplication) ? lockScreenAppBundleId : nil)
     let aliveWindowIds = mapping.values.flatMap { $0 }.toSet()
 
+    // A native-tab switch is one window vanishing and its sibling tab
+    // appearing: inherit the tile before the close/open pass below can
+    // split it. Ambiguous transitions return false and take the normal path.
+    _ = try await handleNativeTabTransitionIfNeeded(mapping: mapping, aliveWindowIds: aliveWindowIds)
+
     for window in MacWindow.allWindows {
         if !aliveWindowIds.contains(window.windowId) {
             window.garbageCollect(skipClosedWindowsCache: false)

@@ -136,6 +136,13 @@ open class TreeNode: Equatable, WinMuxAny {
         return result
     }
 
+    /// The binding this node currently occupies, without unbinding it.
+    /// A native-tab switch registers the appearing tab in exactly this slot.
+    var currentBindingData: BindingData? {
+        guard let _parent, let index = _parent._children.firstIndex(of: self) else { return nil }
+        return BindingData(parent: _parent, adaptiveWeight: adaptiveWeight, index: index)
+    }
+
     @discardableResult
     func unbindFromParent() -> BindingData {
         unbindIfBound() ?? dieT("\(self) is already unbound. The stacktrace where it was unbound:\n\(unboundStacktrace ?? "nil")")

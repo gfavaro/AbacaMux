@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Stable logical identity across macOS native-tab switches: when exactly
+  one focused tiling/floating window vanishes and exactly one regular
+  window of the same app appears at the same frame in the same refresh,
+  the appearing tab inherits the vanished tab's exact tile (parent, index,
+  weight) and focus instead of splitting a new tile and re-running
+  on-window-detected. Ambiguous transitions (multiple changes, different
+  app, unknown or different frame, dialog/popup) are never guessed and
+  keep the normal close/open behaviour.
+
 - Workspace switch pill: a brief app-icon strip (never window titles) on
   the display that changed, only after a confirmed switch from keyboard,
   horizontal gesture, CLI, external app activation or

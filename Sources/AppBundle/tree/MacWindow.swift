@@ -76,7 +76,7 @@ final class MacWindow: Window {
 
     @MainActor
     @discardableResult
-    static func getOrRegister(windowId: UInt32, macApp: any WindowApplication) async throws -> MacWindow? {
+    static func getOrRegister(windowId: UInt32, macApp: any WindowApplication, inheritedBinding: BindingData? = nil) async throws -> MacWindow? {
         // Focus/main-window AX attributes can continue reporting a closed id.
         // Never let the fast focus path recreate its layout node.
         if !runtime.windowServer.exists(windowId) {
@@ -97,7 +97,7 @@ final class MacWindow: Window {
         try checkCancellation()
         guard canCommitWindowRegistration(windowStillExists: runtime.windowServer.exists(windowId),
                                           appTerminated: macApp.isTerminated) else { return nil }
-        let data = try await unbindAndGetBindingDataForNewWindow(
+        var data = try await unbindAndGetBindingDataForNewWindow(
             windowId,
             macApp,
             isStartup
@@ -106,6 +106,11 @@ final class MacWindow: Window {
             window: nil,
             newlyOpened: !isStartup,
         )
+        // A native-tab switch inherits the vanished tab's exact slot. The
+        // caller has already verified the appearing window is a regular
+        // window, not a dialog or popup coincidentally replacing the tab.
+        let inherited = inheritedBinding != nil
+        if let inheritedBinding { data = inheritedBinding }
         if returnWorkspace != nil, data.parent.nodeWorkspace == returnWorkspace {
             consumeNewWindowReturnWorkspace() // popups don't take the slot
         }
@@ -137,11 +142,11 @@ final class MacWindow: Window {
             try WindowDetectionOperations.current?.check()
             try await debugWindowsIfRecording(window)
             try WindowDetectionOperations.current?.check()
-            let didRestorePersistedFrozenWorld = try await restorePersistedFrozenWorldIfNeeded(newlyDetectedWindow: window)
+            let didRestorePersistedFrozenWorld = inherited ? false : try await restorePersistedFrozenWorldIfNeeded(newlyDetectedWindow: window)
             try WindowDetectionOperations.current?.check()
-            let didRestoreClosedWindowsCache = didRestorePersistedFrozenWorld ? false : try await restoreClosedWindowsCacheIfNeeded(newlyDetectedWindow: window)
+            let didRestoreClosedWindowsCache = didRestorePersistedFrozenWorld || inherited ? false : try await restoreClosedWindowsCacheIfNeeded(newlyDetectedWindow: window)
             try WindowDetectionOperations.current?.check()
-            if !didRestorePersistedFrozenWorld && !didRestoreClosedWindowsCache {
+            if !inherited && !didRestorePersistedFrozenWorld && !didRestoreClosedWindowsCache {
                 try await tryOnWindowDetected(window)
                 try WindowDetectionOperations.current?.check()
             }
@@ -188,7 +193,7 @@ final class MacWindow: Window {
     // skipClosedWindowsCache is an optimization when it's definitely not necessary to cache closed window.
     //                        If you are unsure, it's better to pass `false`
     @MainActor
-    func garbageCollect(skipClosedWindowsCache: Bool) {
+    func garbageCollect(skipClosedWindowsCache: Bool, replacesFocus: Bool = true) {
         // The same WindowServer ID may already belong to a newly registered window.
         // Do not cancel its jobs, erase its recovery state, or remove its border.
         guard isCurrentWindowRegistration(MacWindow.allWindowsMap[windowId], candidate: self) else { return }
@@ -230,7 +235,7 @@ final class MacWindow: Window {
         let refreshSnapshotPreviousPreviousFocus = refreshSessionFocusSnapshot?.prevPrevFocus?.liveOrNil
         debugLog(.focus, "MacWindow.garbageCollect closing=\(windowId) currentFocus=\(debugDescribe(currentFocus)) prev=\(debugDescribe(previousFocus)) prevPrev=\(debugDescribe(previousPreviousFocus)) snapshot=\(debugDescribe(refreshSnapshot))"
         )
-        if let replacementFocus = focusAfterWindowClosure(
+        if replacesFocus, let replacementFocus = focusAfterWindowClosure(
             closingWindow: self,
             focusedWindowIdBeforeClosure: focusedWindowIdBeforeClosure,
             deadWindowWorkspace: deadWindowWorkspace,
