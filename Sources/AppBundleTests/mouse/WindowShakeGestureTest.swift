@@ -77,6 +77,7 @@ final class WindowShakeLayoutToggleTest: XCTestCase {
     override func setUp() async throws {
         setUpWorkspacesForTests()
         config.legacySidebar.enabled = false
+        config.labsShakeToToggleTilingEnabled = true
     }
 
     func testShakeToggleRestoresSurvivingTilingPlacement() {
@@ -179,7 +180,7 @@ final class WindowShakeLayoutToggleTest: XCTestCase {
             subject: .window,
             detachOrigin: .window,
         )
-        config.enableShakeToToggleTiling = false
+        config.labsShakeToToggleTilingEnabled = false
         currentMouseManipulation = .move(session)
 
         beginShakeRecognition(driver: driver, window: tiled, session: session, startingAt: 20)

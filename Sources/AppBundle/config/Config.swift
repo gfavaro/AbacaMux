@@ -74,7 +74,12 @@ struct Config: ConvenienceCopyable {
     var autoReloadConfig: Bool = true
     var automaticallyUnhideMacosHiddenApps: Bool = false
     var automaticallyTileNewWindows: Bool = true
-    var enableShakeToToggleTiling: Bool = true
+    /// Legacy root `enable-shake-to-toggle-tiling`. The gesture lives in
+    /// Labs now (`[labs] shake-to-toggle-tiling`, off by default); this key
+    /// is still parsed so an existing config that opted in explicitly
+    /// (`= true`) keeps it on until the Labs key is set. Absent reads as
+    /// false, which is the new default. See `labsShakeToToggleTilingEnabled`.
+    var enableShakeToToggleTiling: Bool = false
     var windowActionsHold: WindowActionsHold = .off
     var windowActionsDelayMs: Int = 350
     var scratchpadEnabled = false
@@ -97,6 +102,9 @@ struct Config: ConvenienceCopyable {
     /// Resolved `[labs] focus-follows-mouse` after inference from the
     /// legacy root key; the single gate pointer focus reads.
     var labsFocusFollowsMouseEnabled = false
+    /// Resolved `[labs] shake-to-toggle-tiling` after inference from the
+    /// legacy root key; the single gate shake recognition reads.
+    var labsShakeToToggleTilingEnabled = false
     var enableNormalizationOppositeOrientationForNestedContainers: Bool = true
     var persistentWorkspaces: OrderedSet<String> = []
     var execOnWorkspaceChange: [String] = [] // Kept for AeroSpace configs.

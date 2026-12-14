@@ -43,7 +43,8 @@ final class ConfigTest: XCTestCase {
         XCTAssertTrue(config.legacySidebar.showSeconds)
         XCTAssertFalse(config.legacySidebar.showDate)
         XCTAssertTrue(config.legacySidebar.showWeekday)
-        XCTAssertTrue(config.enableShakeToToggleTiling)
+        XCTAssertFalse(config.enableShakeToToggleTiling)
+        XCTAssertFalse(config.labsShakeToToggleTilingEnabled)
         XCTAssertEqual(config.defaultRootContainerLayout, .dwindle)
         XCTAssertFalse(config.legacySidebar.enableFocus)
         XCTAssertTrue(config.afterStartupCommand.isEmpty)
@@ -118,10 +119,20 @@ final class ConfigTest: XCTestCase {
     }
 
     func testParseShakeToToggleTiling() {
+        // Labs, off by default; an explicit legacy root opt-in keeps it on
+        // until the Labs key is set, and an explicit Labs value wins.
+        XCTAssertFalse(parseConfig("").config.labsShakeToToggleTilingEnabled)
+        XCTAssertTrue(parseConfig("[labs]\nshake-to-toggle-tiling = true\n").config.labsShakeToToggleTilingEnabled)
+        XCTAssertTrue(parseConfig("enable-shake-to-toggle-tiling = true\n").config.labsShakeToToggleTilingEnabled)
+        XCTAssertFalse(parseConfig("enable-shake-to-toggle-tiling = true\n[labs]\nshake-to-toggle-tiling = false\n")
+            .config.labsShakeToToggleTilingEnabled)
+        XCTAssertTrue(parseConfig("enable-shake-to-toggle-tiling = false\n[labs]\nshake-to-toggle-tiling = true\n")
+            .config.labsShakeToToggleTilingEnabled)
+        XCTAssertFalse(parseConfig("[labs]\nshake-to-toggle-tiling = 'yes'\n").errors.isEmpty)
         let (config, errors) = parseConfig("enable-shake-to-toggle-tiling = false")
-
         assertEquals(errors, [])
         XCTAssertFalse(config.enableShakeToToggleTiling)
+        XCTAssertFalse(config.labsShakeToToggleTilingEnabled)
     }
 
     func testConfigVersionOutOfBounds() {

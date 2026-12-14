@@ -56,7 +56,7 @@ enum SettingsControl: String, CaseIterable, Identifiable {
     case workspaceSwipeSensitivity = "workspace-swipe.sensitivity"
     case followAppActivation = "follow-app-activation.enabled"
     case tabEnabled = "window-tabs.enabled"
-    case shakeToToggleTiling = "enable-shake-to-toggle-tiling"
+    case shakeToToggleTiling = "labs.shake-to-toggle-tiling"
     case followAppActivationExcluded = "follow-app-activation.exclude-apps"
     case tabHeight = "window-tabs.height"
     case scrollingColumnWidth = "scrolling.column-width"
@@ -134,7 +134,7 @@ enum SettingsControl: String, CaseIterable, Identifiable {
         .workspaceSwipeSensitivity: ("Workspace swipe sensitivity", .workspaces),
         .followAppActivation: ("Follow app activation", .windows),
         .tabEnabled: ("Show tab strips", .windows),
-        .shakeToToggleTiling: ("Shake to toggle tiling", .windows),
+        .shakeToToggleTiling: ("Shake to toggle tiling (Labs, experimental)", .windows),
         .followAppActivationExcluded: ("Apps not followed", .configuration),
         .tabHeight: ("Tab strip height", .windows),
         .scrollingColumnWidth: ("New column width", .windows),
@@ -209,6 +209,8 @@ enum SettingsControl: String, CaseIterable, Identifiable {
                 ["labs", "experimental", "dim", "inactive", "display", "monitor", "darken", "wash"]
             case .labsFocusFollowsMouse:
                 ["labs", "experimental", "focus", "follows", "mouse", "pointer", "hover", "focus-follows-mouse"]
+            case .shakeToToggleTiling:
+                ["labs", "experimental", "shake", "gesture", "toggle", "tiling", "floating", "enable-shake-to-toggle-tiling"]
             case .workspaceSwipeSensitivity:
                 ["swipe", "sensitivity", "gesture", "trackpad", "flick"]
             default:

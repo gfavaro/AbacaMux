@@ -5,7 +5,7 @@ private let shakeToggleCooldown: TimeInterval = 1.25
 
 extension WindowMouseInteractionDriver {
     func detectShakeIfNeeded(sourceWindow: Window, session: MoveSession) {
-        guard config.enableShakeToToggleTiling,
+        guard config.labsShakeToToggleTilingEnabled,
               !didToggleLayoutWithShake,
               shouldRecognizeWindowShake(
                   kind: getCurrentMouseManipulationKind(),

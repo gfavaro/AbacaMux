@@ -69,8 +69,6 @@ on-focused-monitor-changed = []
 
 automatically-unhide-macos-hidden-apps = false
 automatically-tile-new-windows = true
-# Shake a window horizontally while dragging its title bar to toggle floating/tiling.
-enable-shake-to-toggle-tiling = true
 scratchpad-enabled = false
 # Brief app-icon strip on the changed display after a workspace switch
 # (keyboard, gesture, CLI, app activation); 'off' disables it.
@@ -266,6 +264,10 @@ dim-inactive-displays = false
 # must really move first. (The legacy root focus-follows-mouse key is
 # still read when this key is absent.)
 focus-follows-mouse = false
+# Shake to toggle tiling: shake a window horizontally while dragging its
+# title bar to toggle floating/tiling. (The legacy root
+# enable-shake-to-toggle-tiling = true is still read when this is absent.)
+shake-to-toggle-tiling = false
 
 # Three-finger swipes left/right switch workspaces, like macOS Spaces;
 # bottom-to-top opens the Mapa (see [mapa] gesture above). Part of Labs

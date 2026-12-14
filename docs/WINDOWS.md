@@ -115,11 +115,14 @@ This applies to windows discovered when AbacaMux starts and windows opened later
 
 The AbacaMux menu's **Always Float “App”…** (hold Option for **Float Windows by Title…**) saves an ordered `on-window-detected` rule in your configuration. Window rules run in file order; if an earlier stopping rule may match, AbacaMux opens the configuration for review instead of silently changing its behavior. Restored windows keep their saved placement.
 
-While dragging a window by its title bar, shake it horizontally to toggle between floating and tiling. The gesture requires several deliberate direction changes in quick succession, and does not activate during resize, Mapa, tab-strip, or tab-group drags. Disable it with:
+While dragging a window by its title bar, shake it horizontally to toggle between floating and tiling. This is a Labs gesture, off by default; enable it in Settings → Windows & Layout → Labs, or with:
 
 ```toml
-enable-shake-to-toggle-tiling = false
+[labs]
+shake-to-toggle-tiling = true
 ```
+
+The gesture requires several deliberate direction changes in quick succession, and does not activate during resize, Mapa, tab-strip, or tab-group drags. An explicit legacy root `enable-shake-to-toggle-tiling = true` keeps it on until the Labs key is set.
 
 Set **Height** under Settings → Windows & Layout → Lone windows and fullscreen to limit
 the height of lone tiled and WinMuxX fullscreen windows. The value is a

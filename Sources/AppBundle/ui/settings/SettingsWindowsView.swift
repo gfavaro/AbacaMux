@@ -33,7 +33,7 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
     @SettingsDraft("follow-app-activation.enabled", load: { config.followAppActivation.enabled }) private var followAppActivation: Bool
     @SettingsDraft("automatically-tile-new-windows", load: { config.automaticallyTileNewWindows }) private var automaticallyTileNewWindows: Bool
     @SettingsDraft("auto-add-new-windows-to-tab-group", load: { config.autoAddNewWindowsToTabGroup }) private var autoAddNewWindowsToTabGroup: Bool
-    @SettingsDraft("enable-shake-to-toggle-tiling", load: { config.enableShakeToToggleTiling }) private var enableShakeToToggleTiling: Bool
+    @SettingsDraft("labs.shake-to-toggle-tiling", load: { config.labsShakeToToggleTilingEnabled }) private var labsShakeToToggleTiling: Bool
     @SettingsDraft("automatically-unhide-macos-hidden-apps", load: { config.automaticallyUnhideMacosHiddenApps }) private var automaticallyUnhideMacosHiddenApps: Bool
     @SettingsDraft("default-root-container-layout", load: { config.defaultRootLayoutChoice }) private var defaultLayout: DefaultRootLayoutChoice
     @SettingsDraft("default-root-container-orientation", load: { config.defaultRootContainerOrientation }) private var defaultOrientation: DefaultContainerOrientation
@@ -151,7 +151,7 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
                 }
             }
             SettingsSection("Mouse and trackpad") {
-                ForEach(windowMouseGestures(shakeEnabled: config.enableShakeToToggleTiling, labsEnabled: labsScrollingMinimap), id: \.gesture) { item in
+                ForEach(windowMouseGestures(shakeEnabled: config.labsShakeToToggleTilingEnabled, labsEnabled: labsScrollingMinimap), id: \.gesture) { item in
                     LabeledContent(item.gesture) { Text(item.effect).multilineTextAlignment(.trailing) }
                 }
             }
@@ -167,7 +167,6 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
                     learnedMinimumsSection
                     fitDiagnosticsSection
                 }
-                SettingsToggle(.shakeToToggleTiling, isOn: $enableShakeToToggleTiling, help: "Shake a window by its title bar to switch between floating and tiled.") { persistRootBool("enable-shake-to-toggle-tiling", enableShakeToToggleTiling) }
                 DisclosureGroup("Container normalization", isExpanded: $showsNormalization) {
                 SettingsToggle("Flatten matching containers", id: "enable-normalization-flatten-containers", isOn: $flattenContainers, help: "Simplify adjacent containers with the same layout orientation.") { persistRootBool("enable-normalization-flatten-containers", flattenContainers) }
                 SettingsToggle("Normalize nested orientations", id: "enable-normalization-opposite-orientation-for-nested-containers", isOn: $normalizeNestedContainers, help: "Avoid nested tiled containers with the same orientation.") { persistRootBool("enable-normalization-opposite-orientation-for-nested-containers", normalizeNestedContainers) }
@@ -190,7 +189,6 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
             if id.hasPrefix("scrolling.") || id == SettingsControl.labsScrollingMinimap.id { showsScrolling = true }
             if id.hasPrefix("follow-app-activation.") { showsFollowActivation = true }
             if id == "window-tabs.height" { showsTabOptions = true }
-            if id == "enable-shake-to-toggle-tiling" { showsAdvancedLayout = true }
         }
         .onAppear { refreshFitDiagnostics() }
         .onChange(of: minimums.revision) { refreshFitDiagnostics() }
@@ -318,6 +316,10 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
             SettingsToggle(.labsFocusFollowsMouse, isOn: $labsFocusFollowsMouse,
                 help: "Experimental. Rest the pointer on a tiled window for about 150 ms to focus it. Floating, ScratchPad and unmanaged windows, open menus, held mouse buttons, Mission Control, the Mapa, Settings, HUDs, the menu bar and the Dock never steal focus, and a pointer left resting after a keyboard switch or mouse warp does not either — it has to really move first. Off by default; a legacy root focus-follows-mouse = true keeps it on until you set it here.") {
                 persistConfig(section: "labs", key: "focus-follows-mouse", value: labsFocusFollowsMouse ? "true" : "false")
+            }
+            SettingsToggle(.shakeToToggleTiling, isOn: $labsShakeToToggleTiling,
+                help: "Experimental. Shake a window by its title bar while dragging it to switch between floating and tiled. Off by default; a legacy root enable-shake-to-toggle-tiling = true keeps it on until you set it here.") {
+                persistConfig(section: "labs", key: "shake-to-toggle-tiling", value: labsShakeToToggleTiling ? "true" : "false")
             }
         }
     }

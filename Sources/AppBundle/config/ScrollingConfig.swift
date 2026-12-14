@@ -51,6 +51,12 @@ struct LabsConfig: ConvenienceCopyable, Equatable {
     /// so an existing config that opted in keeps working and an explicit
     /// Labs value wins both ways.
     var focusFollowsMouse: Bool?
+    /// `[labs] shake-to-toggle-tiling`: shaking a dragged window toggles
+    /// floating/tiling. Nil means "infer from the legacy root
+    /// `enable-shake-to-toggle-tiling` key", so an existing config that
+    /// explicitly opted in keeps working and an explicit Labs value wins
+    /// both ways. Absent both, it is off.
+    var shakeToToggleTiling: Bool?
 }
 
 func parseLabs(_ raw: TOMLValueConvertible, _ trace: TomlBacktrace, _ errors: inout [TomlParseError]) -> LabsConfig {
@@ -62,6 +68,9 @@ func parseLabs(_ raw: TOMLValueConvertible, _ trace: TomlBacktrace, _ errors: in
         "center-floats": Parser(\.centerFloats, parseBool),
         "dim-inactive-displays": Parser(\.dimInactiveDisplays, parseBool),
         "focus-follows-mouse": Parser(\.focusFollowsMouse) { raw, trace in
+            parseBool(raw, trace).map { Optional($0) }
+        },
+        "shake-to-toggle-tiling": Parser(\.shakeToToggleTiling) { raw, trace in
             parseBool(raw, trace).map { Optional($0) }
         },
     ], trace, &errors)

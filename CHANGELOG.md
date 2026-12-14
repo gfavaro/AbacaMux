@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Shake to toggle tiling is now a Labs feature (`[labs]
+  shake-to-toggle-tiling`, off by default, Settings → Windows & Layout →
+  Labs). An explicit legacy root `enable-shake-to-toggle-tiling = true`
+  keeps it on until the Labs key is set, so existing opt-ins do not
+  silently break; configs that relied on the old default without writing
+  the key now get the gesture off.
+
 - Focus follows mouse is now a Labs feature (`[labs]
   focus-follows-mouse`, off by default, Settings → Windows & Layout →
   Labs; a legacy root `focus-follows-mouse = true` keeps it on until
