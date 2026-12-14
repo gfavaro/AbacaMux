@@ -80,6 +80,44 @@ final class SwitchPillTest: XCTestCase {
         XCTAssertEqual(SwitchPillTiming.fadeOut, 0.22)
     }
 
+    func testScrubOffsetFollowsFingersAndRetreats() {
+        // Next workspace: fingers travel left, pill follows left.
+        XCTAssertEqual(SwitchPillScrub.offset(progress: 0, isNext: true), 0)
+        XCTAssertEqual(SwitchPillScrub.offset(progress: 0.5, isNext: true),
+                       -SwitchPillScrub.maxOffset / 2)
+        XCTAssertEqual(SwitchPillScrub.offset(progress: 1, isNext: true),
+                       -SwitchPillScrub.maxOffset)
+        // Previous workspace: fingers travel right.
+        XCTAssertEqual(SwitchPillScrub.offset(progress: 1, isNext: false),
+                       SwitchPillScrub.maxOffset)
+        // Out-of-range progress clamps, so swiping back past the start
+        // rests at zero instead of overshooting.
+        XCTAssertEqual(SwitchPillScrub.offset(progress: -0.4, isNext: true), 0)
+        XCTAssertEqual(SwitchPillScrub.offset(progress: 1.4, isNext: false),
+                       SwitchPillScrub.maxOffset)
+        XCTAssertLessThan(SwitchPillScrub.alpha(progress: 0.1),
+                          SwitchPillScrub.alpha(progress: 0.9))
+        XCTAssertEqual(SwitchPillScrub.alpha(progress: 1), 1)
+    }
+
+    func testScrubIsLabsHorizontalAndPillGated() {
+        XCTAssertTrue(SwitchPillScrub.isEnabled(labsSwipeScrub: true, axis: .horizontal, pillMode: .icons))
+        XCTAssertFalse(SwitchPillScrub.isEnabled(labsSwipeScrub: false, axis: .horizontal, pillMode: .icons),
+                       "Off by default: no preview without the Labs toggle")
+        XCTAssertFalse(SwitchPillScrub.isEnabled(labsSwipeScrub: true, axis: .vertical, pillMode: .icons))
+        XCTAssertFalse(SwitchPillScrub.isEnabled(labsSwipeScrub: true, axis: .horizontal, pillMode: .off))
+    }
+
+    func testScrubConfigDefaultsOffAndParses() {
+        let (defaults, defaultErrors) = parseConfig("")
+        XCTAssertEqual(defaultErrors, [])
+        XCTAssertFalse(defaults.labs.swipeScrub)
+        let (parsed, errors) = parseConfig("[labs]\nswipe-scrub = true\n")
+        XCTAssertEqual(errors, [])
+        XCTAssertTrue(parsed.labs.swipeScrub)
+        XCTAssertFalse(parseConfig("[labs]\nswipe-scrub = 'yes'\n").errors.isEmpty)
+    }
+
     func testConfigKeysParseAndRejectBadValues() {
         let (parsed, errors) = parseConfig("switch-pill = 'off'\nswitch-pill-position = 'top'\n")
         XCTAssertEqual(errors, [])

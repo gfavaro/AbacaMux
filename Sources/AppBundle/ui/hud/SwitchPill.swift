@@ -117,6 +117,38 @@ enum SwitchPillTiming {
     static let fadeOut: Double = 0.22
 }
 
+/// Labs swipe scrub: while a horizontal workspace swipe is in flight the
+/// pill previews the target and follows the fingers. Progress is macOS's
+/// own 0...1 travel; swiping back lowers it, so the preview retreats with
+/// the fingers and a release that does not commit cancels it outright.
+/// Nothing here switches a workspace — only release can, as before.
+enum SwitchPillScrub {
+    /// How far the pill travels with the fingers at full progress.
+    static let maxOffset: CGFloat = 28
+
+    static func clampedProgress(_ progress: Double) -> Double {
+        min(1, max(0, progress))
+    }
+
+    /// Fingers move left toward the next workspace and right toward the
+    /// previous one, so the pill travels the same way.
+    static func offset(progress: Double, isNext: Bool) -> CGFloat {
+        (isNext ? -1 : 1) * maxOffset * CGFloat(clampedProgress(progress))
+    }
+
+    /// The preview firms up as the swipe approaches the commit point.
+    static func alpha(progress: Double) -> CGFloat {
+        0.45 + 0.55 * CGFloat(clampedProgress(progress))
+    }
+
+    /// Scrub is Labs-only and horizontal-only, and respects the pill's own
+    /// off switch.
+    static func isEnabled(labsSwipeScrub: Bool, axis: WorkspaceSwipeAxis,
+                          pillMode: SwitchPillMode) -> Bool {
+        labsSwipeScrub && axis == .horizontal && pillMode == .icons
+    }
+}
+
 @MainActor
 func captureSwitchPillSnapshot() -> SwitchPillSnapshot {
     var snapshot = SwitchPillSnapshot()
@@ -194,6 +226,10 @@ func presentSwitchPillIfNeeded(event: RefreshSessionEvent, before: SwitchPillSna
 final class SwitchPillModel {
     var cells: [SwitchPillCell] = []
     var currentId: String?
+    /// Labs swipe scrub preview: the workspace the fingers are heading to
+    /// and how far they have travelled. Nil outside a scrub.
+    var scrubTargetId: String?
+    var scrubProgress: Double = 0
 }
 
 @MainActor
@@ -205,6 +241,10 @@ final class SwitchPillPanel {
     private var generationCounter = GenerationCounter()
     /// Last presentation, kept for tests, which never put a panel on screen.
     private(set) var lastPresented: (cells: [SwitchPillCell], origin: SwitchPillOrigin)?
+    /// Scrub preview state: the frame the pill rests at, so finger travel
+    /// offsets from there, and the direction of travel. Kept for tests.
+    private(set) var scrubState: (targetId: String, progress: Double, isNext: Bool)?
+    private var scrubBaseFrame: CGRect?
 
     private init() {
         panel.level = .floating
@@ -214,6 +254,11 @@ final class SwitchPillPanel {
 
     func present(cells: [SwitchPillCell], monitor: Monitor, origin: SwitchPillOrigin) {
         guard !cells.isEmpty else { return }
+        // A confirmed switch supersedes any scrub preview in flight.
+        scrubState = nil
+        scrubBaseFrame = nil
+        model.scrubTargetId = nil
+        model.scrubProgress = 0
         lastPresented = (cells, origin)
         if isUnitTest { return }
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -276,6 +321,88 @@ final class SwitchPillPanel {
             })
         }
     }
+
+    /// Labs swipe scrub preview: shows the pill for the display being
+    /// swiped, offset with the fingers, with the target cell warming up.
+    /// No dismissal timer and no VoiceOver announcement — nothing has
+    /// switched yet. A committing release hands over to `present`, which
+    /// replaces this preview with the confirmed pill; a cancelled release
+    /// calls `cancelScrub`.
+    func presentScrub(cells: [SwitchPillCell], monitor: Monitor, targetId: String,
+                      progress: Double, isNext: Bool) {
+        guard !cells.isEmpty else { return }
+        let progress = SwitchPillScrub.clampedProgress(progress)
+        scrubState = (targetId, progress, isNext)
+        if isUnitTest { return }
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        dismissal?.cancel()
+        _ = generationCounter.advance()
+        model.cells = cells
+        model.currentId = cells.first(where: \.isCurrent)?.id
+        model.scrubTargetId = targetId
+        model.scrubProgress = progress
+        let hosting = NSHostingView(rootView: SwitchPillView(model: model, reduceMotion: reduceMotion))
+        let fitting = hosting.fittingSize
+        let screen = NSScreen.screens.getOrNil(atIndex: monitor.monitorAppKitNsScreenScreensId - 1)
+            ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 800, height: 600)
+        let frame = switchPillFrame(visibleFrame: visible, size: fitting, position: config.switchPillPosition)
+        scrubBaseFrame = frame
+        hosting.frame = CGRect(origin: .zero, size: frame.size)
+        panel.contentView = hosting
+        applyScrubFrame(progress: progress, isNext: isNext, reduceMotion: reduceMotion)
+        panel.orderFrontRegardless()
+    }
+
+    /// Finger travel during the scrub, including swiping back: the pill
+    /// retreats with the fingers.
+    func updateScrub(progress: Double) {
+        guard let scrub = scrubState else { return }
+        let progress = SwitchPillScrub.clampedProgress(progress)
+        scrubState = (scrub.targetId, progress, scrub.isNext)
+        if isUnitTest { return }
+        model.scrubProgress = progress
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        applyScrubFrame(progress: progress, isNext: scrub.isNext, reduceMotion: reduceMotion)
+    }
+
+    /// The swipe was taken back (or became invalid): the preview goes away
+    /// and no workspace switch follows from it.
+    func cancelScrub() {
+        guard scrubState != nil else { return }
+        scrubState = nil
+        scrubBaseFrame = nil
+        model.scrubTargetId = nil
+        model.scrubProgress = 0
+        if isUnitTest { return }
+        dismissal?.cancel()
+        let generation = generationCounter.advance()
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if reduceMotion {
+            panel.orderOut(nil)
+            panel.alphaValue = 1
+            return
+        }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = SwitchPillTiming.fadeOut
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.generationCounter.current == generation else { return }
+                self.panel.orderOut(nil)
+                self.panel.alphaValue = 1
+            }
+        })
+    }
+
+    private func applyScrubFrame(progress: Double, isNext: Bool, reduceMotion: Bool) {
+        guard let base = scrubBaseFrame else { return }
+        // Reduce Motion keeps the preview still and fully opaque; the
+        // target cell still warms up in the view.
+        let offset = reduceMotion ? 0 : SwitchPillScrub.offset(progress: progress, isNext: isNext)
+        panel.setFrame(base.offsetBy(dx: offset, dy: 0), display: true)
+        panel.alphaValue = reduceMotion ? 1 : SwitchPillScrub.alpha(progress: progress)
+    }
 }
 
 /// Everforest green, matching the app icon foreground: the marker that
@@ -332,14 +459,24 @@ struct SwitchPillView: View {
                 if cell.isCurrent {
                     RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
                         .fill(Color.primary.opacity(GlassToken.fillActive))
+                } else if cell.id == model.scrubTargetId {
+                    // Labs swipe scrub: the target warms up with finger
+                    // travel and cools again when swiping back.
+                    RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
+                        .fill(switchPillMarkerColor.opacity(0.35 * model.scrubProgress))
                 }
             }
-            // The marker travels between cells on rapid switches.
+            // The marker travels between cells on rapid switches. During a
+            // scrub the target grows its own marker with finger travel.
             if cell.isCurrent {
                 Capsule()
                     .fill(switchPillMarkerColor)
                     .frame(width: 18, height: 3)
                     .matchedGeometryEffect(id: "switch-pill-marker", in: markerNamespace)
+            } else if cell.id == model.scrubTargetId {
+                Capsule()
+                    .fill(switchPillMarkerColor.opacity(model.scrubProgress))
+                    .frame(width: CGFloat(max(3, 18 * model.scrubProgress)), height: 3)
             } else {
                 Color.clear.frame(width: 18, height: 3)
             }

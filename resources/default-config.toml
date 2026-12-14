@@ -251,6 +251,9 @@ on-mode-changed = []
 # commands keeps it on until this key is set explicitly.
 [labs]
 scrolling-minimap = false
+# Swipe scrub: the switch pill follows your fingers and previews the
+# target during a horizontal workspace swipe; swiping back cancels.
+swipe-scrub = false
 
 # Three-finger swipes left/right switch workspaces, like macOS Spaces;
 # bottom-to-top opens the Mapa (see [mapa] gesture above). Part of Labs

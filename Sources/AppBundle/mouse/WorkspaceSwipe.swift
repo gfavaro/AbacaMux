@@ -13,6 +13,12 @@ struct WorkspaceSwipeDependencies {
     /// While AbacaMux cannot switch, whether a macOS swipe is still AbacaMux's to keep
     /// (a drag) rather than macOS's to act on.
     var keepsSwipe: () -> Bool = { false }
+    /// Labs swipe scrub preview. Purely visual: it never switches a
+    /// workspace, and every non-committing path cancels it.
+    var scrubEnabled: () -> Bool = { false }
+    var scrubBegan: (Monitor, Workspace, Double, Bool) -> Void = { _, _, _, _ in }
+    var scrubChanged: (Double) -> Void = { _ in }
+    var scrubCancelled: () -> Void = {}
 
     static var live: Self {
         Self(monitors: { sortedMonitors }, pointer: { mouseLocation },
@@ -29,6 +35,18 @@ struct WorkspaceSwipeDependencies {
              }, keepsSwipe: {
                  isWinMuxRuntimeReady && TrayMenuModel.shared.isEnabled && !WindowBorderController.shared.isMissionControlActive &&
                      (isMouseManipulationActive || isLeftMouseButtonDown)
+             }, scrubEnabled: {
+                 TrayMenuModel.shared.isEnabled && SwitchPillScrub.isEnabled(
+                     labsSwipeScrub: config.labs.swipeScrub, axis: config.workspaceSwipe.axis,
+                     pillMode: config.switchPill)
+             }, scrubBegan: { monitor, target, progress, isNext in
+                 SwitchPillPanel.shared.presentScrub(
+                     cells: switchPillCells(on: monitor), monitor: monitor,
+                     targetId: target.name, progress: progress, isNext: isNext)
+             }, scrubChanged: { progress in
+                 SwitchPillPanel.shared.updateScrub(progress: progress)
+             }, scrubCancelled: {
+                 SwitchPillPanel.shared.cancelScrub()
              })
     }
 }
@@ -44,6 +62,8 @@ final class WorkspaceSwipeController {
         let displayPoint: CGPoint
         let source: Workspace
         let target: Workspace
+        let isNext: Bool
+        var scrubActive = false
     }
     /// A macOS swipe begun while the previous switch was still landing. It waits, then
     /// continues from the workspace that switch reached, as macOS chains quick swipes.
@@ -62,13 +82,19 @@ final class WorkspaceSwipeController {
 
     func reset() {
         cancelGesture()
+        // A committing swipe's scrub preview outlives its gesture until the
+        // switch lands; reset owns cancelling that one too.
+        dependencies.scrubCancelled()
         generation += 1
         pending?.cancel()
         pending = nil
         followUps.removeAll()
     }
 
-    func cancelGesture() { gesture = nil }
+    func cancelGesture() {
+        if gesture?.scrubActive == true { dependencies.scrubCancelled() }
+        gesture = nil
+    }
 
     var canNavigate: Bool { dependencies.canNavigate() }
 
@@ -103,7 +129,7 @@ final class WorkspaceSwipeController {
             return
         }
         guard canNavigate else { return cancelGesture() }
-        update()
+        update(progress)
     }
 
     func endDockSwipe(commit: Bool, timestamp: Double) {
@@ -134,21 +160,34 @@ final class WorkspaceSwipeController {
         guard pending == nil,
               let monitor = dependencies.monitors().first(where: { $0.rect.topLeftCorner == request.displayPoint }),
               let target = workspaceSwipeTarget(on: monitor, isNext: request.isNext) else { return false }
-        gesture = Gesture(displayPoint: request.displayPoint, source: monitor.activeWorkspace, target: target)
+        var gesture = Gesture(displayPoint: request.displayPoint, source: monitor.activeWorkspace,
+                              target: target, isNext: request.isNext)
+        if dependencies.scrubEnabled() {
+            gesture.scrubActive = true
+            dependencies.scrubBegan(monitor, target, request.progress, request.isNext)
+        }
+        self.gesture = gesture
         return true
     }
 
     /// A swipe whose display has switched workspace meanwhile is dropped.
-    private func update() {
+    /// Otherwise the scrub preview follows the fingers, back included.
+    private func update(_ progress: Double) {
         guard let gesture, let monitor = dependencies.monitors().first(where: { $0.rect.topLeftCorner == gesture.displayPoint }),
               monitor.activeWorkspace === gesture.source else { cancelGesture(); return }
+        if gesture.scrubActive { dependencies.scrubChanged(progress) }
     }
 
     private func finish(commit: Bool, timestamp: Double) {
         guard let gesture else { return }
         self.gesture = nil
         guard commit, let monitor = dependencies.monitors().first(where: { $0.rect.topLeftCorner == gesture.displayPoint }),
-              monitor.activeWorkspace === gesture.source, gestureIsValid(gesture, on: monitor) else { return }
+              monitor.activeWorkspace === gesture.source, gestureIsValid(gesture, on: monitor) else {
+            // Swiped back or invalid at release: the preview cancels and
+            // nothing switches.
+            if gesture.scrubActive { dependencies.scrubCancelled() }
+            return
+        }
         let released = CACurrentMediaTime()
         let currentGeneration = generation
         pending = Task { @MainActor in
@@ -159,7 +198,10 @@ final class WorkspaceSwipeController {
                 }
             }
             guard generation == currentGeneration else { return }
-            guard !Task.isCancelled, canNavigate else { return }
+            guard !Task.isCancelled, canNavigate else {
+                if gesture.scrubActive { dependencies.scrubCancelled() }
+                return
+            }
             do {
                 let activated = try await dependencies.navigate { [self] in
                     guard !Task.isCancelled, self.generation == currentGeneration, self.canNavigate,
@@ -169,10 +211,14 @@ final class WorkspaceSwipeController {
                 }
                 guard generation == currentGeneration else { return }
                 if activated, monitor.activeWorkspace === gesture.target {
+                    // The confirmed pill has replaced the scrub preview.
                     WorkspaceMotionDiagnostics.record("Swipe release to layout ready", milliseconds: (CACurrentMediaTime() - released) * 1000)
+                } else if gesture.scrubActive {
+                    dependencies.scrubCancelled()
                 }
             } catch {
                 guard generation == currentGeneration else { return }
+                if gesture.scrubActive { dependencies.scrubCancelled() }
                 dependencies.navigationFailed(error)
             }
         }

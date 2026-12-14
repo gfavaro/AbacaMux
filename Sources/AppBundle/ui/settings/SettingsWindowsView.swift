@@ -25,6 +25,7 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
     @SettingsDraft("scrolling.center-focused-column", load: { config.scrolling.centerFocusedColumn }) private var scrollingCenter: ScrollingCenterMode
     @SettingsDraft("scrolling.minimap-enabled", load: { config.scrolling.minimapEnabled }) private var scrollingMinimap: Bool
     @SettingsDraft("labs.scrolling-minimap", load: { config.labsScrollingMinimapEnabled }) private var labsScrollingMinimap: Bool
+    @SettingsDraft("labs.swipe-scrub", load: { config.labs.swipeScrub }) private var labsSwipeScrub: Bool
     @SettingsDraft("scratchpad-enabled", load: { config.scratchpadEnabled }) private var scratchpadEnabled: Bool
     @SettingsDraft("master.side", load: { config.master.side }) private var masterSide: MasterSide
     @SettingsDraft("follow-app-activation.enabled", load: { config.followAppActivation.enabled }) private var followAppActivation: Bool
@@ -302,6 +303,10 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
             SettingsToggle(.labsScrollingMinimap, isOn: $labsScrollingMinimap,
                 help: "Experimental. Scrolling lays a workspace out as a strip of columns with a strip map (minimap), and three-finger swipes switch workspaces or pan the strip. Off removes the layout, map, swipe receiver and their menus; existing Scrolling workspaces keep rendering so windows are never stranded. A config that already binds Scrolling commands keeps it on until you turn it off here.") {
                 persistConfig(section: "labs", key: "scrolling-minimap", value: labsScrollingMinimap ? "true" : "false")
+            }
+            SettingsToggle(.labsSwipeScrub, isOn: $labsSwipeScrub,
+                help: "Experimental. During a horizontal three-finger workspace swipe, the switch pill follows your fingers and previews the workspace you are heading to; swiping back cancels the preview. Needs Scrolling + minimap (Labs) above and the horizontal workspace swipe; off by default.") {
+                persistConfig(section: "labs", key: "swipe-scrub", value: labsSwipeScrub ? "true" : "false")
             }
         }
     }

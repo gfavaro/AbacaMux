@@ -33,6 +33,10 @@ struct ScrollingConfig: ConvenienceCopyable, Equatable {
 struct LabsConfig: ConvenienceCopyable, Equatable {
     /// `[labs] scrolling-minimap`; nil means "infer from existing use".
     var scrollingMinimap: Bool?
+    /// `[labs] swipe-scrub`: the switch pill follows the fingers during a
+    /// horizontal workspace swipe and swiping back cancels the preview.
+    /// Explicit opt-in only, off by default, never inferred.
+    var swipeScrub = false
 }
 
 func parseLabs(_ raw: TOMLValueConvertible, _ trace: TomlBacktrace, _ errors: inout [TomlParseError]) -> LabsConfig {
@@ -40,6 +44,7 @@ func parseLabs(_ raw: TOMLValueConvertible, _ trace: TomlBacktrace, _ errors: in
         "scrolling-minimap": Parser(\.scrollingMinimap) { raw, trace in
             parseBool(raw, trace).map { Optional($0) }
         },
+        "swipe-scrub": Parser(\.swipeScrub, parseBool),
     ], trace, &errors)
 }
 

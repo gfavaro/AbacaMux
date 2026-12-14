@@ -38,6 +38,8 @@ final class WorkspaceSwipeControllerTest: XCTestCase {
     private var failures = 0
     private var navigationAllowed = true
     private var keepsSwipe = false
+    private var scrubEnabled = false
+    private var scrubEvents: [String] = []
 
     override func setUp() async throws {
         world = WorkspaceNavigationFixture()
@@ -47,13 +49,21 @@ final class WorkspaceSwipeControllerTest: XCTestCase {
         failures = 0
         navigationAllowed = true
         keepsSwipe = false
+        scrubEnabled = false
+        scrubEvents = []
         controller = WorkspaceSwipeController(dependencies: WorkspaceSwipeDependencies(
             monitors: { [unowned self] in self.world.displays },
             pointer: { CGPoint(x: 100, y: 100) },
             canNavigate: { [unowned self] in self.navigationAllowed }, reversed: { false },
             navigate: { [gate] activate in try await gate!.run(activate) },
             navigationFailed: { [unowned self] _ in self.failures += 1 },
-            keepsSwipe: { [unowned self] in self.keepsSwipe }))
+            keepsSwipe: { [unowned self] in self.keepsSwipe },
+            scrubEnabled: { [unowned self] in self.scrubEnabled },
+            scrubBegan: { [unowned self] _, target, progress, isNext in
+                self.scrubEvents.append("began \(target.name) \(progress) \(isNext)")
+            },
+            scrubChanged: { [unowned self] progress in self.scrubEvents.append("changed \(progress)") },
+            scrubCancelled: { [unowned self] in self.scrubEvents.append("cancelled") }))
     }
 
     override func tearDown() async throws {
@@ -266,6 +276,57 @@ final class WorkspaceSwipeControllerTest: XCTestCase {
         let task = try await commit()
         navigationAllowed = false
         await finish(task)
+        XCTAssertEqual(world.displays[0].activeWorkspace, world.spaces[0])
+    }
+
+    func testScrubPreviewFollowsFingersAndSwipingBackCancels() {
+        scrubEnabled = true
+        XCTAssertEqual(controller.beginDockSwipe(incomingFromBelow: true, progress: 0.1, timestamp: 1), .started)
+        controller.updateDockSwipe(0.6, timestamp: 1.1)
+        // Swiping back: the preview retreats with the fingers.
+        controller.updateDockSwipe(0.2, timestamp: 1.2)
+        controller.endDockSwipe(commit: false, timestamp: 1.3)
+        XCTAssertEqual(scrubEvents, [
+            "began \(world.spaces[2].name) 0.1 true", "changed 0.6", "changed 0.2", "cancelled",
+        ])
+        XCTAssertNil(controller.pending)
+        XCTAssertEqual(world.displays[0].activeWorkspace, world.spaces[0], "Preview never switches")
+    }
+
+    func testScrubPreviewStaysOffUnlessLabsToggleIsOn() {
+        XCTAssertEqual(controller.beginDockSwipe(incomingFromBelow: true, progress: 0.1, timestamp: 1), .started)
+        controller.updateDockSwipe(0.6, timestamp: 1.1)
+        controller.endDockSwipe(commit: false, timestamp: 1.2)
+        XCTAssertEqual(scrubEvents, [])
+    }
+
+    func testScrubCommitHandsOverWithoutCancelling() async throws {
+        scrubEnabled = true
+        begin()
+        move(0.8, time: 1.25)
+        let task = try await commit()
+        await finish(task)
+        XCTAssertEqual(world.displays[0].activeWorkspace, world.spaces[2])
+        XCTAssertFalse(scrubEvents.contains("cancelled"), "\(scrubEvents)")
+    }
+
+    func testScrubCancelsWhenRuntimeBecomesUnavailableDuringGesture() {
+        scrubEnabled = true
+        begin()
+        navigationAllowed = false
+        move(1, time: 1.25)
+        XCTAssertEqual(scrubEvents.last, "cancelled")
+        XCTAssertNil(controller.pending)
+    }
+
+    func testScrubCancelsWhenNavigationFails() async throws {
+        scrubEnabled = true
+        gate.fail = true
+        begin()
+        let task = try await commit()
+        await finish(task)
+        XCTAssertEqual(failures, 1)
+        XCTAssertEqual(scrubEvents.last, "cancelled")
         XCTAssertEqual(world.displays[0].activeWorkspace, world.spaces[0])
     }
 

@@ -95,6 +95,7 @@ enum SettingsControl: String, CaseIterable, Identifiable {
     case modifierShift = "modifiers.shift"
     case scratchpadEnabled = "scratchpad-enabled"
     case labsScrollingMinimap = "labs.scrolling-minimap"
+    case labsSwipeScrub = "labs.swipe-scrub"
     case mapaRenameShortcut = "mapa.rename-shortcut"
     case mapaGesture = "mapa.gesture"
     case switchPill = "switch-pill"
@@ -168,6 +169,7 @@ enum SettingsControl: String, CaseIterable, Identifiable {
         .modifierShift: ("Shift modifier side", .shortcuts),
         .scratchpadEnabled: ("Enable Scratchpad", .windows),
         .labsScrollingMinimap: ("Scrolling + minimap (Labs, experimental)", .windows),
+        .labsSwipeScrub: ("Swipe scrub pill preview (Labs, experimental)", .windows),
         .mapaRenameShortcut: ("Mapa rename shortcut", .workspaces),
         .mapaGesture: ("Mapa gesture", .workspaces),
         .switchPill: ("Workspace switch pill", .general),
@@ -191,6 +193,8 @@ enum SettingsControl: String, CaseIterable, Identifiable {
                 ["scratchpad", "stash", "scratchpad toggle"]
             case .labsScrollingMinimap:
                 ["labs", "experimental", "scrolling", "minimap", "strip map"]
+            case .labsSwipeScrub:
+                ["labs", "experimental", "swipe", "scrub", "pill", "preview", "gesture"]
             default:
                 []
         }

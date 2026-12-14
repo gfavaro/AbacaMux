@@ -394,7 +394,7 @@ canonical struct defaults mirrored by the starter config.
 | `fullscreen-width` | Share of usable width for lone windows and WinMuxX fullscreen, 0.1–1.0, with display/workspace overrides. |
 | `display` | Per-display overrides. |
 | `gaps` | Inner/outer spacing in points, per-display values allowed. |
-| `labs` | Experimental opt-ins: `scrolling-minimap` enables the Scrolling strip, strip map and workspace swipes. Off by default; absent, existing Scrolling bindings/layouts keep it on. |
+| `labs` | Experimental opt-ins: `scrolling-minimap` enables the Scrolling strip, strip map and workspace swipes (off by default; absent, existing Scrolling bindings/layouts keep it on); `swipe-scrub` (off by default) makes the switch pill follow the fingers and preview the target during a horizontal workspace swipe — swiping back cancels the preview, and only release can switch. |
 | `workspace-swipe` | Three-finger workspace switching (Labs; needs `labs.scrolling-minimap`); `axis` defaults to `horizontal`. |
 | `scrolling` | Scrolling layout options (Labs): column width, presets, edge preview, minimap. |
 | `workspace-sidebar` | Legacy sidebar table: surface retired (mapa-first); keys tolerated, workspace labels and chrome theme still apply. |

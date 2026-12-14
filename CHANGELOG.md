@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Labs swipe scrub (`[labs] swipe-scrub`, off by default, Settings →
+  Windows & Layout → Labs): during a horizontal three-finger workspace
+  swipe the switch pill follows the fingers and previews the target
+  workspace; swiping back retreats and cancels the preview. Purely
+  visual — only release can switch, exactly as before.
+
 - Tray and switch polish: tray Go to Workspace / Send Window list
   occupied workspaces plus the first empty one
   (`[menu-bar] workspace-list = 'occupied-first-empty'|'all'`), and
