@@ -94,8 +94,11 @@ Dragging a card onto an occupied card on another display instead
 swaps the two workspaces, so both keep showing, exchanged — the same
 exchange as `move-workspace-to-monitor --swap`. Reorganizing never
 switches the visible workspace behind the Mapa, and the cards reload
-from the new layout as soon as a drop lands (a tab group is one tile
-with a tab count; Tab still cycles every member).
+from the new layout as soon as a drop lands (a tab group is one tile:
+a mini tab strip across its top shows each tab's icon and title with
+the shown tab highlighted, over stacked-card layers; small tiles
+degrade to icon segments, a "+N" overflow, then the tab-count badge.
+Tab still cycles every member, and search and VoiceOver name them all).
 With one display connected these are graceful no-ops, and a workspace
 pinned by `[workspace-to-monitor-force-assignment]` refuses other
 displays. Ordinary selection (Enter, shortcuts, menus) still focuses a

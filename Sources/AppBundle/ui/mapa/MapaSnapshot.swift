@@ -103,7 +103,10 @@ private func mapaTiles(for entries: [(window: Window, minimized: Bool)],
                                          workspace: workspace, monitor: monitor),
                 tabCount: members.count,
                 memberIds: members.map(\.windowId),
-                memberTitles: members.map { titles[$0.windowId] ?? $0.app.name ?? "Unknown" }))
+                memberTitles: members.map { titles[$0.windowId] ?? $0.app.name ?? "Unknown" },
+                memberAppNames: members.map { $0.app.name ?? $0.app.rawAppBundleId ?? "Unknown" },
+                memberIcons: members.map { icon($0) },
+                activeMemberId: container.tabActiveWindow?.windowId))
         } else {
             tiles.append(makeMapaTile(
                 window, title: titles[window.windowId], icon: icon(window),
@@ -150,7 +153,9 @@ private func mapaUnitFrame(for window: Window, container: TilingContainer?,
 private func makeMapaTile(_ window: Window, title: String?, icon: NSImage?,
                           focusedWindowId: UInt32?, minimized: Bool,
                           unitFrame: CGRect?, tabCount: Int,
-                          memberIds: [UInt32], memberTitles: [String]) -> MapaWindowTile {
+                          memberIds: [UInt32], memberTitles: [String],
+                          memberAppNames: [String] = [], memberIcons: [NSImage?] = [],
+                          activeMemberId: UInt32? = nil) -> MapaWindowTile {
     let appName = window.app.name ?? window.app.rawAppBundleId ?? "Unknown"
     return MapaWindowTile(
         id: window.windowId,
@@ -164,6 +169,9 @@ private func makeMapaTile(_ window: Window, title: String?, icon: NSImage?,
         tabCount: tabCount,
         memberIds: memberIds,
         memberTitles: memberTitles,
+        memberAppNames: memberAppNames,
+        memberIcons: memberIcons,
+        activeMemberId: activeMemberId,
     )
 }
 

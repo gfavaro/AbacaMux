@@ -2,64 +2,6 @@ import AppKit
 import Common
 import SwiftUI
 
-/// Accent for Mapa selection/current markers: the shared chrome accent
-/// (`accent-color` config, else the system accent) — the same color the
-/// borders, tab pills and hover bar draw with.
-@MainActor
-var mapaAccentColor: Color { Color(nsColor: winMuxAccentColor) }
-
-/// Reorganize callbacks the panel wires to live-tree mutations.
-struct MapaActions {
-    var moveWindow: @MainActor (UInt32, Int, MapaDropTarget) -> Void = { _, _, _ in }
-    /// Window id, tab count, and the ghost's display key: the new
-    /// workspace is created on the ghost's display.
-    var moveWindowToNewWorkspace: @MainActor (UInt32, Int, String?) -> Void = { _, _, _ in }
-    var reorder: @MainActor (String, String?) -> Void = { _, _ in }
-    var assignMonitor: @MainActor (String, String) -> Void = { _, _ in }
-    var swapMonitor: @MainActor (String, String) -> Void = { _, _ in }
-    /// Display key to create on; nil means the selected card's display.
-    var create: @MainActor (String?) -> Void = { _ in }
-    var close: @MainActor (String) -> Void = { _ in }
-    var undo: @MainActor () -> Void = {}
-}
-
-private struct MapaCardFramesKey: PreferenceKey {
-    static let defaultValue: [String: CGRect] = [:]
-    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
-        value.merge(nextValue()) { _, new in new }
-    }
-}
-
-private struct MapaTileFrame: Equatable {
-    let cardId: String
-    let frame: CGRect
-}
-
-private struct MapaTileFramesKey: PreferenceKey {
-    static let defaultValue: [UInt32: MapaTileFrame] = [:]
-    static func reduce(value: inout [UInt32: MapaTileFrame], nextValue: () -> [UInt32: MapaTileFrame]) {
-        value.merge(nextValue()) { _, new in new }
-    }
-}
-
-/// Frame of the dashed "+" ghost card, a drop target while dragging a
-/// window: dropping there creates a new workspace holding it.
-/// Frames of the display-group headers: dropping a dragged card on
-/// another display's header shows that workspace there.
-private struct MapaMonitorFramesKey: PreferenceKey {
-    static let defaultValue: [String: CGRect] = [:]
-    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
-        value.merge(nextValue()) { _, new in new }
-    }
-}
-
-private struct MapaNewWorkspaceFrameKey: PreferenceKey {
-    static let defaultValue: CGRect? = nil
-    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
-        value = nextValue() ?? value
-    }
-}
-
 struct MapaView: View {
     @Bindable var model: MapaModel
     let onActivate: @MainActor () -> Void
@@ -373,7 +315,7 @@ struct MapaView: View {
                                        value: proxy.frame(in: .named("mapa")))
             }
         }
-        .help("Create a workspace (⌘N), or drop a dragged window here to create one holding it")
+        .help("Create a workspace (\u{2318}N), or drop a dragged window here to create one holding it")
         .accessibilityLabel("Create a new workspace, or drop a window here to create one holding it")
     }
 
@@ -670,11 +612,33 @@ struct MapaView: View {
         // in the middle to a character cap, small tiles go icon-only,
         // and the content is clipped to the rectangle — nothing spills
         // over neighbours. Full title: tooltip, selection bar, VoiceOver.
-        let layout = mapaTileTextLayout(
+        // A tabbed tile draws its tabs, not just a count: a mini strip
+        // across the top (each tab's icon and title, the shown tab
+        // highlighted) over stacked-card layers, degrading to icon
+        // segments and then to the count badge as the rectangle shrinks.
+        // The stack inset is reserved before measuring the strip.
+        let stripLayout = mapaTabStripLayout(
+            frameSize: CGSize(width: frame.width - 8, height: frame.height - 8),
+            tabCount: tile.tabCount)
+        let stacked = stripLayout.mode != .hidden
+        let activeMember = tile.tabMembers.first(where: \.isActive)
+        let baseLayout = mapaTileTextLayout(
             frameSize: frame.size,
-            hasBadges: tile.isFloating || tile.isMinimized || tile.tabCount > 1)
+            hasBadges: tile.isFloating || tile.isMinimized
+                || (tile.tabCount > 1 && stripLayout.mode != .titled))
+        // The strip takes the top ~22pt, so the body title yields a line
+        // on shorter tiles instead of crowding the segments.
+        let layout = stacked
+            ? MapaTileTextLayout(iconSize: baseLayout.iconSize,
+                                 titleLines: min(baseLayout.titleLines, frame.height >= 124 ? 2 : 1),
+                                 showsBadges: baseLayout.showsBadges,
+                                 maxTitleCharacters: baseLayout.maxTitleCharacters)
+            : baseLayout
         return VStack(spacing: SpacingToken.xxs) {
-            if let icon = tile.icon {
+            if stacked {
+                MapaTileTabStripView(tile: tile, layout: stripLayout)
+            }
+            if let icon = activeMember?.icon ?? tile.icon {
                 Image(nsImage: icon).resizable()
                     .frame(width: layout.iconSize, height: layout.iconSize)
                     .accessibilityHidden(true)
@@ -683,7 +647,7 @@ struct MapaView: View {
                     .font(.system(size: layout.iconSize * 0.8))
                     .accessibilityHidden(true)
             }
-            if let displayedTitle = mapaTruncatedTileTitle(tile.title, layout: layout) {
+            if let displayedTitle = mapaTruncatedTileTitle(activeMember?.title ?? tile.title, layout: layout) {
                 Text(displayedTitle)
                     .font(.system(size: TypographyToken.footnote))
                     .lineLimit(layout.titleLines)
@@ -695,26 +659,32 @@ struct MapaView: View {
             }
             if layout.showsBadges {
                 HStack(spacing: SpacingToken.xs) {
-                    if tile.isFloating { badge("floating") }
-                    if tile.isMinimized { badge("minimized") }
-                    if tile.tabCount > 1 { badge(pluralizedCount(tile.tabCount, "tab")) }
+                    if tile.isFloating { MapaTileBadgeView(text: "floating") }
+                    if tile.isMinimized { MapaTileBadgeView(text: "minimized") }
+                    // Secondary once the strip shows the tabs themselves.
+                    if tile.tabCount > 1, stripLayout.mode != .titled {
+                        MapaTileBadgeView(text: pluralizedCount(tile.tabCount, "tab"))
+                    }
                 }
                 .lineLimit(1)
             }
         }
         .padding(SpacingToken.xs)
+        // Room for the stacked layers peeking out at the top and right.
+        .padding(.top, stacked ? 8 : 0)
+        .padding(.trailing, stacked ? 8 : 0)
         .frame(width: frame.width, height: frame.height)
         .clipped()
         .background {
-            RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
-                .fill(Color.primary.opacity(tile.isFocused ? GlassToken.fillHover : GlassToken.fillResting))
-                .shadow(color: .black.opacity(tile.isFloating ? ShadowToken.resting.opacity : 0),
-                        radius: ShadowToken.resting.radius, y: ShadowToken.resting.y)
+            MapaTileBackgroundView(stacked: stacked, isFocused: tile.isFocused,
+                                   isFloating: tile.isFloating)
         }
         .overlay {
             RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
                 .strokeBorder(isEnterTarget || tile.isFocused ? mapaAccentColor : Color.primary.opacity(GlassToken.borderOpacity),
                               lineWidth: isEnterTarget ? 2 : StrokeToken.hairline)
+                .padding(.top, stacked ? 8 : 0)
+                .padding(.trailing, stacked ? 8 : 0)
         }
         .opacity(tile.isMinimized ? 0.55 : draggingWindow?.tile.id == tile.id ? 0.55 : 1)
         .background {
@@ -755,15 +725,9 @@ struct MapaView: View {
                             actions.moveWindow(tile.id, tile.tabCount, target)
                     }
                 })
-        .help("\(tile.appName): \(tile.title)\(tile.isMinimized ? " (minimized)" : "")\nDrag to another workspace, or onto + for a new one · Tab selects, ⌥arrows move")
-        .accessibilityLabel("\(tile.appName): \(tile.title)\(tile.isFocused ? ", focused" : "")\(tile.isMinimized ? ", minimized" : "")")
-    }
-
-    private func badge(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: TypographyToken.caption))
-            .padding(.horizontal, SpacingToken.xs)
-            .background(Capsule().fill(Color.primary.opacity(GlassToken.fillActive)))
+        .help(mapaTileAccessibilityLabel(tile) + (tile.isMinimized ? " (minimized)" : "")
+            + "\nDrag to another workspace, or onto + for a new one \u{00b7} Tab selects, \u{2325}arrows move")
+        .accessibilityLabel(mapaTileAccessibilityLabel(tile))
     }
 
     private func beginRename(_ card: MapaWorkspaceCard) {

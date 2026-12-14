@@ -23,26 +23,134 @@ struct MapaWindowTile: Identifiable {
     /// on top of each other), and Tab cycling / search / Enter still
     /// reach each member by id. Empty means just `id`.
     var memberIds: [UInt32] = []
-    /// Member titles parallel to `memberIds`, for filter and the
-    /// selection bar; the tile itself draws only `title`.
+    /// Member titles parallel to `memberIds`, for filter, the selection
+    /// bar and the tile's mini tab strip.
     var memberTitles: [String] = []
+    /// Member app names and icons parallel to `memberIds`: tabs of one
+    /// group can be different apps, and the strip shows each tab's own.
+    var memberAppNames: [String] = []
+    var memberIcons: [NSImage?] = []
+    /// The tab the group is showing, for the strip's highlight; nil
+    /// falls back to the representative (`id`).
+    var activeMemberId: UInt32? = nil
 
     var allMemberIds: [UInt32] { memberIds.isEmpty ? [id] : memberIds }
+
+    /// Every tab this tile stands for, in bar order, each with its own
+    /// identity — a lone window is its own single member.
+    var tabMembers: [MapaTabMember] {
+        guard memberIds.count > 1 else {
+            return [MapaTabMember(id: id, title: title, appName: appName, icon: icon, isActive: true)]
+        }
+        let activeId = activeMemberId ?? id
+        return memberIds.enumerated().map { index, memberId in
+            MapaTabMember(
+                id: memberId,
+                title: memberTitles.indices.contains(index) ? memberTitles[index] : title,
+                appName: memberAppNames.indices.contains(index) ? memberAppNames[index] : appName,
+                icon: memberIcons.indices.contains(index) ? memberIcons[index] : icon,
+                isActive: memberId == activeId)
+        }
+    }
 
     /// This tile as a specific member (Enter / selection bar target).
     func asMember(_ memberId: UInt32) -> MapaWindowTile {
         guard memberId != id, let index = memberIds.firstIndex(of: memberId) else { return self }
         return MapaWindowTile(id: memberId,
                               title: memberTitles.indices.contains(index) ? memberTitles[index] : title,
-                              appName: appName, icon: icon, unitFrame: unitFrame,
+                              appName: memberAppNames.indices.contains(index) ? memberAppNames[index] : appName,
+                              icon: memberIcons.indices.contains(index) ? memberIcons[index] : icon,
+                              unitFrame: unitFrame,
                               isFocused: isFocused, isFloating: isFloating,
                               isMinimized: isMinimized, tabCount: tabCount,
-                              memberIds: memberIds, memberTitles: memberTitles)
+                              memberIds: memberIds, memberTitles: memberTitles,
+                              memberAppNames: memberAppNames, memberIcons: memberIcons,
+                              activeMemberId: activeMemberId)
     }
 
     var searchText: String {
-        ([appName, title] + memberTitles).joined(separator: " ").lowercased()
+        ([appName, title] + memberTitles + memberAppNames).joined(separator: " ").lowercased()
     }
+}
+
+/// One tab of a Mapa tile's mini tab strip: identity only — icon, title,
+/// app — never captured pixels.
+struct MapaTabMember: Identifiable {
+    let id: UInt32
+    let title: String
+    let appName: String
+    let icon: NSImage?
+    let isActive: Bool
+}
+
+/// How a tabbed tile's mini strip degrades with the rectangle it gets:
+/// titled segments, icon-only segments (with a "+N" overflow segment
+/// when even icons run out), or no strip at all, where the count badge
+/// and the representative title carry the tile as before.
+enum MapaTabStripMode: Equatable {
+    case hidden
+    case icons
+    case titled
+}
+
+struct MapaTabStripLayout: Equatable {
+    let mode: MapaTabStripMode
+    /// Segments drawn for real tabs; the rest collapse into "+N".
+    let visibleCount: Int
+    let overflowCount: Int
+    /// Width of one segment, spacing included in the caller's HStack.
+    let segmentWidth: CGFloat
+}
+
+/// Pure strip geometry, mirroring `mapaTileTextLayout`: a segment needs
+/// ~64pt to carry an icon plus a readable title fragment and ~24pt for
+/// its icon alone. Tiles too small for a strip keep the badge.
+func mapaTabStripLayout(frameSize: CGSize, tabCount: Int) -> MapaTabStripLayout {
+    let hidden = MapaTabStripLayout(mode: .hidden, visibleCount: 0, overflowCount: 0, segmentWidth: 0)
+    guard tabCount > 1, frameSize.width >= 72, frameSize.height >= 54 else { return hidden }
+    let spacing: CGFloat = 3
+    let available = frameSize.width - 12 // tile padding both sides
+    let segment = (available - spacing * CGFloat(tabCount - 1)) / CGFloat(tabCount)
+    if segment >= 64 {
+        return MapaTabStripLayout(mode: .titled, visibleCount: tabCount, overflowCount: 0, segmentWidth: segment)
+    }
+    if segment >= 24 {
+        return MapaTabStripLayout(mode: .icons, visibleCount: tabCount, overflowCount: 0, segmentWidth: segment)
+    }
+    // Even icons run out: as many 24pt segments as fit, the last of them
+    // the "+N" overflow, so at least one real tab always shows.
+    let slots = max(2, Int((available + spacing) / (24 + spacing)))
+    let visible = min(tabCount, slots - 1)
+    let drawn = visible + 1
+    return MapaTabStripLayout(
+        mode: .icons, visibleCount: visible, overflowCount: tabCount - visible,
+        segmentWidth: (available - spacing * CGFloat(drawn - 1)) / CGFloat(drawn))
+}
+
+/// Which members the strip draws when not all fit: the first ones, but
+/// the active tab always among them — it is the window the tile shows.
+func mapaTabStripVisibleMembers(_ members: [MapaTabMember], layout: MapaTabStripLayout) -> [MapaTabMember] {
+    guard layout.visibleCount < members.count else { return members }
+    var visible = Array(members.prefix(layout.visibleCount))
+    if let active = members.first(where: \.isActive), !visible.contains(where: { $0.id == active.id }) {
+        visible[visible.count - 1] = active
+    }
+    return visible
+}
+
+/// VoiceOver reads every tab, not just the representative: the count
+/// badge is a visual summary, never the tile's whole identity.
+func mapaTileAccessibilityLabel(_ tile: MapaWindowTile) -> String {
+    var label = "\(tile.appName): \(tile.title)"
+    if tile.tabCount > 1 {
+        let tabs = tile.tabMembers.map { member in
+            "\(member.appName): \(member.title)" + (member.isActive ? " (selected)" : "")
+        }
+        label += ", \(tile.tabCount) tabs: " + tabs.joined(separator: ", ")
+    }
+    if tile.isFocused { label += ", focused" }
+    if tile.isMinimized { label += ", minimized" }
+    return label
 }
 
 /// Tile frames as actually drawn in a card, guaranteed non-overlapping

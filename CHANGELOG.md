@@ -10,6 +10,13 @@
   ordinary `close` command, so apps still prompt about unsaved work.
   Icon-only tabs show no close button; their menu and VoiceOver action close
   them. No config key changed.
+- A tabbed workspace's Mapa tile shows its tabs instead of just a count:
+  a mini tab strip across the tile's top carries each tab's icon and
+  title with the shown tab highlighted, over stacked-card layers, so a
+  two-tab workspace no longer hides the other window's identity. Small
+  tiles degrade to icon segments, then a "+N" overflow, then the count
+  badge; search, Tab cycling, Enter and VoiceOver reach and name every
+  member. Schematic only — icons, titles, geometry, no screen capture.
 
 - Workspace switches reveal first and park after: incoming windows are
   revealed and laid out before outgoing windows park, so a switch no
