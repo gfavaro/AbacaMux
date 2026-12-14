@@ -62,7 +62,6 @@ final class WorkspaceSwipeController {
         let displayPoint: CGPoint
         let source: Workspace
         let target: Workspace
-        let isNext: Bool
         var scrubActive = false
     }
     /// A macOS swipe begun while the previous switch was still landing. It waits, then
@@ -161,7 +160,7 @@ final class WorkspaceSwipeController {
               let monitor = dependencies.monitors().first(where: { $0.rect.topLeftCorner == request.displayPoint }),
               let target = workspaceSwipeTarget(on: monitor, isNext: request.isNext) else { return false }
         var gesture = Gesture(displayPoint: request.displayPoint, source: monitor.activeWorkspace,
-                              target: target, isNext: request.isNext)
+                              target: target)
         if dependencies.scrubEnabled() {
             gesture.scrubActive = true
             dependencies.scrubBegan(monitor, target, request.progress, request.isNext)

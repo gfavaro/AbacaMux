@@ -239,8 +239,6 @@ final class SwitchPillPanel {
     private let model = SwitchPillModel()
     private var dismissal: Task<Void, Never>?
     private var generationCounter = GenerationCounter()
-    /// Last presentation, kept for tests, which never put a panel on screen.
-    private(set) var lastPresented: (cells: [SwitchPillCell], origin: SwitchPillOrigin)?
     /// Scrub preview state: the frame the pill rests at, so finger travel
     /// offsets from there, and the direction of travel. Kept for tests.
     private(set) var scrubState: (targetId: String, progress: Double, isNext: Bool)?
@@ -259,7 +257,6 @@ final class SwitchPillPanel {
         scrubBaseFrame = nil
         model.scrubTargetId = nil
         model.scrubProgress = 0
-        lastPresented = (cells, origin)
         if isUnitTest { return }
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let wasVisible = panel.isVisible

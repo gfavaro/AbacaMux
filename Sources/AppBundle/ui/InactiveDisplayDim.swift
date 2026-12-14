@@ -37,9 +37,6 @@ final class InactiveDisplayDimController {
     static let shared = InactiveDisplayDimController()
 
     private var panels: [String: InactiveDisplayDimPanel] = [:]
-    /// Last sync's wash rects, kept for tests, which never put a panel on
-    /// screen.
-    private(set) var lastDimmedRects: [Rect] = []
 
     private init() {}
 
@@ -54,7 +51,6 @@ final class InactiveDisplayDimController {
             monitors: sortedMonitors,
             focusedMonitor: focus.workspace.workspaceMonitor,
         )
-        lastDimmedRects = rects
         if isUnitTest { return }
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         var desired: [String: Rect] = [:]
@@ -85,7 +81,6 @@ final class InactiveDisplayDimController {
     }
 
     func hideAll() {
-        lastDimmedRects = []
         panels.values.forEach { $0.orderOut(nil) }
         panels.removeAll()
     }
