@@ -14,7 +14,7 @@ struct WorkspaceLayoutStateSnapshot: Equatable {
         // process is all the comparison at the call site needs.
         func hashTree(_ node: TreeNode, _ hasher: inout Hasher) {
             if let window = node as? Window {
-                hasher.combine("w")
+                hasher.combine(1)
                 hasher.combine(window.windowId)
                 hasher.combine(window.isInactiveWindowTab)
                 hasher.combine(window.minimumLayoutSize.width)
@@ -22,18 +22,21 @@ struct WorkspaceLayoutStateSnapshot: Equatable {
                 return
             }
             guard let container = node as? TilingContainer else {
-                hasher.combine("n")
+                hasher.combine(2)
                 hasher.combine(node.children.count)
                 for child in node.children { hashTree(child, &hasher) }
                 return
             }
-            hasher.combine("c")
+            hasher.combine(3)
             hasher.combine(container.layout.rawValue)
             hasher.combine(container.orientation.rawValue)
             hasher.combine(container.isMasterStack)
             hasher.combine(container.masterRatio ?? -1)
-            hasher.combine(String(describing: container.appliedMasterConfig))
-            hasher.combine(container.dwindleOrientation?.rawValue ?? "nil")
+            // Field-wise, not String(describing:): this runs twice per
+            // refresh session over every container.
+            hasher.combine(container.appliedMasterConfig?.size ?? -1)
+            hasher.combine(container.appliedMasterConfig?.side.rawValue ?? "")
+            hasher.combine(container.dwindleOrientation?.rawValue ?? "")
             for ratio in container.dwindleChildRatios { hasher.combine(ratio) }
             for child in container.children {
                 hasher.combine(child.getWeight(container.orientation))

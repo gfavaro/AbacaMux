@@ -50,14 +50,22 @@ public final class TrayMenuModel {
 @MainActor func updateTrayText() {
     let focus = focus
     let workspace = focus.workspace
-    TrayMenuModel.shared.menuBarWorkspaceIndicator = menuBarIndicatorText(for: workspace, focusedWorkspace: workspace)
+    // Runs on every refresh session; assign only on change so an unchanged
+    // session does not invalidate the menu bar / Settings observers.
+    let model = TrayMenuModel.shared
+    let indicator = menuBarIndicatorText(for: workspace, focusedWorkspace: workspace)
+    if model.menuBarWorkspaceIndicator != indicator { model.menuBarWorkspaceIndicator = indicator }
     let mainPoint = mainMonitor.rect.topLeftCorner
-    TrayMenuModel.shared.menuBarDisplayIndicators = mainDisplayFirst(sortedMonitors) { $0.rect.topLeftCorner == mainPoint }.map {
+    let displayIndicators = mainDisplayFirst(sortedMonitors) { $0.rect.topLeftCorner == mainPoint }.map {
         MenuBarDisplayIndicator(text: menuBarIndicatorText(for: $0.activeWorkspace, focusedWorkspace: workspace),
                                 isFocused: $0.activeWorkspace == workspace)
     }
-    TrayMenuModel.shared.menuBarWorkspaceName = workspaceDisplayName(workspace.name)
-    TrayMenuModel.shared.menuBarWorkspaceArrangement = workspace.arrangement
+    if model.menuBarDisplayIndicators != displayIndicators { model.menuBarDisplayIndicators = displayIndicators }
+    let workspaceName = workspaceDisplayName(workspace.name)
+    if model.menuBarWorkspaceName != workspaceName { model.menuBarWorkspaceName = workspaceName }
+    if model.menuBarWorkspaceArrangement != workspace.arrangement {
+        model.menuBarWorkspaceArrangement = workspace.arrangement
+    }
     let workspaces = userFacingWorkspaces(Workspace.all, focusedWorkspace: focus.workspace).map {
         let leaves = $0.allLeafWindowsRecursive
         let apps = leaves.map { $0.app.name?.takeIf { !$0.isEmpty } }.filterNotNil().toSet()
@@ -77,5 +85,5 @@ public final class TrayMenuModel {
             hasFullscreenWindows: hasFullscreenWindows,
         )
     }
-    TrayMenuModel.shared.workspaces = workspaces
+    if model.workspaces != workspaces { model.workspaces = workspaces }
 }

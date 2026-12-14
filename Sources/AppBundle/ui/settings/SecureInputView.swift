@@ -79,6 +79,12 @@ public final class SecureInputPanel: NSPanelHud {
 
     @MainActor
     public func refresh() {
+        // Runs on every refresh session. The common case (no Secure Input,
+        // panel already hidden, no toast episode open) needs no model write
+        // and no close() on an already-closed panel.
+        if !IsSecureEventInputEnabled(), !isVisible, lastToastKey == nil, model.holderName == nil {
+            return
+        }
         let active = TrayMenuModel.shared.isEnabled && IsSecureEventInputEnabled()
             && activeMode.flatMap { config.modes[$0]?.bindings.isEmpty } == false
         let holderName = active ? currentSecureInputHolderName() : nil
