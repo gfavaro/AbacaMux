@@ -266,7 +266,7 @@ final class SwitchPillPanel {
         model.cells = cells
         model.currentId = cells.first(where: \.isCurrent)?.id
 
-        let hosting = NSHostingView(rootView: SwitchPillView(model: model, reduceMotion: reduceMotion))
+        let hosting = NSHostingView(rootView: SwitchPillView(model: model, reduceMotion: reduceMotion, size: config.switchPillSize))
         let fitting = hosting.fittingSize
         let screen = NSScreen.screens.getOrNil(atIndex: monitor.monitorAppKitNsScreenScreensId - 1)
             ?? NSScreen.main
@@ -341,7 +341,7 @@ final class SwitchPillPanel {
         model.currentId = cells.first(where: \.isCurrent)?.id
         model.scrubTargetId = targetId
         model.scrubProgress = progress
-        let hosting = NSHostingView(rootView: SwitchPillView(model: model, reduceMotion: reduceMotion))
+        let hosting = NSHostingView(rootView: SwitchPillView(model: model, reduceMotion: reduceMotion, size: config.switchPillSize))
         let fitting = hosting.fittingSize
         let screen = NSScreen.screens.getOrNil(atIndex: monitor.monitorAppKitNsScreenScreensId - 1)
             ?? NSScreen.main
@@ -412,19 +412,22 @@ private let switchPillMarkerColor = Color(red: 0xA7 / 255, green: 0xC0 / 255, bl
 struct SwitchPillView: View {
     var model: SwitchPillModel
     var reduceMotion: Bool
+    /// `switch-pill-size`; medium (the default) is the original geometry.
+    var size: SwitchPillSize = .medium
+    private var metrics: SwitchPillMetrics { size.metrics }
     @Namespace private var markerNamespace
 
     var body: some View {
-        HStack(alignment: .center, spacing: SpacingToken.xs) {
+        HStack(alignment: .center, spacing: metrics.cellSpacing) {
             ForEach(model.cells) { cell in
                 cellView(cell)
             }
         }
-        .padding(.horizontal, SpacingToken.m)
-        .padding(.vertical, SpacingToken.s)
-        .background { OverlaySurface(cornerRadius: 22) }
+        .padding(.horizontal, metrics.horizontalPadding)
+        .padding(.vertical, metrics.verticalPadding)
+        .background { OverlaySurface(cornerRadius: metrics.cornerRadius) }
         .modifier(ChromeResolvedAppearance())
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: metrics.cornerRadius, style: .continuous))
         .animation(reduceMotion ? nil : .easeInOut(duration: SwitchPillTiming.fadeIn), value: model.currentId)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(model.cells.first(where: \.isCurrent).map { "Workspace \($0.displayName)" } ?? "Workspace")
@@ -432,37 +435,38 @@ struct SwitchPillView: View {
 
     @ViewBuilder
     private func cellView(_ cell: SwitchPillCell) -> some View {
-        VStack(spacing: SpacingToken.xxs) {
-            HStack(spacing: SpacingToken.xxs) {
+        VStack(spacing: metrics.cellContentSpacing) {
+            HStack(spacing: metrics.iconSpacing) {
                 if cell.appBundleIds.isEmpty {
                     Image(systemName: "square.dashed")
-                        .font(.system(size: cell.isCurrent ? 18 : 14))
+                        .font(.system(size: cell.isCurrent ? metrics.currentEmptySymbolSize : metrics.otherEmptySymbolSize))
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(Array(cell.appBundleIds.prefix(cell.isCurrent ? 4 : 3)), id: \.self) { bundleId in
                         if let icon = appIcon(bundleId: bundleId) {
                             Image(nsImage: icon)
                                 .resizable()
-                                .frame(width: cell.isCurrent ? 22 : 16, height: cell.isCurrent ? 22 : 16)
+                                .frame(width: cell.isCurrent ? metrics.currentIconSize : metrics.otherIconSize,
+                                       height: cell.isCurrent ? metrics.currentIconSize : metrics.otherIconSize)
                         }
                     }
                 }
                 if cell.isCurrent {
                     Text(cell.displayName)
-                        .font(.system(size: TypographyToken.headline, weight: .semibold))
+                        .font(.system(size: metrics.nameFontSize, weight: .semibold))
                         .lineLimit(1)
                 }
             }
-            .padding(.horizontal, cell.isCurrent ? SpacingToken.s : SpacingToken.xs)
-            .padding(.vertical, SpacingToken.xs)
+            .padding(.horizontal, cell.isCurrent ? metrics.currentCellHorizontalPadding : metrics.otherCellHorizontalPadding)
+            .padding(.vertical, metrics.cellVerticalPadding)
             .background {
                 if cell.isCurrent {
-                    RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
+                    RoundedRectangle(cornerRadius: metrics.cellCornerRadius, style: .continuous)
                         .fill(Color.primary.opacity(GlassToken.fillActive))
                 } else if cell.id == model.scrubTargetId {
                     // Labs swipe scrub: the target warms up with finger
                     // travel and cools again when swiping back.
-                    RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
+                    RoundedRectangle(cornerRadius: metrics.cellCornerRadius, style: .continuous)
                         .fill(switchPillMarkerColor.opacity(0.35 * model.scrubProgress))
                 }
             }
@@ -471,14 +475,15 @@ struct SwitchPillView: View {
             if cell.isCurrent {
                 Capsule()
                     .fill(switchPillMarkerColor)
-                    .frame(width: 18, height: 3)
+                    .frame(width: metrics.markerWidth, height: metrics.markerHeight)
                     .matchedGeometryEffect(id: "switch-pill-marker", in: markerNamespace)
             } else if cell.id == model.scrubTargetId {
                 Capsule()
                     .fill(switchPillMarkerColor.opacity(model.scrubProgress))
-                    .frame(width: CGFloat(max(3, 18 * model.scrubProgress)), height: 3)
+                    .frame(width: max(metrics.markerHeight, metrics.markerWidth * CGFloat(model.scrubProgress)),
+                           height: metrics.markerHeight)
             } else {
-                Color.clear.frame(width: 18, height: 3)
+                Color.clear.frame(width: metrics.markerWidth, height: metrics.markerHeight)
             }
         }
         .opacity(cell.isEmptyPersistent && !cell.isCurrent ? 0.55 : 1)

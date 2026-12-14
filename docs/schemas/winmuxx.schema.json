@@ -28,6 +28,7 @@
     "window-actions-delay-ms": {"type": "integer", "minimum": 0, "maximum": 5000},
     "switch-pill": {"enum": ["icons", "off"]},
     "switch-pill-position": {"enum": ["bottom", "top"]},
+    "switch-pill-size": {"enum": ["small", "medium", "large"], "description": "Switch pill geometry scale; medium (default) is the original size."},
     "scratchpad-enabled": {"type": "boolean"},
     "focus-follows-mouse": {"type": "boolean"},
     "master": {"$ref": "#/$defs/master"},

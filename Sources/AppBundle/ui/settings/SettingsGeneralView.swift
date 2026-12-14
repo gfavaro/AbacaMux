@@ -15,6 +15,7 @@ struct ShortcutGeneralSettingsView: View, SettingsPersisting {
     @SettingsDraft("start-workspaces-on-main-monitor", load: { config.startWorkspacesOnMainMonitor }) private var startWorkspacesOnMain: Bool
     @SettingsDraft("switch-pill", load: { config.switchPill }) private var switchPill: SwitchPillMode
     @SettingsDraft("switch-pill-position", load: { config.switchPillPosition }) private var switchPillPosition: SwitchPillPosition
+    @SettingsDraft("switch-pill-size", load: { config.switchPillSize }) private var switchPillSize: SwitchPillSize
 
     var body: some View {
         SettingsScrollView {
@@ -45,6 +46,12 @@ struct ShortcutGeneralSettingsView: View, SettingsPersisting {
                         Text("Bottom").tag(SwitchPillPosition.bottom)
                         Text("Top").tag(SwitchPillPosition.top)
                     } onChange: { persistRootString("switch-pill-position", switchPillPosition.rawValue) }
+                    SettingsPicker(.switchPillSize, selection: $switchPillSize,
+                                   help: "Size of the switch pill: small, medium (the default) or large. Icons, workspace name and padding scale together.") {
+                        Text("Small").tag(SwitchPillSize.small)
+                        Text("Medium").tag(SwitchPillSize.medium)
+                        Text("Large").tag(SwitchPillSize.large)
+                    } onChange: { persistRootString("switch-pill-size", switchPillSize.rawValue) }
                 }
             }
             DisclosureGroup("Advanced and diagnostics", isExpanded: $showsAdvanced) {

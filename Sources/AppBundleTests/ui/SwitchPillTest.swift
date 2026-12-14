@@ -130,4 +130,68 @@ final class SwitchPillTest: XCTestCase {
         XCTAssertFalse(parseConfig("switch-pill = 'titles'\n").errors.isEmpty)
         XCTAssertFalse(parseConfig("switch-pill-position = 'left'\n").errors.isEmpty)
     }
+
+    func testPillSizeConfigParsesAndDefaultsToMedium() {
+        let (defaults, defaultErrors) = parseConfig("")
+        XCTAssertEqual(defaultErrors, [])
+        XCTAssertEqual(defaults.switchPillSize, .medium)
+        for (raw, expected) in [("small", SwitchPillSize.small), ("medium", .medium), ("large", .large)] {
+            let (parsed, errors) = parseConfig("switch-pill-size = '\(raw)'\n")
+            XCTAssertEqual(errors, [])
+            XCTAssertEqual(parsed.switchPillSize, expected)
+        }
+        XCTAssertFalse(parseConfig("switch-pill-size = 'huge'\n").errors.isEmpty)
+    }
+
+    func testMediumMetricsAreTheOriginalGeometryExactly() {
+        let medium = SwitchPillSize.medium.metrics
+        XCTAssertEqual(medium.cellSpacing, 4)
+        XCTAssertEqual(medium.horizontalPadding, 12)
+        XCTAssertEqual(medium.verticalPadding, 8)
+        XCTAssertEqual(medium.cornerRadius, 22)
+        XCTAssertEqual(medium.currentIconSize, 22)
+        XCTAssertEqual(medium.otherIconSize, 16)
+        XCTAssertEqual(medium.currentEmptySymbolSize, 18)
+        XCTAssertEqual(medium.otherEmptySymbolSize, 14)
+        XCTAssertEqual(medium.nameFontSize, 13)
+        XCTAssertEqual(medium.currentCellHorizontalPadding, 8)
+        XCTAssertEqual(medium.otherCellHorizontalPadding, 4)
+        XCTAssertEqual(medium.cellVerticalPadding, 4)
+        XCTAssertEqual(medium.cellCornerRadius, 12)
+        XCTAssertEqual(medium.markerWidth, 18)
+        XCTAssertEqual(medium.markerHeight, 3)
+    }
+
+    func testSmallAndLargeScaleEveryDimensionProportionally() {
+        let small = SwitchPillSize.small.metrics
+        let medium = SwitchPillSize.medium.metrics
+        let large = SwitchPillSize.large.metrics
+        XCTAssertLessThan(small.currentIconSize, medium.currentIconSize)
+        XCTAssertGreaterThan(large.currentIconSize, medium.currentIconSize)
+        XCTAssertEqual(small.currentIconSize, medium.currentIconSize * 0.8, accuracy: 0.001)
+        XCTAssertEqual(large.currentIconSize, medium.currentIconSize * 1.25, accuracy: 0.001)
+        XCTAssertEqual(large.nameFontSize / medium.nameFontSize,
+                       large.horizontalPadding / medium.horizontalPadding, accuracy: 0.001)
+        XCTAssertEqual(small.markerWidth / medium.markerWidth,
+                       small.cornerRadius / medium.cornerRadius, accuracy: 0.001)
+    }
+
+    func testEveryPillSizeAnchorsInsideTheVisibleFrame() {
+        // Visible frame already excludes Dock (bottom) and notch/menu bar (top);
+        // a taller large pill must still clear both at either anchor.
+        let visible = CGRect(x: 0, y: 80, width: 1512, height: 900)
+        for size in SwitchPillSize.allCases {
+            let height = 64 * size.scale
+            let fitting = CGSize(width: 420 * size.scale, height: height)
+            let bottom = switchPillFrame(visibleFrame: visible, size: fitting, position: .bottom)
+            XCTAssertEqual(bottom.minY, visible.minY + 16, "\(size)")
+            XCTAssertEqual(bottom.height, height, "\(size)")
+            XCTAssertEqual(bottom.midX, visible.midX, "\(size)")
+            let top = switchPillFrame(visibleFrame: visible, size: fitting, position: .top)
+            XCTAssertEqual(top.maxY, visible.maxY - 16, "\(size)")
+            XCTAssertGreaterThanOrEqual(top.minY, visible.minY, "\(size)")
+            XCTAssertTrue(visible.contains(bottom), "\(size)")
+            XCTAssertTrue(visible.contains(top), "\(size)")
+        }
+    }
 }

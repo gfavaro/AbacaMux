@@ -101,6 +101,7 @@ enum SettingsControl: String, CaseIterable, Identifiable {
     case mapaGesture = "mapa.gesture"
     case switchPill = "switch-pill"
     case switchPillPosition = "switch-pill-position"
+    case switchPillSize = "switch-pill-size"
 
     var id: String { rawValue }
 
@@ -176,6 +177,7 @@ enum SettingsControl: String, CaseIterable, Identifiable {
         .mapaGesture: ("Mapa gesture", .workspaces),
         .switchPill: ("Workspace switch pill", .general),
         .switchPillPosition: ("Switch pill position", .general),
+        .switchPillSize: ("Switch pill size", .general),
     ]
 
     var title: String { Self.catalog[self]?.title ?? id }

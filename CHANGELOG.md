@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Switch pill size (`switch-pill-size = 'small'|'medium'|'large'`,
+  default `'medium'`, Settings → General → Workspace switch pill):
+  icons, workspace name and padding scale together; medium is the
+  original geometry exactly, and every size anchors inside the changed
+  display's visible frame, clear of Dock and notch.
+
 - Workspace swipe sensitivity (`[workspace-swipe] sensitivity`, 0.5–2.0,
   default 1.0, Settings → Workspaces → Workspace gesture): higher commits
   a three-finger swipe with less travel or a slower flick, lower needs a

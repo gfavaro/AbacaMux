@@ -100,6 +100,11 @@ private let configParser: [String: any ParserProtocol<Config>] = [
             SwitchPillPosition(rawValue: $0).orFailure(.semantic(backtrace, "Possible values: bottom, top"))
         }
     },
+    "switch-pill-size": Parser(\.switchPillSize) { raw, backtrace in
+        parseString(raw, backtrace).flatMap {
+            SwitchPillSize(rawValue: $0).orFailure(.semantic(backtrace, "Possible values: small, medium, large"))
+        }
+    },
     "focus-follows-mouse": Parser(\.focusFollowsMouse, parseBool),
     "master": Parser(\.master, parseMaster),
     "follow-app-activation": Parser(\.followAppActivation, parseFollowAppActivation),

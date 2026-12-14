@@ -80,6 +80,7 @@ struct Config: ConvenienceCopyable {
     var scratchpadEnabled = false
     var switchPill: SwitchPillMode = .icons
     var switchPillPosition: SwitchPillPosition = .bottom
+    var switchPillSize: SwitchPillSize = .medium
     var focusFollowsMouse: Bool = false
     var master = MasterConfig()
     var followAppActivation = FollowAppActivationConfig()

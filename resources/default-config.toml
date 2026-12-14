@@ -78,6 +78,7 @@ scratchpad-enabled = false
 # (keyboard, gesture, CLI, app activation); 'off' disables it.
 switch-pill = 'icons'
 switch-pill-position = 'bottom' # or 'top'
+switch-pill-size = 'medium' # or 'small' / 'large'
 window-actions-hold = "off"
 auto-add-new-windows-to-tab-group = true
 on-mode-changed = []

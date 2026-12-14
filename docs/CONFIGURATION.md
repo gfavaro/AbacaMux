@@ -381,6 +381,7 @@ canonical struct defaults mirrored by the starter config.
 | `window-actions-delay-ms` | Pointer rest before the hover bar appears, 0–5000 ms. |
 | `switch-pill` | Workspace switch pill: `icons` (default) briefly shows workspace app icons on the changed display after a keyboard, gesture, CLI, external-activation or `move-workspace-to-monitor` switch; `off` disables it. Mapa, Tray and HoverBar switches never show it; window titles are never shown. |
 | `switch-pill-position` | Pill anchor on the changed display's visible frame: `bottom` (default) or `top`, clear of Dock and notch. |
+| `switch-pill-size` | Pill geometry: `small`, `medium` (default, the original size) or `large`; icons, workspace name and padding scale together, anchored inside the visible frame at every size. |
 | `scratchpad-enabled` | Enable the scratchpad. When on with no scratchpad binding anywhere, `alt-shift-s` is bound to `scratchpad toggle` in memory (never overriding an existing `alt-shift-s`, never rewriting the file); bind any scratchpad command to opt out. |
 | `focus-follows-mouse` | Focus the tiled window under the resting pointer. |
 | `master` | Master layout options, such as main-pane size. |
