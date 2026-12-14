@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Secure Input toast names the holding app when macOS reports it
+  (`kCGSSessionSecureInputPID`), with the action that releases it
+  (dismiss the password prompt, click out of the field, or turn off
+  Secure Keyboard Entry) and a note that shortcuts resume automatically.
+  `loginwindow` is treated as unknown rather than naming the wrong app.
+  One toast per episode (plus one if the holder changes), never per
+  refresh; the persistent lock icon's expanded text carries the same
+  message.
+
 - Stable logical identity across macOS native-tab switches: when exactly
   one focused tiling/floating window vanishes and exactly one regular
   window of the same app appears at the same frame in the same refresh,
