@@ -14,6 +14,13 @@
   reserves the menu-bar height when the menu bar auto-hides, so the
   reveal strip cannot land on the search field.
 
+- Settings: the Sidebar page is deleted (phase 3 cleanup). It only
+  edited retired rail keys; `[workspace-sidebar]` still parses as
+  legacy (labels and shared chrome theme keep working, doctor warns
+  on `enabled = true`), and the reference entry now lives under
+  Config & Reference. A stored Sidebar page selection falls back to
+  General.
+
 - Everforest app icon (A1 "Dwindle Mapa"): the active space as a tall sage
   tile with quiet cream neighbours and one gold dot on an Everforest dark
   squircle, replacing the colourful display artwork. Sources live in

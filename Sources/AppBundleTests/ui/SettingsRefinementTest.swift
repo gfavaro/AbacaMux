@@ -147,10 +147,10 @@ final class SettingsRefinementTest: WorkspaceTestCase {
         XCTAssertTrue(settingsControlSearchResults("START LOGIN").contains { $0.id == "start-at-login" })
         XCTAssertTrue(settingsControlSearchResults("  ").isEmpty)
         // Real TOML keys behind combined controls find those controls.
-        XCTAssertTrue(settingsControlSearchResults("auto-hide").contains { $0.id == "workspace-sidebar.display-mode" })
-        XCTAssertTrue(settingsControlSearchResults("always-expanded").contains { $0.id == "workspace-sidebar.display-mode" })
-        XCTAssertTrue(settingsControlSearchResults("show-seconds").contains { $0.id == "workspace-sidebar.clock-detail" })
-        XCTAssertTrue(settingsControlSearchResults("show-weekday").contains { $0.id == "workspace-sidebar.clock-detail" })
+        // Retired rail controls are gone from search; their legacy keys
+        // document under Config & Reference instead.
+        XCTAssertFalse(settingsControlSearchResults("auto-hide").contains { $0.id == "workspace-sidebar.display-mode" })
+        XCTAssertFalse(settingsControlSearchResults("show-seconds").contains { $0.id == "workspace-sidebar.clock-detail" })
         XCTAssertTrue(settingsControlSearchResults("solid-chrome-color").contains { $0.id == "workspace-sidebar.chrome-style" })
         XCTAssertTrue(settingsControlSearchResults("scratchpad-enabled").contains { $0.id == "scratchpad-enabled" })
         XCTAssertTrue(settingsControlSearchResults("nonexistent-setting").isEmpty)
@@ -159,7 +159,7 @@ final class SettingsRefinementTest: WorkspaceTestCase {
     func testSettingsSearchFindsPagesBySettingNamesAndDescriptions() {
         XCTAssertTrue(SettingsSidebarItem.windows.matchesSearch("fullscreen-width"))
         XCTAssertTrue(SettingsSidebarItem.general.matchesSearch(" LOGIN "))
-        XCTAssertTrue(SettingsSidebarItem.sidebar.matchesSearch("clock"))
+        XCTAssertTrue(SettingsSidebarItem.configuration.matchesSearch("clock"), "legacy sidebar keys document under Config & Reference")
         XCTAssertTrue(SettingsSidebarItem.shortcuts.matchesSearch("hotkeys"))
         XCTAssertFalse(SettingsSidebarItem.general.matchesSearch("nonexistent-setting"))
         XCTAssertTrue(SettingsSidebarItem.automation.isAdvanced)
@@ -171,7 +171,7 @@ final class SettingsRefinementTest: WorkspaceTestCase {
         for page in SettingsSidebarItem.allCases {
             XCTAssertEqual(SettingsSidebarItem.restored(page.rawValue), page)
         }
-        for invalid in ["", "removed-page", "General", "999"] {
+        for invalid in ["", "removed-page", "sidebar", "General", "999"] {
             XCTAssertEqual(SettingsSidebarItem.restored(invalid), .general)
         }
         XCTAssertEqual(SettingsAutomationSection.restored("events"), .events)

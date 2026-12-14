@@ -43,12 +43,6 @@ enum SettingsControl: String, CaseIterable, Identifiable {
     case glideDuration = "animations.duration-ms"
     case bordersEnabled = "borders.enabled"
     case borderOrder = "borders.order"
-    case sidebarEnabled = "workspace-sidebar.enabled"
-    case sidebarStayOnTop = "workspace-sidebar.stay-on-top"
-    case sidebarDisplayMode = "workspace-sidebar.display-mode"
-    case sidebarPosition = "workspace-sidebar.position"
-    case showClock = "workspace-sidebar.show-clock"
-    case clockDetail = "workspace-sidebar.clock-detail"
     case automaticallyTileNewWindows = "automatically-tile-new-windows"
     case autoAddNewWindowsToTabGroup = "auto-add-new-windows-to-tab-group"
     case automaticallyUnhideApps = "automatically-unhide-macos-hidden-apps"
@@ -63,11 +57,6 @@ enum SettingsControl: String, CaseIterable, Identifiable {
     case followAppActivation = "follow-app-activation.enabled"
     case tabEnabled = "window-tabs.enabled"
     case shakeToToggleTiling = "enable-shake-to-toggle-tiling"
-    case sidebarMenuBarBackground = "workspace-sidebar.menu-bar-background"
-    case sidebarFocusFilter = "workspace-sidebar.enable-focus"
-    case sidebarWidth = "workspace-sidebar.width"
-    case sidebarCollapsedWidth = "workspace-sidebar.collapsed-width"
-    case sidebarHeightMode = "workspace-sidebar.height-mode"
     case followAppActivationExcluded = "follow-app-activation.exclude-apps"
     case tabHeight = "window-tabs.height"
     case scrollingColumnWidth = "scrolling.column-width"
@@ -123,12 +112,6 @@ enum SettingsControl: String, CaseIterable, Identifiable {
         .glideDuration: ("Animation Duration", .appearance),
         .bordersEnabled: ("Window Borders", .appearance),
         .borderOrder: ("Border placement", .appearance),
-        .sidebarEnabled: ("Show sidebar", .sidebar),
-        .sidebarStayOnTop: ("Keep sidebar above Dock", .sidebar),
-        .sidebarDisplayMode: ("Sidebar display", .sidebar),
-        .sidebarPosition: ("Sidebar position", .sidebar),
-        .showClock: ("Show clock", .sidebar),
-        .clockDetail: ("Clock detail", .sidebar),
         .automaticallyTileNewWindows: ("Automatically Tile New Windows", .windows),
         .autoAddNewWindowsToTabGroup: ("Add new windows to the current tab group", .windows),
         .automaticallyUnhideApps: ("Unhide macOS-hidden apps", .windows),
@@ -143,11 +126,6 @@ enum SettingsControl: String, CaseIterable, Identifiable {
         .followAppActivation: ("Follow app activation", .windows),
         .tabEnabled: ("Show tab strips", .windows),
         .shakeToToggleTiling: ("Shake to toggle tiling", .windows),
-        .sidebarMenuBarBackground: ("Show background", .configuration),
-        .sidebarFocusFilter: ("Show focused-display filter", .configuration),
-        .sidebarWidth: ("Expanded sidebar size", .sidebar),
-        .sidebarCollapsedWidth: ("Collapsed sidebar size", .sidebar),
-        .sidebarHeightMode: ("Sidebar height", .sidebar),
         .followAppActivationExcluded: ("Apps not followed", .configuration),
         .tabHeight: ("Tab strip height", .windows),
         .scrollingColumnWidth: ("New column width", .windows),
@@ -198,11 +176,6 @@ enum SettingsControl: String, CaseIterable, Identifiable {
     /// TOML keys; the keys below are what the config actually contains.
     var searchAliases: [String] {
         switch self {
-            case .sidebarDisplayMode:
-                ["workspace-sidebar.auto-hide", "workspace-sidebar.always-expanded", "auto-hide", "always-expanded"]
-            case .clockDetail:
-                ["workspace-sidebar.show-seconds", "workspace-sidebar.show-date", "workspace-sidebar.show-weekday",
-                 "show-seconds", "show-date", "show-weekday"]
             case .chromeStyle:
                 ["workspace-sidebar.solid-chrome-color", "workspace-sidebar.solid-chrome-custom-color",
                  "solid-chrome-color", "solid-chrome-custom-color", "workspace-sidebar.frosted-tint", "frosted-tint"]
@@ -222,7 +195,6 @@ enum SettingsControl: String, CaseIterable, Identifiable {
         switch self {
             case .followAppActivationExcluded, .scrollingWidthPresets: "windows"
             case .borderExclusions: "appearance"
-            case .sidebarMenuBarBackground, .sidebarFocusFilter: "sidebar"
             default: nil
         }
     }

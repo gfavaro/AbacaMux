@@ -4,18 +4,6 @@ import Common
 
 final class ShortcutSettingsConfigEditsTest: XCTestCase {
     @MainActor
-    func testSidebarDisplayModesSaveBothFlagsTogether() {
-        for mode in [SettingsSidebarDisplayMode.compact, .autoHide, .expanded] {
-            let text = applyingSettingsConfigEdits(mode.edits, to: "[workspace-sidebar]\nalways-expanded = true\nauto-hide = true\n")
-            let parsed = parseConfig(text)
-            XCTAssertTrue(parsed.errors.isEmpty)
-            XCTAssertEqual(parsed.config.workspaceSidebar.alwaysExpanded, mode == .expanded)
-            XCTAssertEqual(parsed.config.workspaceSidebar.autoHide, mode == .autoHide)
-            XCTAssertEqual(SettingsSidebarDisplayMode(parsed.config.workspaceSidebar), mode)
-        }
-    }
-
-    @MainActor
     func testGapEditsPreservePerMonitorOverrides() {
         let overrides: [PerMonitorValue<Int>] = [
             .init(description: .main, value: 12), .init(description: .secondary, value: 20),

@@ -105,7 +105,6 @@ final class SettingsRefinementRenderingTest: WorkspaceTestCase {
         let pages: [(SettingsSidebarItem, AnyView)] = [
             (.general, AnyView(ShortcutGeneralSettingsView(model: model, displays: SettingsDisplaysModel()))),
             (.appearance, AnyView(ShortcutAppearanceSettingsView(model: model))),
-            (.sidebar, AnyView(ShortcutSidebarSettingsView(model: model))),
             (.windows, AnyView(ShortcutBehaviorSettingsView(model: model))),
             (.workspaces, AnyView(ShortcutSettingsWorkspacePane(model: model))),
             (.shortcuts, AnyView(ShortcutSettingsShortcutsView(model: model, query: .constant("")))),
@@ -121,8 +120,6 @@ final class SettingsRefinementRenderingTest: WorkspaceTestCase {
                                    SettingsSearchDestination(id: SettingsControl.menuBarIndicator.id),
                                    SettingsSearchDestination(id: SettingsControl.glideEnabled.id),
 ]
-                case .sidebar: [SettingsSearchDestination(id: SettingsControl.sidebarWidth.id),
-                                SettingsSearchDestination(id: SettingsControl.showClock.id)]
                 case .windows: [SettingsSearchDestination(id: SettingsControl.gapInnerHorizontal.id),
                                 SettingsSearchDestination(id: SettingsControl.flattenContainers.id),
                                 SettingsSearchDestination(id: SettingsControl.autoAddNewWindowsToTabGroup.id),

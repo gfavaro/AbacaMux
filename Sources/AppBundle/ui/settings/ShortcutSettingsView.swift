@@ -89,7 +89,6 @@ enum SettingsSidebarItem: String, Hashable, Identifiable, CaseIterable {
     case general
     case shortcuts
     case workspaces
-    case sidebar
     case appearance
     case windows
     case automation
@@ -105,7 +104,6 @@ enum SettingsSidebarItem: String, Hashable, Identifiable, CaseIterable {
             case .shortcuts: "Shortcuts"
             case .workspaces: "Workspaces"
             case .windows: "Windows & Layout"
-            case .sidebar: "Sidebar"
             case .appearance: "Appearance"
             case .automation: "Automation"
             case .configuration: "Config & Reference"
@@ -119,7 +117,6 @@ enum SettingsSidebarItem: String, Hashable, Identifiable, CaseIterable {
             case .shortcuts: "Keyboard bindings and presets."
             case .workspaces: "Workspace order, persistent slots, layouts, and gestures."
             case .windows: "New windows, default layout, spacing, tabs, and pointer behavior."
-            case .sidebar: "Rail position, size, clock, and appearance details."
             case .appearance: "Theme, borders, menu bar, and motion."
             case .automation: "Window rules and event hooks."
             case .configuration: "Raw TOML editor and searchable configuration reference."
@@ -147,7 +144,6 @@ enum SettingsSidebarItem: String, Hashable, Identifiable, CaseIterable {
             case .shortcuts: "keyboard"
             case .workspaces: "rectangle.3.group"
             case .windows: "macwindow.on.rectangle"
-            case .sidebar: "sidebar.left"
             case .appearance: "paintpalette"
             case .automation: "gearshape.2"
             case .configuration: "doc.text"
@@ -199,7 +195,7 @@ struct ShortcutSettingsView: View {
         }
     }
 
-    private let sidebarItems: [SettingsSidebarItem] = [.general, .workspaces, .windows, .sidebar, .appearance, .shortcuts, .automation, .configuration]
+    private let sidebarItems: [SettingsSidebarItem] = [.general, .workspaces, .windows, .appearance, .shortcuts, .automation, .configuration]
 
     var body: some View {
         let hasSearchQuery = !settingsSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -308,8 +304,6 @@ struct ShortcutSettingsView: View {
                         ShortcutSettingsWorkspacePane(model: model)
                     case .windows:
                         ShortcutBehaviorSettingsView(model: model)
-                    case .sidebar:
-                        ShortcutSidebarSettingsView(model: model)
                     case .appearance:
                         ShortcutAppearanceSettingsView(model: model)
 
