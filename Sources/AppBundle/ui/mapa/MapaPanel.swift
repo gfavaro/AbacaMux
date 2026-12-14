@@ -104,6 +104,13 @@ final class MapaPanel: NSPanelHud {
 
     func show() async {
         guard !isMapaActive else { return }
+        let showStarted = CACurrentMediaTime()
+        defer {
+            if isMapaActive {
+                WorkspaceMotionDiagnostics.record("Mapa open to presented",
+                                                  milliseconds: (CACurrentMediaTime() - showStarted) * 1000)
+            }
+        }
         isMapaActive = true
         runtime.publicState.paletteVisible = true
         requestPublicStateUpdate()
