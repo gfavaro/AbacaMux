@@ -8,6 +8,7 @@ let subcommandDescriptions = [
     ["  close-all-windows-but-current", "On the focused workspace, close all windows but current"],
     ["  close", "Close the focused window"],
     ["  config", "Query AbacaMux config options"],
+    ["  ctl", "Control/diagnostics namespace: ctl wrong marks the moment with a title-free snapshot"],
     ["  debug-windows", "Interactive command to record Accessibility API debug information to create bug reports"],
     ["  doctor", "Print diagnostics: permissions, monitors, per-app accessibility latency, manager state"],
     ["  palette", "Toggle the window switcher palette (fuzzy-search all windows)"],

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `winmuxx ctl wrong [--note <text>]`: mark the moment something looks
+  wrong. Appends a title-free diagnostic snapshot (workspaces, window
+  ids, app bundle ids, geometry, focus, monitors — never window titles,
+  never screen capture) to the local `diagnostics.log` and prints it;
+  bindable in config. `doctor` counts the markers, names the newest,
+  and hints at attaching the journal lines to a report.
+
 - Secure Input toast names the holding app when macOS reports it
   (`kCGSSessionSecureInputPID`), with the action that releases it
   (dismiss the password prompt, click out of the field, or turn off

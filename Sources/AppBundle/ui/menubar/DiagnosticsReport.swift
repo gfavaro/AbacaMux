@@ -23,6 +23,8 @@ struct DoctorFindings {
     var shortcutsUnavailable = false
     var otherWindowManagers: [String] = []
     var previousSessionEndedUncleanly = false
+    var wrongMarkerCount = 0
+    var lastWrongMarker: String?
 }
 
 /// Likely causes and next steps for the failures doctor already
@@ -48,6 +50,9 @@ func doctorCauseHints(_ findings: DoctorFindings) -> [String] {
     if !findings.otherWindowManagers.isEmpty {
         hints.append("\(findings.otherWindowManagers.joined(separator: ", ")) is also moving windows; two managers fight over the same frames. Quit it (or AbacaMux) so only one manages windows.")
     }
+    if findings.wrongMarkerCount > 0 {
+        hints.append("You marked \(findings.wrongMarkerCount) moment(s) wrong with 'ctl wrong' (newest \(findings.lastWrongMarker ?? "unknown")); each title-free snapshot is in the local diagnostic log above — attach the 'wrong' lines when reporting what looked off.")
+    }
     if findings.previousSessionEndedUncleanly {
         hints.append("The previous AbacaMux session ended without a clean exit (crash, kill, or power loss); see the local diagnostic log above. Window recovery entries were kept, and the menu can restore original frames.")
     }
@@ -55,7 +60,7 @@ func doctorCauseHints(_ findings: DoctorFindings) -> [String] {
 }
 
 @MainActor
-func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted()) async -> DiagnosticsReport {
+func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted(), diagnosticLogLines: [String]? = nil) async -> DiagnosticsReport {
     var hasError = false
     var findings = DoctorFindings(accessibilityTrusted: accessibilityTrusted)
     let io = CmdIo(stdin: .emptyStdin)
@@ -71,6 +76,10 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted()) a
     io.out("  enabled: \(TrayMenuModel.shared.isEnabled)")
     io.out("  crash recovery: \(WindowRecoveryController.shared.diagnosticSummary)")
     io.out("  local diagnostic log: \(LocalDiagnosticLog.standardUrl.path) (local only, no telemetry)")
+    let wrongMarkers = diagnosticWrongMarkers(lines: diagnosticLogLines ?? (isUnitTest ? [] : LocalDiagnosticLog(url: LocalDiagnosticLog.standardUrl).lines()))
+    findings.wrongMarkerCount = wrongMarkers.count
+    findings.lastWrongMarker = wrongMarkers.lastTimestamp
+    io.out("  marked wrong (ctl wrong): \(wrongMarkers.count)\(wrongMarkers.lastTimestamp.map { ", newest \($0)" } ?? "")")
     findings.previousSessionEndedUncleanly = DiagnosticLogRecorder.previousSessionEndedUncleanly == true
     io.out("  previous session: \(DiagnosticLogRecorder.previousSessionEndedUncleanly.map { $0 ? "did not exit cleanly (crash, kill, or power loss)" : "ended cleanly" } ?? "unknown (no earlier session recorded)")")
     io.out("  workspace restoration: \(pendingRestartWindowCount) saved windows awaiting a unique match")

@@ -2,7 +2,7 @@
 
 Run `winmuxx --help` for the command list and `winmuxx <command> --help` for
 arguments. Help works without the app running. Commands are grouped here by what
-they affect. There are 58 commands; the table lists all of them. Two
+they affect. There are 59 commands; the table lists all of them. Two
 compatibility aliases (`move-through`, `move-workspace-to-display`) are not
 counted, and `exec-and-forget` is a configuration command, not a CLI
 subcommand.
@@ -15,7 +15,7 @@ subcommand.
 | Workspace | `workspace`, `workspace-back-and-forth`, `project`, `move-node-to-workspace`, `move-node-to-project`, `move-workspace-to-monitor`, `move-workspace-order`, `summon-workspace` | The `move-*` commands and `summon-workspace` explicitly change ownership or placement |
 | Display | `focus-monitor`, `move-node-to-monitor`, `list-monitors`, `move-mouse` | A workspace switch never moves the workspace |
 | Interface | `open-sidebar`, `palette` (both open the Mapa), `retile`, `undo-layout`, `scratchpad` | Detailed below and in [Mapa](MAPA.md) |
-| Inspect and maintain | `state`, `list-workspaces`, `list-windows`, `list-apps`, `list-modes`, `list-exec-env-vars`, `config`, `doctor`, `reload-config`, `enable`, `agent` | `state` reads a versioned snapshot; see the [State API](STATE_API.md). `agent` (experimental, kept for agent-driven workflows) validates and applies agent-oriented layout JSON; read its help first |
+| Inspect and maintain | `state`, `list-workspaces`, `list-windows`, `list-apps`, `list-modes`, `list-exec-env-vars`, `config`, `doctor`, `ctl`, `reload-config`, `enable`, `agent` | `state` reads a versioned snapshot; see the [State API](STATE_API.md). `agent` (experimental, kept for agent-driven workflows) validates and applies agent-oriented layout JSON; read its help first |
 | Automation | `trigger-binding`, `mode`, `subscribe`, `debug-windows` | `debug-windows` records Accessibility details; review before sharing |
 
 
@@ -42,6 +42,16 @@ text. Warnings (a missing config file, config warnings, a conflicting
 window manager, unavailable shortcuts) still exit zero. To capture the
 report regardless of the verdict, do not chain it with `&&` or
 `set -e`; read the output and check the exit code separately.
+
+## Marking a moment wrong
+
+`winmuxx ctl wrong [--note <text>]` captures the moment something looks
+off: it appends a title-free snapshot (workspaces, window ids, app bundle
+ids, geometry, focus, monitors — never window titles, never screen
+capture) to the local `diagnostics.log` and prints it. Bind it to a key
+in the config so the state is recorded while it is happening.
+`winmuxx doctor` reports how many moments were marked and when the
+newest was, and points at the journal lines to attach to a report.
 
 ## Undo
 
