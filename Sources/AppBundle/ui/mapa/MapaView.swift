@@ -1,4 +1,5 @@
 import AppKit
+import Common
 import SwiftUI
 
 /// Accent for Mapa selection/current markers: the shared chrome accent
@@ -10,11 +11,14 @@ var mapaAccentColor: Color { Color(nsColor: winMuxAccentColor) }
 /// Reorganize callbacks the panel wires to live-tree mutations.
 struct MapaActions {
     var moveWindow: @MainActor (UInt32, Int, MapaDropTarget) -> Void = { _, _, _ in }
-    var moveWindowToNewWorkspace: @MainActor (UInt32, Int) -> Void = { _, _ in }
+    /// Window id, tab count, and the ghost's display key: the new
+    /// workspace is created on the ghost's display.
+    var moveWindowToNewWorkspace: @MainActor (UInt32, Int, String?) -> Void = { _, _, _ in }
     var reorder: @MainActor (String, String?) -> Void = { _, _ in }
     var assignMonitor: @MainActor (String, String) -> Void = { _, _ in }
     var swapMonitor: @MainActor (String, String) -> Void = { _, _ in }
-    var create: @MainActor () -> Void = {}
+    /// Display key to create on; nil means the selected card's display.
+    var create: @MainActor (String?) -> Void = { _ in }
     var close: @MainActor (String) -> Void = { _ in }
     var undo: @MainActor () -> Void = {}
 }
@@ -80,7 +84,11 @@ struct MapaView: View {
             at: draggingWindow.location,
             cardFrames: orderedCardFrames,
             tileFrames: tileFrames.map { (id: $0.key, cardId: $0.value.cardId, frame: $0.value.frame) },
-            newWorkspaceFrame: model.query.isEmpty ? newWorkspaceFrame : nil)
+            // No ghost while filtering, and none if its display group
+            // is not on screen (a stale frame must not resolve drops).
+            newWorkspaceFrame: model.query.isEmpty
+                && model.cards.contains { $0.monitorKey == ghostMonitorKey }
+                ? newWorkspaceFrame : nil)
     }
 
     private var dropTarget: MapaDropTarget? {
@@ -89,6 +97,13 @@ struct MapaView: View {
     }
 
     private var isNewWorkspaceDropTarget: Bool { dropDestination == .newWorkspace }
+
+    /// Display group carrying the "+" ghost (the main display; see
+    /// mapaGhostMonitorKey). Falls back to the first card's group when
+    /// monitor info has not loaded, so the ghost still shows once.
+    private var ghostMonitorKey: String? {
+        mapaGhostMonitorKey(monitors: model.monitors) ?? model.cards.first?.monitorKey
+    }
 
     /// Display group whose header the dragged card is over, when it is
     /// not the card's own display: dropping there shows it on that
@@ -150,11 +165,16 @@ struct MapaView: View {
                                         ForEach(group.cards) { card in
                                             cardView(card, selected: model.selectedCard?.id == card.id)
                                         }
+                                        // One ghost, in the main display's
+                                        // group only — never under a non-main
+                                        // group, where it read as creating
+                                        // there while creating on the focused
+                                        // display. Hidden while filtering.
+                                        if model.query.isEmpty, group.monitorKey == ghostMonitorKey {
+                                            ghostCard(monitorKey: group.monitorKey)
+                                        }
                                     }
                                 }
-                            }
-                            if model.query.isEmpty {
-                                ghostCard
                             }
                         }
                         .padding(.bottom, SpacingToken.l)
@@ -202,7 +222,7 @@ struct MapaView: View {
             }
             .frame(maxWidth: 520)
             Button {
-                actions.create()
+                actions.create(model.selectedCard?.monitorKey)
             } label: {
                 Label("New workspace", systemImage: "plus")
             }
@@ -250,7 +270,7 @@ struct MapaView: View {
 
     private func selectionSummary(_ card: MapaWorkspaceCard) -> String {
         let count = card.tiles.reduce(0) { $0 + $1.allMemberIds.count }
-        let windows = "\(count) \(count == 1 ? "window" : "windows")"
+        let windows = pluralizedCount(count, "window")
         guard model.monitors.count > 1, !card.monitorName.isEmpty else {
             return "\(card.displayName) · \(windows)"
         }
@@ -319,9 +339,9 @@ struct MapaView: View {
         }
     }
 
-    private var ghostCard: some View {
+    private func ghostCard(monitorKey: String) -> some View {
         Button {
-            actions.create()
+            actions.create(monitorKey)
         } label: {
             VStack(spacing: SpacingToken.s) {
                 Image(systemName: "plus").font(.title2)
@@ -388,7 +408,7 @@ struct MapaView: View {
             }
             dragChip(
                 title: draggingWindow.tile.tabCount > 1
-                    ? "\(draggingWindow.tile.appName) · \(draggingWindow.tile.tabCount) tabs"
+                    ? "\(draggingWindow.tile.appName) · \(pluralizedCount(draggingWindow.tile.tabCount, "tab"))"
                     : draggingWindow.tile.title,
                 subtitle: isNewWorkspaceDropTarget ? "New workspace · window moves into it"
                     : dropTarget.map { target in
@@ -496,7 +516,7 @@ struct MapaView: View {
             model.select(cardId: card.id)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(workspaceTitle(card.displayName)), \(card.tiles.count) windows\(card.isFocused ? ", current" : "")")
+        .accessibilityLabel("\(workspaceTitle(card.displayName)), \(pluralizedCount(card.tiles.count, "window"))\(card.isFocused ? ", current" : "")")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: "Rename") { beginRename(card) }
         .accessibilityAction(named: "Move earlier") { actions.reorder(card.id, previousCardId(of: card.id)) }
@@ -559,7 +579,7 @@ struct MapaView: View {
                 .help("Show this workspace on a display (⌘⌥arrows, or drag the card onto a display name)")
                 .accessibilityLabel("Show \(card.displayName) on a display, currently \(card.monitorName)")
             }
-            Text("\(card.tiles.reduce(0) { $0 + $1.allMemberIds.count }) windows")
+            Text(pluralizedCount(card.tiles.reduce(0) { $0 + $1.allMemberIds.count }, "window"))
                 .font(.caption).foregroundStyle(.secondary)
             Button {
                 actions.close(card.id)
@@ -677,7 +697,7 @@ struct MapaView: View {
                 HStack(spacing: SpacingToken.xs) {
                     if tile.isFloating { badge("floating") }
                     if tile.isMinimized { badge("minimized") }
-                    if tile.tabCount > 1 { badge("\(tile.tabCount) tabs") }
+                    if tile.tabCount > 1 { badge(pluralizedCount(tile.tabCount, "tab")) }
                 }
                 .lineLimit(1)
             }
@@ -728,7 +748,7 @@ struct MapaView: View {
                     else { return }
                     switch destination {
                         case .newWorkspace:
-                            actions.moveWindowToNewWorkspace(tile.id, tile.tabCount)
+                            actions.moveWindowToNewWorkspace(tile.id, tile.tabCount, ghostMonitorKey)
                         case .workspace(let target):
                             guard target.cardId != card.id || (target.tileId != nil && target.tileId != tile.id)
                             else { return }

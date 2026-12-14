@@ -47,7 +47,7 @@ one. Accessibility is the only permission it needs.
 | Cmd+, | Close the Mapa and open Settings (plain comma still types into the filter) |
 | Cmd+W | Close the Mapa like a window, restoring focus |
 | Cmd-Tab, Cmd+H, Mission Control keys | Close the Mapa and let macOS switch/hide (no focus fight) |
-| Cmd+N | Create an empty workspace |
+| Cmd+N | Create an empty workspace on the selected card's display |
 | Cmd+Backspace (or the ×) | Close the selected workspace; with windows it asks first, and the windows move to the neighbouring workspace |
 | Cmd+Z | Undo the last reorganize action of this Mapa session |
 | Shift+arrows | Reorder the selected workspace |
@@ -67,11 +67,15 @@ The Mapa is also the reorganizer:
   same intent zones as a real window drag: edges split
   left/right/above/below, the centre swaps, the top joins as a tab, and
   dropping on the card itself appends. A tab group moves whole.
-- Drop a window on the dashed "+" ghost card to create a brand-new
-  workspace holding it, on the window's own monitor and project, so it
-  never jumps displays.
-- Drag a card header to reorder spaces; the ghost card (or Cmd+N)
-  creates an empty space. Dragging a card onto a card that lives on
+- The dashed "+" ghost card sits in the main display's group only —
+  never under a non-main display, where it read as creating there.
+  Clicking it creates an empty workspace on the main display;
+  dropping a window on it creates a brand-new workspace holding it on
+  the main display (Option+arrows past the last card keeps the
+  window's own display instead).
+- Drag a card header to reorder spaces; the ghost card creates an
+  empty space on the main display, Cmd+N on the selected card's
+  display. Dragging a card onto a card that lives on
   another display swaps the two workspaces between displays (the
   preview says so before you drop; Cmd+Z swaps back, and a
   force-assigned workspace refuses).

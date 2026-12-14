@@ -175,8 +175,9 @@ final class MapaPanel: NSPanelHud {
                 moveWindow: { [weak self] windowId, tabCount, target in
                     self?.moveMapaWindow(windowId: windowId, tabCount: tabCount, to: target)
                 },
-                moveWindowToNewWorkspace: { [weak self] windowId, tabCount in
-                    self?.moveMapaWindowToNewWorkspace(windowId: windowId, tabCount: tabCount)
+                moveWindowToNewWorkspace: { [weak self] windowId, tabCount, monitorKey in
+                    self?.moveMapaWindowToNewWorkspace(windowId: windowId, tabCount: tabCount,
+                                                       monitorKey: monitorKey)
                 },
                 reorder: { [weak self] cardId, before in
                     self?.reorderMapaWorkspace(cardId: cardId, before: before)
@@ -187,7 +188,7 @@ final class MapaPanel: NSPanelHud {
                 swapMonitor: { [weak self] cardId, targetCardId in
                     self?.swapMapaWorkspace(cardId: cardId, with: targetCardId)
                 },
-                create: { [weak self] in self?.createMapaWorkspace() },
+                create: { [weak self] monitorKey in self?.createMapaWorkspace(monitorKey: monitorKey) },
                 close: { [weak self] cardId in self?.closeMapaWorkspace(cardId: cardId) },
                 undo: { [weak self] in self?.undoLastMapaAction() },
             ),

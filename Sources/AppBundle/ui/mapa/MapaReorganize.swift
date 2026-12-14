@@ -1,4 +1,5 @@
 import AppKit
+import Common
 import Foundation
 
 // MARK: - Pure drop/reorder geometry (schematic miniature, no pixels)
@@ -130,6 +131,13 @@ struct MapaUndoStack<Element> {
 
     mutating func pop() -> Element? { entries.popLast() }
     mutating func clear() { entries.removeAll() }
+}
+
+/// Which display a Mapa create lands on: the ghost passes its own
+/// (main) display explicitly; Cmd+N and the header button pass nothing
+/// and create on the selected card's display.
+func mapaCreateTargetMonitorKey(explicit: String?, selectedCardMonitorKey: String?) -> String? {
+    explicit ?? selectedCardMonitorKey
 }
 
 // MARK: - Panel reorganize actions
@@ -285,11 +293,15 @@ extension MapaPanel {
 
     /// Drop on "+" / Option+arrow past the last card: create a brand-new
     /// workspace and move the window (or its whole tab group) into it.
-    /// The ghost card is global, below every monitor group, so the new
-    /// space inherits the dragged window's project and monitor — the
-    /// window never jumps displays. Selection lands on the new card with
-    /// the moved window Tab-selected.
-    func moveMapaWindowToNewWorkspace(windowId: UInt32, tabCount: Int) {
+    /// Dropping on the ghost creates on the ghost's display (the main
+    /// display), even when the window came from another display;
+    /// Option+arrow passes no display and keeps the window's own.
+    /// Selection lands on the new card with the moved window
+    /// Tab-selected.
+    func moveMapaWindowToNewWorkspace(windowId: UInt32, tabCount: Int, monitorKey: String? = nil) {
+        let targetMonitor = monitorKey.flatMap { key in
+            sortedMonitors.first { mapaMonitorKey($0) == key }
+        }
         var createdName: String?
         performMapaMutation(description: "Moved window to new workspace", onReloaded: { [weak self] in
             guard let self, let createdName else { return }
@@ -301,14 +313,22 @@ extension MapaPanel {
             }
         }) {
             guard let sourceWindow = Window.get(byId: windowId),
-                  let move = mapaMoveWindowToNewWorkspace(sourceWindow: sourceWindow, tabCount: tabCount)
+                  let move = mapaMoveWindowToNewWorkspace(sourceWindow: sourceWindow, tabCount: tabCount,
+                                                          targetMonitor: targetMonitor)
             else { return nil }
             createdName = move.workspaceName
             return move.undoEntry
         }
     }
 
-    func createMapaWorkspace() {
+    /// Cmd+N / header button create on the selected card's display;
+    /// the ghost passes its own (main) display explicitly.
+    func createMapaWorkspace(monitorKey: String? = nil) {
+        let key = mapaCreateTargetMonitorKey(explicit: monitorKey,
+                                             selectedCardMonitorKey: model.selectedCard?.monitorKey)
+        let targetMonitor = key.flatMap { key in
+            sortedMonitors.first { mapaMonitorKey($0) == key }
+        } ?? focus.workspace.workspaceMonitor
         let existingIds = Set(model.cards.map(\.id))
         var createdName: String?
         performMapaMutation(description: "Created workspace", onReloaded: { [weak self] in
@@ -323,7 +343,7 @@ extension MapaPanel {
         }) {
             let workspace = getOrCreateAdjacentBlankWorkspace(
                 projectId: workspaceProjectDefaultId,
-                monitor: focus.workspace.workspaceMonitor)
+                monitor: targetMonitor)
             let name = workspace.name
             createdName = name
             let wasExisting = existingIds.contains(name)
@@ -345,7 +365,7 @@ extension MapaPanel {
         guard let card = model.cards.first(where: { $0.id == cardId }) else { return }
         if !card.tiles.isEmpty, model.confirmCloseCardId != cardId {
             model.confirmCloseCardId = cardId
-            model.statusMessage = "Close \(card.displayName)? Its \(card.tiles.count) window(s) move to the neighboring workspace. Press ⌘⌫ or Enter to confirm, Esc to cancel."
+            model.statusMessage = "Close \(card.displayName)? Its \(pluralizedCount(card.tiles.count, "window")) \(card.tiles.count == 1 ? "moves" : "move") to the neighboring workspace. Press ⌘⌫ or Enter to confirm, Esc to cancel."
             return
         }
         model.confirmCloseCardId = nil
@@ -444,13 +464,17 @@ struct MapaNewWorkspaceMove {
 
 /// Creates a genuinely new workspace — never the retained empty slot, so
 /// dropping on "+" cannot land in a space that already had a card — on
-/// the source window's monitor and project, and moves the window (or its
-/// whole tab group; floating windows stay floating) into it. Undo moves
+/// `targetMonitor` (the ghost's display; the source window's monitor
+/// when nil, as Option+arrow passes) and the source project, and moves
+/// the window (or its whole tab group; floating windows stay floating)
+/// into it. Force-assignment is respected by the automatic naming,
+/// which skips names assigned to another display. Undo moves
 /// the window back to its original parent/workspace and removes the
 /// created workspace, but only once it is empty again: if other windows
 /// joined it in the meantime it stays, rather than evicting them.
 @MainActor
-func mapaMoveWindowToNewWorkspace(sourceWindow: Window, tabCount: Int) -> MapaNewWorkspaceMove? {
+func mapaMoveWindowToNewWorkspace(sourceWindow: Window, tabCount: Int,
+                                  targetMonitor: Monitor? = nil) -> MapaNewWorkspaceMove? {
     let subject: WindowDragSubject = tabCount > 1 ? .group : .window
     let sourceNode = dragSubjectNode(for: sourceWindow, subject: subject)
     guard let sourceWorkspace = sourceNode.nodeWorkspace else { return nil }
@@ -461,7 +485,7 @@ func mapaMoveWindowToNewWorkspace(sourceWindow: Window, tabCount: Int) -> MapaNe
     syncClosedWindowsCacheToCurrentWorld()
     suppressPostDragAxObserverEvents(for: sourceNode.allLeafWindowsRecursive.map(\.windowId))
     let workspace = createBlankWorkspace(projectId: sourceWorkspace.projectId,
-                                         monitor: sourceWorkspace.workspaceMonitor)
+                                         monitor: targetMonitor ?? sourceWorkspace.workspaceMonitor)
     let createdName = workspace.name
     applyWorkspaceAppendMove(sourceNode: sourceNode, sourceWindow: sourceWindow,
                               targetWorkspace: workspace)

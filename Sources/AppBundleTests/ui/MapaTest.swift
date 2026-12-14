@@ -1,5 +1,6 @@
 @testable import AppBundle
 import AppKit
+import Common
 import XCTest
 
 @MainActor
@@ -282,6 +283,41 @@ final class MapaTest: XCTestCase {
                                                newWorkspaceFrame: nil))
     }
 
+    func testGhostSitsInMainDisplayGroupOnly() {
+        func monitor(_ key: String, main: Bool) -> MapaMonitorInfo {
+            MapaMonitorInfo(key: key, name: key, frame: .zero, isMain: main)
+        }
+        // Main + external: ghost in main's group, never the external's.
+        XCTAssertEqual(mapaGhostMonitorKey(monitors: [monitor("0,0", main: true),
+                                                      monitor("1512,0", main: false)]), "0,0")
+        // External is main (clamshell / main moved): ghost follows main.
+        XCTAssertEqual(mapaGhostMonitorKey(monitors: [monitor("0,0", main: false),
+                                                      monitor("1512,0", main: true)]), "1512,0")
+        // Single display: its own ghost group.
+        XCTAssertEqual(mapaGhostMonitorKey(monitors: [monitor("0,0", main: true)]), "0,0")
+        XCTAssertEqual(mapaGhostMonitorKey(monitors: [monitor("0,0", main: false)]), "0,0")
+        XCTAssertNil(mapaGhostMonitorKey(monitors: []))
+    }
+
+    func testCreateTargetDisplaySelection() {
+        // Ghost click passes its (main) display explicitly and wins.
+        XCTAssertEqual(mapaCreateTargetMonitorKey(explicit: "0,0", selectedCardMonitorKey: "1512,0"), "0,0")
+        // Cmd+N / header button: selected card's display.
+        XCTAssertEqual(mapaCreateTargetMonitorKey(explicit: nil, selectedCardMonitorKey: "1512,0"), "1512,0")
+        XCTAssertNil(mapaCreateTargetMonitorKey(explicit: nil, selectedCardMonitorKey: nil))
+    }
+
+    func testPluralizedCountSingularAtOne() {
+        XCTAssertEqual(pluralizedCount(1, "window"), "1 window")
+        XCTAssertEqual(pluralizedCount(0, "window"), "0 windows")
+        XCTAssertEqual(pluralizedCount(2, "window"), "2 windows")
+        XCTAssertEqual(pluralizedCount(1, "tab"), "1 tab")
+        XCTAssertEqual(pluralizedCount(3, "tab"), "3 tabs")
+        XCTAssertEqual(pluralizedCount(1, "workspace"), "1 workspace")
+        XCTAssertEqual(pluralizedCount(5, "workspace"), "5 workspaces")
+        XCTAssertEqual(pluralizedCount(1, "app"), "1 app")
+    }
+
     func testOptionArrowPastLastCardCreatesWorkspace() {
         // 7 cards, 3 columns: rows [0,1,2] [3,4,5] [6]
         XCTAssertTrue(mapaOptionArrowCreatesWorkspace(current: 6, dx: 1, dy: 0, count: 7, columns: 3))
@@ -416,6 +452,40 @@ final class MapaNewWorkspaceTest: WorkspaceTestCase {
         XCTAssertNil(Workspace.existing(byName: move.workspaceName),
                      "undo removes the created workspace once empty")
         XCTAssertEqual(sibling.nodeWorkspace?.name, source.name)
+    }
+
+    func testDropOnGhostCreatesOnGhostDisplay() throws {
+        // Window lives on the external display; the ghost sits in the
+        // main group, so the new workspace is created on main.
+        let main = TestMonitor(monitorAppKitNsScreenScreensId: 1, name: "Main",
+                               rect: Rect(topLeftX: 0, topLeftY: 0, width: 1512, height: 982),
+                               visibleRect: Rect(topLeftX: 0, topLeftY: 38, width: 1512, height: 944),
+                               isMain: true)
+        let external = TestMonitor(monitorAppKitNsScreenScreensId: 2, name: "External",
+                                   rect: Rect(topLeftX: 1512, topLeftY: 0, width: 2560, height: 1440),
+                                   visibleRect: Rect(topLeftX: 1512, topLeftY: 25, width: 2560, height: 1415),
+                                   isMain: false)
+        setMonitorsForTests([main, external])
+        let source = Workspace.get(byName: "mapa-ghost-source")
+        source.assignProject(workspaceProjectDefaultId)
+        XCTAssertTrue(external.setActiveWorkspace(source))
+        let mainSpace = Workspace.get(byName: "mapa-ghost-main")
+        XCTAssertTrue(main.setActiveWorkspace(mainSpace))
+        let moved = TestWindow.new(id: 7104, parent: source.rootTilingContainer)
+        _ = source.focusWorkspace()
+
+        let move = try XCTUnwrap(mapaMoveWindowToNewWorkspace(sourceWindow: moved, tabCount: 1,
+                                                              targetMonitor: main))
+        let created = try XCTUnwrap(Workspace.existing(byName: move.workspaceName))
+        XCTAssertEqual(moved.nodeWorkspace?.name, move.workspaceName)
+        XCTAssertEqual(created.workspaceMonitor.rect.topLeftCorner, main.rect.topLeftCorner,
+                       "drop on the ghost inherits the ghost's (main) display")
+        XCTAssertTrue(main.activeWorkspace === mainSpace, "creating does not switch the main display")
+        XCTAssertTrue(external.activeWorkspace === source, "source display keeps its workspace")
+
+        XCTAssertTrue(move.undoEntry.undo())
+        XCTAssertEqual(moved.nodeWorkspace?.name, source.name, "Cmd+Z returns the window across displays")
+        XCTAssertNil(Workspace.existing(byName: move.workspaceName))
     }
 
     func testUndoKeepsCreatedWorkspaceWhenAnotherWindowJoined() throws {

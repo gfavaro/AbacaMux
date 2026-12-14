@@ -118,7 +118,16 @@ struct MapaMonitorInfo: Identifiable, Equatable {
     let key: String
     let name: String
     let frame: CGRect
+    var isMain: Bool = false
     var id: String { key }
+}
+
+/// The one display group that carries the "+" New workspace ghost: the
+/// main display's group, always (Gabriel: "main sempre"). Non-main
+/// groups never get a ghost; when an external display is main, the
+/// ghost is there, and a single display is its own ghost group.
+func mapaGhostMonitorKey(monitors: [MapaMonitorInfo]) -> String? {
+    monitors.first(where: \.isMain)?.key ?? monitors.first?.key
 }
 
 /// How much text a schematic window rectangle can carry. Pure geometry:
