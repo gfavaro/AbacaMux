@@ -96,6 +96,23 @@ func mapaReorderTarget(at point: CGPoint,
     return (hit.id, point.x > hit.frame.midX)
 }
 
+/// Dragging a card onto a card that lives on another display swaps
+/// the two workspaces between displays (the target card is occupied,
+/// so "show mine there" would hide it; a swap keeps both showing).
+/// Same-display card drops keep the reorder behavior, and dropping on
+/// a display header still means plain show-there.
+func mapaCardSwapTarget(at point: CGPoint,
+                        cardFrames: [(id: String, frame: CGRect)],
+                        cards: [MapaWorkspaceCard],
+                        draggingId: String) -> String? {
+    guard let dragging = cards.first(where: { $0.id == draggingId }),
+          let hit = cardFrames.first(where: { $0.id != draggingId && $0.frame.contains(point) }),
+          let target = cards.first(where: { $0.id == hit.id }),
+          target.monitorKey != dragging.monitorKey
+    else { return nil }
+    return target.id
+}
+
 /// Session undo: last-in-first-out, capped, cleared when the Mapa closes.
 struct MapaUndoStack<Element> {
     private(set) var entries: [Element] = []
@@ -153,6 +170,11 @@ extension MapaPanel {
                 model.statusMessage = failure
             }
             await reloadCards(selecting: selectedBefore)
+            // The light session schedules a full post-refresh that can
+            // relayout (normalize containers, park/reveal) after this
+            // reload; one settled reload keeps the cards truthful
+            // without reopening the Mapa.
+            scheduleSettledReload()
             onReloaded()
         }
     }
@@ -169,9 +191,10 @@ extension MapaPanel {
         } else {
             model.selection = min(model.selection, max(0, model.filteredCards.count - 1))
         }
-        if let tileBefore, model.selectedCard?.tiles.contains(where: { $0.id == tileBefore }) == true {
+        if let tileBefore,
+           model.selectedCard?.tiles.contains(where: { $0.allMemberIds.contains(tileBefore) }) == true {
             model.selectedTileId = tileBefore
-        } else if model.selectedCard?.tiles.contains(where: { $0.id == tileBefore }) != true {
+        } else {
             model.selectedTileId = nil
         }
     }
@@ -191,6 +214,7 @@ extension MapaPanel {
             }
             model.statusMessage = landed ? "Undid: \(entry.description)" : "Could not undo: \(entry.description)"
             await reloadCards(selecting: selectedBefore)
+            scheduleSettledReload()
         }
     }
 
@@ -199,57 +223,34 @@ extension MapaPanel {
     /// carry their whole group; floating windows stay floating.
     func moveMapaWindow(windowId: UInt32, tabCount: Int, to target: MapaDropTarget) {
         performMapaMutation(description: "Moved window to \(target.cardId)", selectCardId: target.cardId) {
-            guard let sourceWindow = Window.get(byId: windowId),
-                  let targetWorkspace = Workspace.existing(byName: target.cardId)
+            guard let sourceWindow = Window.get(byId: windowId) else { return nil }
+            return mapaMoveWindow(sourceWindow: sourceWindow, tabCount: tabCount, to: target)
+        }
+    }
+
+    /// Drag a card onto a card on another display: swap the two
+    /// workspaces between displays. Force-assigned workspaces refuse
+    /// with a status line and no changes; Cmd+Z swaps back.
+    func swapMapaWorkspace(cardId: String, with targetCardId: String) {
+        let name = model.cards.first(where: { $0.id == cardId })?.displayName ?? cardId
+        let targetName = model.cards.first(where: { $0.id == targetCardId })?.displayName ?? targetCardId
+        performMapaMutation(description: "Swapped \(name) and \(targetName) between displays",
+                            selectCardId: cardId) { [weak self] in
+            guard let workspace = Workspace.existing(byName: cardId),
+                  let target = Workspace.existing(byName: targetCardId)
             else { return nil }
-            let subject: WindowDragSubject = tabCount > 1 ? .group : .window
-            let sourceNode = dragSubjectNode(for: sourceWindow, subject: subject)
-            let sourceWorkspaceName = sourceNode.nodeWorkspace?.name
-            let originalParent = sourceNode.parent
-            let originalIndex = sourceNode.ownIndex ?? INDEX_BIND_LAST
-            guard sourceWorkspaceName != nil else { return nil }
-            syncClosedWindowsCacheToCurrentWorld()
-            suppressPostDragAxObserverEvents(for: sourceNode.allLeafWindowsRecursive.map(\.windowId))
-            let applied: Bool
-            if sourceWindow.isFloating || target.tileId == nil || target.zone == nil {
-                applyWorkspaceAppendMove(sourceNode: sourceNode, sourceWindow: sourceWindow,
-                                          targetWorkspace: targetWorkspace)
-                applied = true
-            } else if let tileId = target.tileId, let targetWindow = Window.get(byId: tileId),
-                      targetWindow !== sourceWindow {
-                applied = switch target.zone {
-                    case .left, .right, .top, .bottom:
-                        target.zone?.stackSplitPosition.map {
-                            applyWindowStackSplitDragIntent(sourceWindow: sourceWindow, sourceSubject: subject,
-                                                            targetWindow: targetWindow, position: $0)
-                        } ?? false
-                    case .middle:
-                        applyWindowSwapDragIntent(sourceWindow: sourceWindow, sourceSubject: subject,
-                                                  targetWindow: targetWindow)
-                    case .tab:
-                        subject == .window
-                            ? { createOrAppendWindowTabStack(sourceWindow: sourceWindow, onto: targetWindow); return true }()
-                            : false
-                    case nil:
-                        false
-                }
-            } else {
-                applied = false
-            }
-            guard applied else { return nil }
-            return MapaUndoEntry(description: "move window back to \(sourceWorkspaceName ?? "its workspace")") {
-                guard let window = Window.get(byId: windowId) else { return false }
-                let node = dragSubjectNode(for: window, subject: subject)
-                syncClosedWindowsCacheToCurrentWorld()
-                suppressPostDragAxObserverEvents(for: node.allLeafWindowsRecursive.map(\.windowId))
-                if let originalParent, originalParent.nodeWorkspace != nil {
-                    node.bind(to: originalParent, adaptiveWeight: WEIGHT_AUTO, index: originalIndex)
-                } else if let sourceWorkspaceName, let workspace = Workspace.existing(byName: sourceWorkspaceName) {
-                    applyWorkspaceAppendMove(sourceNode: node, sourceWindow: window, targetWorkspace: workspace)
-                } else {
-                    return false
-                }
-                return true
+            switch mapaSwapWorkspacesBetweenMonitors(workspace, target) {
+                case .swapped(let entry):
+                    return entry
+                case .sameMonitor:
+                    self?.model.statusMessage = "\(name) and \(targetName) are already on the same display."
+                    return nil
+                case .refusedForceAssigned(let assignedName):
+                    self?.model.statusMessage = "A workspace assigned to \(assignedName) in Settings stays there, so the swap did not happen."
+                    return nil
+                case .unavailable:
+                    self?.model.statusMessage = "Could not swap \(name) and \(targetName) between displays."
+                    return nil
             }
         }
     }
@@ -557,4 +558,180 @@ func mapaShowWorkspaceOnMonitor(_ workspace: Workspace, target: Monitor) -> Mapa
         return !workspace.isVisible
     }
     return .assigned(entry)
+}
+
+// MARK: - Window move (every drop intent)
+
+/// Applies one Mapa window drop and returns its session undo. Zones on
+/// a target tile split / swap / tab-join; anything else appends.
+/// Audit fixes baked in here:
+/// - Undo restores BOTH sides. The old undo only bound the dragged
+///   window back, so undoing a centre swap left the other window in
+///   the dragged window's old slot and both windows in one workspace.
+/// - A drop never switches the visible workspace behind the Mapa.
+///   Split/swap/tab used to `focusWindow()` the moved window, which
+///   activates its (possibly hidden) target workspace; append did not.
+///   Focus returns to the workspace that had it, unless the drop was
+///   inside that workspace.
+/// - Success is verified by membership, not by the focus result: a
+///   move that landed but could not focus used to report failure and
+///   record no undo.
+/// - Floating windows, whole tab groups dropped on the tab zone, and
+///   drops onto a minimized tile append to the workspace instead of
+///   silently doing nothing (the preview says "Move here" for these).
+@MainActor
+func mapaMoveWindow(sourceWindow: Window, tabCount: Int, to target: MapaDropTarget) -> MapaUndoEntry? {
+    guard let targetWorkspace = Workspace.existing(byName: target.cardId) else { return nil }
+    let subject: WindowDragSubject = tabCount > 1 ? .group : .window
+    let sourceNode = dragSubjectNode(for: sourceWindow, subject: subject)
+    guard let sourceWorkspaceName = sourceNode.nodeWorkspace?.name else { return nil }
+    let sourceParent = sourceNode.parent
+    let sourceIndex = sourceNode.ownIndex ?? INDEX_BIND_LAST
+    let targetWindow = target.tileId.flatMap { Window.get(byId: $0) }
+    let targetNode = targetWindow.map {
+        dragSubjectNode(for: $0, subject: ($0.parent as? TilingContainer)?.layout == .tabGroup ? .group : .window)
+    }
+    let targetParent = targetNode?.parent
+    let targetIndex = targetNode?.ownIndex ?? INDEX_BIND_LAST
+    let targetWorkspaceName = targetNode?.nodeWorkspace?.name
+    let focusedWorkspaceBefore = focus.workspace
+    syncClosedWindowsCacheToCurrentWorld()
+    suppressPostDragAxObserverEvents(for: sourceNode.allLeafWindowsRecursive.map(\.windowId))
+
+    let appendOnly = sourceWindow.isFloating || target.tileId == nil || target.zone == nil
+        || targetWindow == nil || targetWindow === sourceWindow
+        || targetWindow?.parent is MacosMinimizedWindowsContainer
+        || (subject == .group && target.zone == .tab)
+    if appendOnly {
+        applyWorkspaceAppendMove(sourceNode: sourceNode, sourceWindow: sourceWindow,
+                                  targetWorkspace: targetWorkspace)
+    } else if let targetWindow, let zone = target.zone {
+        switch zone {
+            case .left, .right, .top, .bottom:
+                if let position = zone.stackSplitPosition {
+                    _ = applyWindowStackSplitDragIntent(sourceWindow: sourceWindow, sourceSubject: subject,
+                                                        targetWindow: targetWindow, position: position)
+                }
+            case .middle:
+                _ = applyWindowSwapDragIntent(sourceWindow: sourceWindow, sourceSubject: subject,
+                                              targetWindow: targetWindow)
+            case .tab:
+                createOrAppendWindowTabStack(sourceWindow: sourceWindow, onto: targetWindow)
+        }
+    }
+    // Verified by where the window ended up, not by focus side effects.
+    guard sourceNode.nodeWorkspace === targetWorkspace
+        || (target.zone == .middle && sourceNode.nodeWorkspace?.name == targetWorkspaceName)
+    else { return nil }
+    if focus.workspace !== focusedWorkspaceBefore,
+       focusedWorkspaceBefore.name != target.cardId {
+        _ = focusedWorkspaceBefore.focusWorkspace()
+    }
+    let windowId = sourceWindow.windowId
+    let targetWindowId = targetWindow?.windowId
+    return MapaUndoEntry(description: "move window back to \(sourceWorkspaceName)") {
+        guard let window = Window.get(byId: windowId) else { return false }
+        let node = dragSubjectNode(for: window, subject: subject)
+        syncClosedWindowsCacheToCurrentWorld()
+        suppressPostDragAxObserverEvents(for: node.allLeafWindowsRecursive.map(\.windowId))
+        // Restore the target side first (swap/tab/split displaced it),
+        // then the dragged node, so indices land as they were.
+        if let targetWindowId, targetWindowId != windowId,
+           let displaced = Window.get(byId: targetWindowId),
+           let targetParent, targetParent.nodeWorkspace != nil,
+           displaced.parent !== targetParent || displaced.ownIndex != targetIndex {
+            let displacedNode = dragSubjectNode(
+                for: displaced,
+                subject: (displaced.parent as? TilingContainer)?.layout == .tabGroup ? .group : .window)
+            if displacedNode !== node {
+                displacedNode.bind(to: targetParent, adaptiveWeight: WEIGHT_AUTO, index: targetIndex)
+            }
+        }
+        if let sourceParent, sourceParent.nodeWorkspace != nil {
+            node.bind(to: sourceParent, adaptiveWeight: WEIGHT_AUTO, index: sourceIndex)
+        } else if let workspace = Workspace.existing(byName: sourceWorkspaceName) {
+            applyWorkspaceAppendMove(sourceNode: node, sourceWindow: window, targetWorkspace: workspace)
+        } else {
+            return false
+        }
+        return node.nodeWorkspace?.name == sourceWorkspaceName
+    }
+}
+
+// MARK: - Swap two workspaces between displays (card onto card)
+
+enum MapaMonitorSwapOutcome {
+    case swapped(MapaUndoEntry)
+    case sameMonitor
+    case refusedForceAssigned(String)
+    case unavailable
+}
+
+/// Exchanges the display slots of two workspaces: each ends up where
+/// the other was — visible on the other's display, or hidden
+/// preferring it. Both-visible uses the move-workspace-to-monitor
+/// --swap primitive (rollback on failure, sticky windows stay on
+/// their display); hidden/visible shows the hidden one and hides the
+/// other. A force assignment on either side refuses before anything
+/// changes. Undo swaps back and restores the exact preferences.
+@MainActor
+func mapaSwapWorkspacesBetweenMonitors(_ first: Workspace, _ second: Workspace) -> MapaMonitorSwapOutcome {
+    let firstMonitor = first.workspaceMonitor
+    let secondMonitor = second.workspaceMonitor
+    guard firstMonitor.rect.topLeftCorner != secondMonitor.rect.topLeftCorner else {
+        return .sameMonitor
+    }
+    if isAssignedElsewhere(first.name, than: secondMonitor) {
+        return .refusedForceAssigned(first.forceAssignedMonitor?.name ?? "another display")
+    }
+    if isAssignedElsewhere(second.name, than: firstMonitor) {
+        return .refusedForceAssigned(second.forceAssignedMonitor?.name ?? "another display")
+    }
+    let firstName = first.name
+    let secondName = second.name
+    let firstPreferred = first.preferredMonitorPoint
+    let secondPreferred = second.preferredMonitorPoint
+    guard performMapaMonitorSlotSwap(first, second) else { return .unavailable }
+    let entry = MapaUndoEntry(
+        description: "swap \(workspaceDisplayName(firstName)) and \(workspaceDisplayName(secondName)) back",
+    ) {
+        guard let first = Workspace.existing(byName: firstName),
+              let second = Workspace.existing(byName: secondName),
+              performMapaMonitorSlotSwap(first, second)
+        else { return false }
+        first.preferredMonitorPoint = firstPreferred
+        second.preferredMonitorPoint = secondPreferred
+        return true
+    }
+    return .swapped(entry)
+}
+
+/// One slot exchange; its own inverse, so undo is the same operation.
+/// Callers check force assignments first.
+@MainActor
+private func performMapaMonitorSlotSwap(_ first: Workspace, _ second: Workspace) -> Bool {
+    let firstMonitor = first.workspaceMonitor
+    let secondMonitor = second.workspaceMonitor
+    guard firstMonitor.rect.topLeftCorner != secondMonitor.rect.topLeftCorner else { return false }
+    switch (first.isVisible, second.isVisible) {
+        case (true, true):
+            return activateWorkspaceOnMonitorPreservingSourceViewport(
+                first, targetMonitor: secondMonitor, swapDisplaced: true)
+                && first.visibleMonitor?.rect.topLeftCorner == secondMonitor.rect.topLeftCorner
+                && second.visibleMonitor?.rect.topLeftCorner == firstMonitor.rect.topLeftCorner
+        case (false, true):
+            guard activateWorkspaceOnMonitorPreservingSourceViewport(first, targetMonitor: secondMonitor)
+            else { return false }
+            second.preferredMonitorPoint = firstMonitor.rect.topLeftCorner
+            return first.isVisible && !second.isVisible
+        case (true, false):
+            guard activateWorkspaceOnMonitorPreservingSourceViewport(second, targetMonitor: firstMonitor)
+            else { return false }
+            first.preferredMonitorPoint = secondMonitor.rect.topLeftCorner
+            return second.isVisible && !first.isVisible
+        case (false, false):
+            first.preferredMonitorPoint = secondMonitor.rect.topLeftCorner
+            second.preferredMonitorPoint = firstMonitor.rect.topLeftCorner
+            return true
+    }
 }

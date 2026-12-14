@@ -18,6 +18,86 @@ struct MapaWindowTile: Identifiable {
     let isMinimized: Bool
     /// >1 when the window sits in a tab group of that many tabs.
     let tabCount: Int
+    /// Every window this tile stands for: a tab group is ONE tile (its
+    /// windows share one frame, so one tile per window drew their titles
+    /// on top of each other), and Tab cycling / search / Enter still
+    /// reach each member by id. Empty means just `id`.
+    var memberIds: [UInt32] = []
+    /// Member titles parallel to `memberIds`, for filter and the
+    /// selection bar; the tile itself draws only `title`.
+    var memberTitles: [String] = []
+
+    var allMemberIds: [UInt32] { memberIds.isEmpty ? [id] : memberIds }
+
+    /// This tile as a specific member (Enter / selection bar target).
+    func asMember(_ memberId: UInt32) -> MapaWindowTile {
+        guard memberId != id, let index = memberIds.firstIndex(of: memberId) else { return self }
+        return MapaWindowTile(id: memberId,
+                              title: memberTitles.indices.contains(index) ? memberTitles[index] : title,
+                              appName: appName, icon: icon, unitFrame: unitFrame,
+                              isFocused: isFocused, isFloating: isFloating,
+                              isMinimized: isMinimized, tabCount: tabCount,
+                              memberIds: memberIds, memberTitles: memberTitles)
+    }
+
+    var searchText: String {
+        ([appName, title] + memberTitles).joined(separator: " ").lowercased()
+    }
+}
+
+/// Tile frames as actually drawn in a card, guaranteed non-overlapping
+/// for tiled windows. Saved preview frames go stale exactly when the
+/// Mapa reorganizes: a window moved into a hidden workspace keeps the
+/// geometry it had where it came from, and the windows already there
+/// keep theirs, so trusting both drew titles on top of each other.
+/// When the tiled frames are missing or overlap, the card falls back
+/// to an equal grid in tree order — membership and order stay truthful
+/// even when exact geometry is not known yet. Floating windows keep
+/// their real frame (overlap is their nature), nudged only when they
+/// would exactly cover another tile.
+func mapaResolvedUnitFrames(_ tiles: [MapaWindowTile]) -> [CGRect] {
+    func valid(_ frame: CGRect?) -> CGRect? {
+        guard let frame, frame.width > 0.01, frame.height > 0.01,
+              [frame.minX, frame.minY, frame.width, frame.height].allSatisfy(\.isFinite)
+        else { return nil }
+        if CGRect(x: 0, y: 0, width: 1, height: 1).contains(frame) { return frame }
+        let clamped = frame.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        return clamped.width > 0.01 && clamped.height > 0.01 ? clamped : nil
+    }
+    var resolved = [CGRect?](repeating: nil, count: tiles.count)
+    let tiled = tiles.indices.filter { !tiles[$0].isFloating }
+    let tiledFrames = tiled.map { valid(tiles[$0].unitFrame) }
+    let tiledOverlap = tiledFrames.indices.contains { i in
+            tiledFrames.indices.contains { j in
+                guard j > i, let a = tiledFrames[i], let b = tiledFrames[j] else { return false }
+                let overlap = a.intersection(b)
+                return !overlap.isNull && overlap.width * overlap.height > 0.001
+            }
+        }
+    if !tiled.isEmpty, tiledFrames.allSatisfy({ $0 != nil }), !tiledOverlap {
+        for (index, frame) in zip(tiled, tiledFrames) { resolved[index] = frame }
+    } else {
+        for (index, frame) in zip(tiled, mapaFallbackUnitFrames(count: tiled.count)) {
+            resolved[index] = frame
+        }
+    }
+    let floating = tiles.indices.filter { tiles[$0].isFloating }
+    for (offset, index) in floating.enumerated() {
+        var frame = valid(tiles[index].unitFrame)
+            ?? CGRect(x: 0.62, y: 0.62, width: 0.34, height: 0.34)
+        // Exact cover (stale preview identical to another tile) reads as
+        // one window with two titles; cascade it visibly instead.
+        var nudges = 0
+        while resolved.compactMap({ $0 }).contains(where: { abs($0.minX - frame.minX) < 0.005 && abs($0.minY - frame.minY) < 0.005 && abs($0.width - frame.width) < 0.005 && abs($0.height - frame.height) < 0.005 }),
+              nudges < 6 {
+            frame.origin.x = min(0.95 - frame.width, frame.minX + 0.03)
+            frame.origin.y = min(0.95 - frame.height, frame.minY + 0.03)
+            nudges += 1
+        }
+        _ = offset
+        resolved[index] = frame
+    }
+    return resolved.map { $0 ?? CGRect(x: 0, y: 0, width: 1, height: 1) }
 }
 
 struct MapaWorkspaceCard: Identifiable {
@@ -131,7 +211,7 @@ func mapaFilterCards(_ cards: [MapaWorkspaceCard], query: String) -> [MapaWorksp
             return true
         }
         return card.tiles.contains { tile in
-            mapaFuzzyScore(needle, in: "\(tile.appName) \(tile.title)".lowercased()) != nil
+            mapaFuzzyScore(needle, in: tile.searchText) != nil
         }
     }
 }
@@ -142,8 +222,16 @@ func mapaBestMatchingTile(in card: MapaWorkspaceCard, query: String) -> MapaWind
     let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
     guard !needle.isEmpty else { return nil }
     return card.tiles
-        .compactMap { tile in
-            mapaFuzzyScore(needle, in: "\(tile.appName) \(tile.title)".lowercased()).map { (tile, $0) }
+        .compactMap { tile -> (MapaWindowTile, Int)? in
+            // A tab-group member can be the match: Enter lands on that
+            // member, not just the tile's representative window.
+            let memberMatches = zip(tile.allMemberIds, tile.memberTitles.isEmpty ? [tile.title] : tile.memberTitles)
+                .compactMap { memberId, title in
+                    mapaFuzzyScore(needle, in: "\(tile.appName) \(title)".lowercased())
+                        .map { (tile.asMember(memberId), $0) }
+                }
+            if let best = memberMatches.max(by: { $0.1 < $1.1 }) { return best }
+            return mapaFuzzyScore(needle, in: tile.searchText).map { (tile, $0) }
         }
         .max { $0.1 < $1.1 }?.0
 }
@@ -235,8 +323,9 @@ final class MapaModel {
     /// to the workspace itself).
     var enterTile: MapaWindowTile? {
         guard let card = selectedCard else { return nil }
-        if let selectedTileId, let tile = card.tiles.first(where: { $0.id == selectedTileId }) {
-            return tile
+        if let selectedTileId,
+           let tile = card.tiles.first(where: { $0.allMemberIds.contains(selectedTileId) }) {
+            return tile.asMember(selectedTileId)
         }
         return mapaBestMatchingTile(in: card, query: query)
     }
@@ -249,16 +338,17 @@ final class MapaModel {
 
     func cycleTile(backwards: Bool) {
         guard let card = selectedCard, !card.tiles.isEmpty else { return }
-        guard let selectedTileId,
-              let index = card.tiles.firstIndex(where: { $0.id == selectedTileId })
-        else {
-            self.selectedTileId = backwards ? card.tiles.last?.id : card.tiles.first?.id
+        // Cycle every window, including tab-group members behind their
+        // single tile, so collapsing the tile hides nobody from Tab.
+        let members = card.tiles.flatMap(\.allMemberIds)
+        guard let selectedTileId, let index = members.firstIndex(of: selectedTileId) else {
+            self.selectedTileId = backwards ? members.last : members.first
             return
         }
         let next = backwards
-            ? (index - 1 + card.tiles.count) % card.tiles.count
-            : (index + 1) % card.tiles.count
-        self.selectedTileId = card.tiles[next].id
+            ? (index - 1 + members.count) % members.count
+            : (index + 1) % members.count
+        self.selectedTileId = members[next]
     }
 
     func select(cardId: String) {

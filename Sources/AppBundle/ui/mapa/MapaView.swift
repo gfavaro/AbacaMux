@@ -13,6 +13,7 @@ struct MapaActions {
     var moveWindowToNewWorkspace: @MainActor (UInt32, Int) -> Void = { _, _ in }
     var reorder: @MainActor (String, String?) -> Void = { _, _ in }
     var assignMonitor: @MainActor (String, String) -> Void = { _, _ in }
+    var swapMonitor: @MainActor (String, String) -> Void = { _, _ in }
     var create: @MainActor () -> Void = {}
     var close: @MainActor (String) -> Void = { _ in }
     var undo: @MainActor () -> Void = {}
@@ -102,7 +103,20 @@ struct MapaView: View {
         }
     }
 
+    /// Card on another display under the dragged card: dropping swaps
+    /// the two workspaces between displays instead of reordering.
+    private var cardSwapTarget: MapaWorkspaceCard? {
+        guard let draggingCard,
+              let targetId = mapaCardSwapTarget(at: draggingCard.location,
+                                                cardFrames: orderedCardFrames,
+                                                cards: model.cards,
+                                                draggingId: draggingCard.cardId)
+        else { return nil }
+        return model.cards.first { $0.id == targetId }
+    }
+
     private var reorderTarget: (targetId: String, placeAfter: Bool)? {
+        if cardSwapTarget != nil { return nil }
         guard let draggingCard else { return nil }
         return mapaReorderTarget(at: draggingCard.location,
                                  cardFrames: orderedCardFrames,
@@ -202,7 +216,7 @@ struct MapaView: View {
                 .help("Undo \(undoDescription) (⌘Z)")
             }
             Spacer()
-            Text("←→↑↓ select · ↩ open · tab window · ⌘R rename · drag reorganizes (onto + = new, onto display name = show there) · ⇧←→ reorder · ⌥←→ move window · ⌘⌥←→ show on display · ⌘N new · ⌘⌫ close · ⌘Z undo · esc")
+            Text("←→↑↓ select · ↩ open · tab window · ⌘R rename · drag reorganizes (onto + = new, onto display name = show there, onto a card on another display = swap displays) · ⇧←→ reorder · ⌥←→ move window · ⌘⌥←→ show on display · ⌘N new · ⌘⌫ close · ⌘Z undo · esc")
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
     }
@@ -235,7 +249,8 @@ struct MapaView: View {
     }
 
     private func selectionSummary(_ card: MapaWorkspaceCard) -> String {
-        let windows = "\(card.tiles.count) \(card.tiles.count == 1 ? "window" : "windows")"
+        let count = card.tiles.reduce(0) { $0 + $1.allMemberIds.count }
+        let windows = "\(count) \(count == 1 ? "window" : "windows")"
         guard model.monitors.count > 1, !card.monitorName.isEmpty else {
             return "\(card.displayName) · \(windows)"
         }
@@ -378,13 +393,23 @@ struct MapaView: View {
                 subtitle: isNewWorkspaceDropTarget ? "New workspace · window moves into it"
                     : dropTarget.map { target in
                         let name = model.cards.first(where: { $0.id == target.cardId })?.displayName ?? target.cardId
-                        return "\(target.label) · \(name)"
+                        let targetTile = model.cards.first(where: { $0.id == target.cardId })?
+                            .tiles.first(where: { $0.allMemberIds.contains(target.tileId ?? 0) })
+                        let appendsOnly = draggingWindow.tile.isFloating
+                            || (draggingWindow.tile.tabCount > 1 && target.zone == .tab)
+                            || targetTile?.isMinimized == true
+                        return "\(appendsOnly ? "Move here" : target.label) · \(name)"
                     },
                 location: draggingWindow.location)
         } else if let draggingCard {
             dragChip(
                 title: model.cards.first(where: { $0.id == draggingCard.cardId })?.displayName ?? draggingCard.cardId,
-                subtitle: monitorDropTarget.map { "Show on \($0.name)" } ?? reorderTarget.map { target in
+                subtitle: monitorDropTarget.map { "Show on \($0.name)" }
+                    ?? cardSwapTarget.map { target in
+                        let mine = model.cards.first(where: { $0.id == draggingCard.cardId })
+                        return "Swap displays with \(target.displayName) · it moves to \(mine?.monitorName ?? "your display")"
+                    }
+                    ?? reorderTarget.map { target in
                     let name = model.cards.first(where: { $0.id == target.targetId })?.displayName ?? target.targetId
                     return target.placeAfter ? "After \(name)" : "Before \(name)"
                 },
@@ -419,6 +444,7 @@ struct MapaView: View {
     private func cardView(_ card: MapaWorkspaceCard, selected: Bool) -> some View {
         let isDropCard = draggingWindow != nil && dropTarget?.cardId == card.id
         let isReorderTarget = reorderTarget?.targetId == card.id
+        let isSwapTarget = cardSwapTarget?.id == card.id
         VStack(alignment: .leading, spacing: SpacingToken.s) {
             cardHeader(card)
             schematic(card, selected: selected)
@@ -431,9 +457,9 @@ struct MapaView: View {
         }
         .overlay {
             RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
-                .strokeBorder(isDropCard || isReorderTarget ? mapaAccentColor
+                .strokeBorder(isDropCard || isReorderTarget || isSwapTarget ? mapaAccentColor
                               : selected ? mapaAccentColor : Color.primary.opacity(GlassToken.cardStroke),
-                              lineWidth: isDropCard || isReorderTarget || selected ? 2 : StrokeToken.hairline)
+                              lineWidth: isDropCard || isReorderTarget || isSwapTarget || selected ? 2 : StrokeToken.hairline)
         }
         .overlay(alignment: reorderTarget?.placeAfter == true ? .trailing : .leading) {
             if isReorderTarget {
@@ -441,6 +467,17 @@ struct MapaView: View {
                     .fill(mapaAccentColor)
                     .frame(width: 4)
                     .padding(.vertical, SpacingToken.s)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if isSwapTarget {
+                Label("Swap displays", systemImage: "arrow.left.arrow.right")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, SpacingToken.s)
+                    .padding(.vertical, SpacingToken.xxs)
+                    .background(Capsule().fill(mapaAccentColor.opacity(0.2)))
+                    .padding(SpacingToken.s)
+                    .allowsHitTesting(false)
             }
         }
         .opacity(draggingCard?.cardId == card.id ? 0.55 : 1)
@@ -522,7 +559,7 @@ struct MapaView: View {
                 .help("Show this workspace on a display (⌘⌥arrows, or drag the card onto a display name)")
                 .accessibilityLabel("Show \(card.displayName) on a display, currently \(card.monitorName)")
             }
-            Text("\(card.tiles.count) \(card.tiles.count == 1 ? "window" : "windows")")
+            Text("\(card.tiles.reduce(0) { $0 + $1.allMemberIds.count }) windows")
                 .font(.caption).foregroundStyle(.secondary)
             Button {
                 actions.close(card.id)
@@ -553,6 +590,14 @@ struct MapaView: View {
                         actions.assignMonitor(card.id, monitor.key)
                         return
                     }
+                    // Onto a card on another display: swap displays.
+                    if let swapTargetId = mapaCardSwapTarget(at: value.location,
+                                                             cardFrames: orderedCardFrames,
+                                                             cards: model.cards,
+                                                             draggingId: card.id) {
+                        actions.swapMonitor(card.id, swapTargetId)
+                        return
+                    }
                     guard let target = mapaReorderTarget(at: value.location,
                                                          cardFrames: orderedCardFrames,
                                                          draggingId: card.id)
@@ -575,7 +620,9 @@ struct MapaView: View {
     /// icon + title inside, state as ring/opacity/badges. No thumbnails.
     private func schematic(_ card: MapaWorkspaceCard, selected: Bool) -> some View {
         GeometryReader { proxy in
-            let fallback = mapaFallbackUnitFrames(count: card.tiles.count)
+            // Resolved, never raw: stale/overlapping saved frames fall
+            // back to a grid instead of drawing titles over each other.
+            let resolved = mapaResolvedUnitFrames(card.tiles)
             ZStack {
                 RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
                     .fill(Color.primary.opacity(GlassToken.fillFaint))
@@ -583,7 +630,7 @@ struct MapaView: View {
                     Text("Empty").font(.caption).foregroundStyle(.secondary)
                 }
                 ForEach(Array(card.tiles.enumerated()), id: \.element.id) { index, tile in
-                    let unit = tile.unitFrame ?? fallback[index]
+                    let unit = resolved[index]
                     let frame = CGRect(x: unit.minX * proxy.size.width + 2,
                                        y: unit.minY * proxy.size.height + 2,
                                        width: max(24, unit.width * proxy.size.width - 4),
@@ -597,7 +644,8 @@ struct MapaView: View {
     }
 
     private func tileView(_ tile: MapaWindowTile, in frame: CGRect, card: MapaWorkspaceCard, cardSelected: Bool) -> some View {
-        let isEnterTarget = cardSelected && model.enterTile?.id == tile.id
+        let isEnterTarget = cardSelected
+            && model.enterTile.map { tile.allMemberIds.contains($0.id) } == true
         // Text budget from the rectangle itself: long titles truncate
         // in the middle to a character cap, small tiles go icon-only,
         // and the content is clipped to the rectangle — nothing spills

@@ -20,6 +20,22 @@ final class MapaPanel: NSPanelHud {
     private var previousFocusedWindowId: UInt32?
     private let loadCards: @MainActor () async -> [MapaWorkspaceCard]
     var undoStack = MapaUndoStack<MapaUndoEntry>()
+    private var reloadGeneration = 0
+
+    /// One delayed reload after a mutation/open: the light session's
+    /// scheduled post-refresh (and background title refresh) can land
+    /// after the immediate reload, and the cards must reflect the new
+    /// layout without reopening the Mapa. A newer mutation supersedes
+    /// a pending settled reload via the generation counter.
+    func scheduleSettledReload() {
+        reloadGeneration += 1
+        let generation = reloadGeneration
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard let self, isMapaActive, reloadGeneration == generation else { return }
+            await reloadCards(selecting: model.selectedCard?.id)
+        }
+    }
     private var activationObserverTokens: [NSObjectProtocol] = []
     /// Injectable for tests; Cmd+, opens Settings, macOS-style.
     var openSettings: @MainActor () -> Void = { ShortcutSettingsModel.shared.requestWindowOpen() }
@@ -168,6 +184,9 @@ final class MapaPanel: NSPanelHud {
                 assignMonitor: { [weak self] cardId, monitorKey in
                     self?.assignMapaWorkspace(cardId: cardId, monitorKey: monitorKey)
                 },
+                swapMonitor: { [weak self] cardId, targetCardId in
+                    self?.swapMapaWorkspace(cardId: cardId, with: targetCardId)
+                },
                 create: { [weak self] in self?.createMapaWorkspace() },
                 close: { [weak self] cardId in self?.closeMapaWorkspace(cardId: cardId) },
                 undo: { [weak self] in self?.undoLastMapaAction() },
@@ -195,6 +214,7 @@ final class MapaPanel: NSPanelHud {
         if let field = hostingView.firstDescendant(ofType: NativeSearchField.self) {
             makeFirstResponder(field)
         }
+        scheduleSettledReload()
     }
 
     func dismiss(restoreFocus: Bool) {

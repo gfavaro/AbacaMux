@@ -71,7 +71,10 @@ The Mapa is also the reorganizer:
   workspace holding it, on the window's own monitor and project, so it
   never jumps displays.
 - Drag a card header to reorder spaces; the ghost card (or Cmd+N)
-  creates an empty space.
+  creates an empty space. Dragging a card onto a card that lives on
+  another display swaps the two workspaces between displays (the
+  preview says so before you drop; Cmd+Z swaps back, and a
+  force-assigned workspace refuses).
 - Cmd+Z undoes the last reorganize action of the session (move, reorder,
   create, close, rename). Undoing a drop on "+" returns the window and
   removes the created workspace once it is empty again.
@@ -83,6 +86,12 @@ side effect of selecting one. A card's display menu, dragging a card
 onto another display's name, or Cmd+Option+arrows shows that workspace
 on the chosen display: the display it leaves keeps a workspace, the
 displaced one becomes an ordinary hidden space, and Cmd+Z returns both.
+Dragging a card onto an occupied card on another display instead
+swaps the two workspaces, so both keep showing, exchanged — the same
+exchange as `move-workspace-to-monitor --swap`. Reorganizing never
+switches the visible workspace behind the Mapa, and the cards reload
+from the new layout as soon as a drop lands (a tab group is one tile
+with a tab count; Tab still cycles every member).
 With one display connected these are graceful no-ops, and a workspace
 pinned by `[workspace-to-monitor-force-assignment]` refuses other
 displays. Ordinary selection (Enter, shortcuts, menus) still focuses a

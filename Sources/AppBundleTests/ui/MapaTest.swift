@@ -611,3 +611,313 @@ final class MapaMacConventionTest: WorkspaceTestCase {
         XCTAssertFalse(mapa.isMapaActive)
     }
 }
+
+/// Stale/overlapping schematic geometry, tab-group tiles, card swap
+/// targeting: the pure halves of the multi-display audit.
+@MainActor
+final class MapaGeometryAuditTest: XCTestCase {
+    private func tile(_ id: UInt32, frame: CGRect?, floating: Bool = false,
+                      tabCount: Int = 1, members: [UInt32] = [], titles: [String] = []) -> MapaWindowTile {
+        MapaWindowTile(id: id, title: titles.first ?? "Window \(id)", appName: "App", icon: nil,
+                       unitFrame: frame, isFocused: false, isFloating: floating,
+                       isMinimized: false, tabCount: tabCount,
+                       memberIds: members, memberTitles: titles)
+    }
+
+    private func assertNoOverlap(_ frames: [CGRect], _ message: String = "") {
+        for i in frames.indices {
+            for j in frames.indices where j > i {
+                let overlap = frames[i].intersection(frames[j])
+                XCTAssertTrue(overlap.isNull || overlap.width * overlap.height <= 0.001,
+                              "\(message) frames \(i) and \(j) overlap: \(frames)")
+            }
+        }
+    }
+
+    func testOverlappingSavedFramesFallBackToGrid() {
+        // The screenshot: two windows, same saved frame, titles on top
+        // of each other. Resolved frames must not overlap.
+        let same = CGRect(x: 0, y: 0, width: 0.9, height: 1)
+        let frames = mapaResolvedUnitFrames([tile(1, frame: same), tile(2, frame: same)])
+        assertNoOverlap(frames, "identical stale frames")
+        // Partial overlap (moved window kept source geometry) too.
+        let partial = mapaResolvedUnitFrames([
+            tile(1, frame: CGRect(x: 0, y: 0, width: 0.7, height: 1)),
+            tile(2, frame: CGRect(x: 0.3, y: 0, width: 0.7, height: 1)),
+        ])
+        assertNoOverlap(partial, "partially overlapping stale frames")
+        // Missing frame mixed with a real one: no fallback-index collision.
+        let mixed = mapaResolvedUnitFrames([
+            tile(1, frame: CGRect(x: 0, y: 0, width: 1, height: 1)), tile(2, frame: nil),
+        ])
+        assertNoOverlap(mixed, "mixed real and missing frames")
+    }
+
+    func testTrustworthyFramesArePreserved() {
+        let left = CGRect(x: 0, y: 0, width: 0.6, height: 1)
+        let right = CGRect(x: 0.6, y: 0, width: 0.4, height: 1)
+        XCTAssertEqual(mapaResolvedUnitFrames([tile(1, frame: left), tile(2, frame: right)]),
+                       [left, right])
+    }
+
+    func testFloatingExactCoverIsNudgedButRealOverlapStays() {
+        let full = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let frames = mapaResolvedUnitFrames([
+            tile(1, frame: full),
+            tile(2, frame: full, floating: true),
+        ])
+        XCTAssertNotEqual(frames[0], frames[1], "exact cover cascades instead of hiding a title")
+        let floating = CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.4)
+        XCTAssertEqual(mapaResolvedUnitFrames([tile(1, frame: full),
+                                               tile(2, frame: floating, floating: true)])[1],
+                       floating, "a floating window really over a tile stays truthful")
+    }
+
+    func testTabGroupTileMembersCycleSearchAndEnter() {
+        let group = tile(10, frame: CGRect(x: 0, y: 0, width: 1, height: 1),
+                         tabCount: 2, members: [10, 11],
+                         titles: ["Chat | Valerie", "Inbox | LECLERC"])
+        let card = MapaWorkspaceCard(id: "3", displayName: "3", monitorName: "External",
+                                     monitorKey: "1512,0", isFocused: false,
+                                     isVisible: true, tiles: [group])
+        // One tile, but filter finds the hidden member's title.
+        XCTAssertEqual(mapaFilterCards([card], query: "leclerc").map(\.id), ["3"])
+        XCTAssertEqual(mapaBestMatchingTile(in: card, query: "leclerc")?.id, 11,
+                       "Enter lands on the matching member, not the representative")
+        // Tab reaches every member behind the single tile.
+        let model = MapaModel()
+        model.cards = [card]
+        model.cycleTile(backwards: false)
+        XCTAssertEqual(model.enterTile?.id, 10)
+        model.cycleTile(backwards: false)
+        XCTAssertEqual(model.enterTile?.id, 11)
+        XCTAssertEqual(model.enterTile?.title, "Inbox | LECLERC")
+        model.cycleTile(backwards: false)
+        XCTAssertEqual(model.enterTile?.id, 10, "cycle wraps over members")
+    }
+
+    func testCardSwapTargetOnlyAcrossDisplays() {
+        func card(_ id: String, _ monitor: String) -> MapaWorkspaceCard {
+            MapaWorkspaceCard(id: id, displayName: id, monitorName: monitor,
+                              monitorKey: monitor, isFocused: false, isVisible: true, tiles: [])
+        }
+        let cards = [card("1", "0,0"), card("2", "0,0"), card("3", "1512,0")]
+        let frames = [(id: "1", frame: CGRect(x: 0, y: 0, width: 300, height: 220)),
+                      (id: "2", frame: CGRect(x: 320, y: 0, width: 300, height: 220)),
+                      (id: "3", frame: CGRect(x: 0, y: 300, width: 300, height: 220))]
+        XCTAssertEqual(mapaCardSwapTarget(at: CGPoint(x: 150, y: 400),
+                                          cardFrames: frames, cards: cards, draggingId: "1"),
+                       "3", "onto a card on another display: swap")
+        XCTAssertNil(mapaCardSwapTarget(at: CGPoint(x: 470, y: 100),
+                                        cardFrames: frames, cards: cards, draggingId: "1"),
+                     "same display: reorder, unchanged")
+        XCTAssertNil(mapaCardSwapTarget(at: CGPoint(x: 150, y: 100),
+                                        cardFrames: frames, cards: cards, draggingId: "1"),
+                     "onto itself: nothing")
+        XCTAssertNil(mapaCardSwapTarget(at: CGPoint(x: 900, y: 900),
+                                        cardFrames: frames, cards: cards, draggingId: "1"))
+    }
+}
+
+/// Every window drop intent against the live tree, with the Mapa model
+/// reflecting the result without reopening, and undo restoring both
+/// sides. Two displays, like Gabriel's desk.
+@MainActor
+final class MapaDropIntentAuditTest: WorkspaceTestCase {
+    private func twoDisplays() -> (main: TestMonitor, external: TestMonitor) {
+        let main = TestMonitor(monitorAppKitNsScreenScreensId: 1, name: "Built-in",
+                               rect: Rect(topLeftX: 0, topLeftY: 0, width: 1512, height: 982),
+                               visibleRect: Rect(topLeftX: 0, topLeftY: 38, width: 1512, height: 944),
+                               isMain: true)
+        let external = TestMonitor(monitorAppKitNsScreenScreensId: 2, name: "External",
+                                   rect: Rect(topLeftX: 1512, topLeftY: 0, width: 2560, height: 1440),
+                                   visibleRect: Rect(topLeftX: 1512, topLeftY: 25, width: 2560, height: 1415),
+                                   isMain: false)
+        setMonitorsForTests([main, external])
+        return (main, external)
+    }
+
+    private func workspace(_ name: String, on monitor: TestMonitor, visible: Bool) -> Workspace {
+        let workspace = Workspace.get(byName: name)
+        workspace.assignProject(workspaceProjectDefaultId)
+        workspace.seedMonitorIfNeeded(monitor)
+        if visible { _ = monitor.setActiveWorkspace(workspace) }
+        return workspace
+    }
+
+    private func assertModelReflects(_ windowId: UInt32, in cardId: String,
+                                     notIn otherId: String) async {
+        let cards = await buildMapaCards()
+        let target = cards.first { $0.id == cardId }
+        XCTAssertTrue(target?.tiles.contains { $0.allMemberIds.contains(windowId) } == true,
+                      "model shows window \(windowId) in \(cardId) without reopening")
+        let other = cards.first { $0.id == otherId }
+        XCTAssertFalse(other?.tiles.contains { $0.allMemberIds.contains(windowId) } == true,
+                       "model no longer shows window \(windowId) in \(otherId)")
+        for card in cards {
+            let frames = mapaResolvedUnitFrames(card.tiles.filter { !$0.isFloating })
+            for i in frames.indices {
+                for j in frames.indices where j > i {
+                    let overlap = frames[i].intersection(frames[j])
+                    XCTAssertTrue(overlap.isNull || overlap.width * overlap.height <= 0.001,
+                                  "card \(card.id) tiles \(i)/\(j) overlap after drop")
+                }
+            }
+        }
+    }
+
+    func testAppendCrossMonitorAndUndo() async throws {
+        let (main, external) = twoDisplays()
+        let source = workspace("audit-src", on: main, visible: true)
+        let target = workspace("audit-dst", on: external, visible: true)
+        _ = source.focusWorkspace()
+        let moved = TestWindow.new(id: 7201, parent: source.rootTilingContainer)
+        _ = TestWindow.new(id: 7202, parent: target.rootTilingContainer)
+        // Stale previews identical to the target's window: the overlap bug.
+        moved.workspacePreviewFrame = CGRect(x: 0, y: 0, width: 1, height: 1)
+
+        let entry = try XCTUnwrap(mapaMoveWindow(
+            sourceWindow: moved, tabCount: 1,
+            to: MapaDropTarget(cardId: target.name, tileId: nil, zone: nil)))
+        XCTAssertEqual(moved.nodeWorkspace?.name, target.name)
+        XCTAssertEqual(focus.workspace.name, source.name,
+                       "drop does not switch the visible workspace behind the Mapa")
+        await assertModelReflects(7201, in: target.name, notIn: source.name)
+
+        XCTAssertTrue(entry.undo())
+        XCTAssertEqual(moved.nodeWorkspace?.name, source.name)
+        await assertModelReflects(7201, in: source.name, notIn: target.name)
+    }
+
+    func testCentreSwapUndoRestoresBothSides() async throws {
+        let (main, external) = twoDisplays()
+        let source = workspace("audit-swap-src", on: main, visible: true)
+        let target = workspace("audit-swap-dst", on: external, visible: true)
+        _ = source.focusWorkspace()
+        let moved = TestWindow.new(id: 7211, parent: source.rootTilingContainer)
+        let other = TestWindow.new(id: 7212, parent: target.rootTilingContainer)
+
+        let entry = try XCTUnwrap(mapaMoveWindow(
+            sourceWindow: moved, tabCount: 1,
+            to: MapaDropTarget(cardId: target.name, tileId: 7212, zone: .middle)))
+        XCTAssertEqual(moved.nodeWorkspace?.name, target.name)
+        XCTAssertEqual(other.nodeWorkspace?.name, source.name, "centre drop swaps")
+        XCTAssertEqual(focus.workspace.name, source.name,
+                       "swap does not activate the target workspace behind the Mapa")
+        await assertModelReflects(7211, in: target.name, notIn: source.name)
+        await assertModelReflects(7212, in: source.name, notIn: target.name)
+
+        XCTAssertTrue(entry.undo())
+        XCTAssertEqual(moved.nodeWorkspace?.name, source.name, "undo returns the dragged window")
+        XCTAssertEqual(other.nodeWorkspace?.name, target.name,
+                       "undo also returns the displaced window (the old undo stranded it)")
+    }
+
+    func testEdgeSplitAndUndo() async throws {
+        let (main, _) = twoDisplays()
+        let source = workspace("audit-split-src", on: main, visible: true)
+        let target = workspace("audit-split-dst", on: main, visible: false)
+        _ = source.focusWorkspace()
+        let moved = TestWindow.new(id: 7221, parent: source.rootTilingContainer)
+        let anchor = TestWindow.new(id: 7222, parent: target.rootTilingContainer)
+
+        let entry = try XCTUnwrap(mapaMoveWindow(
+            sourceWindow: moved, tabCount: 1,
+            to: MapaDropTarget(cardId: target.name, tileId: 7222, zone: .left)))
+        XCTAssertEqual(moved.nodeWorkspace?.name, target.name)
+        XCTAssertEqual(anchor.nodeWorkspace?.name, target.name)
+        await assertModelReflects(7221, in: target.name, notIn: source.name)
+
+        XCTAssertTrue(entry.undo())
+        XCTAssertEqual(moved.nodeWorkspace?.name, source.name)
+        XCTAssertEqual(anchor.nodeWorkspace?.name, target.name)
+        XCTAssertEqual(target.allLeafWindowsRecursive.map(\.windowId), [7222])
+    }
+
+    func testTabJoinUndoAndGroupTileInModel() async throws {
+        let (main, _) = twoDisplays()
+        let source = workspace("audit-tab-src", on: main, visible: true)
+        let target = workspace("audit-tab-dst", on: main, visible: false)
+        _ = source.focusWorkspace()
+        let moved = TestWindow.new(id: 7231, parent: source.rootTilingContainer)
+        let anchor = TestWindow.new(id: 7232, parent: target.rootTilingContainer)
+
+        let entry = try XCTUnwrap(mapaMoveWindow(
+            sourceWindow: moved, tabCount: 1,
+            to: MapaDropTarget(cardId: target.name, tileId: 7232, zone: .tab)))
+        XCTAssertEqual(moved.nodeWorkspace?.name, target.name)
+        XCTAssertTrue(moved.parent === anchor.parent, "joined as a tab of the anchor")
+        // The model shows ONE tile for the group, members reachable.
+        let cards = await buildMapaCards()
+        let tile = cards.first { $0.id == target.name }?.tiles.first
+        XCTAssertEqual(tile?.tabCount, 2)
+        XCTAssertEqual(Set(tile?.allMemberIds ?? []), [7231, 7232])
+
+        XCTAssertTrue(entry.undo())
+        XCTAssertEqual(moved.nodeWorkspace?.name, source.name)
+        XCTAssertEqual(anchor.nodeWorkspace?.name, target.name)
+    }
+
+    func testFloatingAndGroupTabZoneAppendInsteadOfNoOp() throws {
+        let (main, _) = twoDisplays()
+        let source = workspace("audit-float-src", on: main, visible: true)
+        let target = workspace("audit-float-dst", on: main, visible: false)
+        _ = source.focusWorkspace()
+        let anchor = TestWindow.new(id: 7242, parent: target.rootTilingContainer)
+        let floating = TestWindow.new(id: 7241, parent: source)
+        XCTAssertTrue(floating.isFloating)
+        let entry = try XCTUnwrap(mapaMoveWindow(
+            sourceWindow: floating, tabCount: 1,
+            to: MapaDropTarget(cardId: target.name, tileId: anchor.windowId, zone: .left)))
+        XCTAssertEqual(floating.nodeWorkspace?.name, target.name,
+                       "floating drop on a tile zone appends, stays floating")
+        XCTAssertTrue(floating.isFloating)
+        XCTAssertTrue(entry.undo())
+        XCTAssertEqual(floating.nodeWorkspace?.name, source.name)
+    }
+
+    func testSwapWorkspacesBetweenDisplaysAndUndo() throws {
+        let (main, external) = twoDisplays()
+        let mine = workspace("audit-mine", on: main, visible: true)
+        let theirs = workspace("audit-theirs", on: external, visible: true)
+        _ = mine.focusWorkspace()
+
+        guard case .swapped(let entry) = mapaSwapWorkspacesBetweenMonitors(mine, theirs) else {
+            return XCTFail("card onto other-display card swaps")
+        }
+        XCTAssertTrue(external.activeWorkspace === mine)
+        XCTAssertTrue(main.activeWorkspace === theirs, "both keep showing, exchanged")
+
+        XCTAssertTrue(entry.undo())
+        XCTAssertTrue(main.activeWorkspace === mine, "undo swaps both back")
+        XCTAssertTrue(external.activeWorkspace === theirs)
+    }
+
+    func testSwapHiddenWithVisibleAndForceAssignedRefusal() throws {
+        let (main, external) = twoDisplays()
+        let shown = workspace("audit-shown", on: main, visible: true)
+        let hidden = workspace("audit-hidden", on: main, visible: false)
+        let theirs = workspace("audit-theirs2", on: external, visible: true)
+        _ = shown.focusWorkspace()
+
+        guard case .swapped(let entry) = mapaSwapWorkspacesBetweenMonitors(hidden, theirs) else {
+            return XCTFail("hidden card onto visible other-display card swaps slots")
+        }
+        XCTAssertTrue(external.activeWorkspace === hidden)
+        XCTAssertFalse(theirs.isVisible, "the displaced workspace hides, preferring main")
+        XCTAssertEqual(theirs.preferredMonitorPoint, main.rect.topLeftCorner)
+        XCTAssertTrue(main.activeWorkspace === shown, "main display untouched")
+
+        XCTAssertTrue(entry.undo())
+        XCTAssertTrue(external.activeWorkspace === theirs)
+        XCTAssertFalse(hidden.isVisible)
+
+        config.workspaceToMonitorForceAssignment["audit-forced"] = [.sequenceNumber(2)]
+        let forced = workspace("audit-forced", on: external, visible: true)
+        guard case .refusedForceAssigned = mapaSwapWorkspacesBetweenMonitors(shown, forced) else {
+            return XCTFail("force-assigned workspace refuses the swap")
+        }
+        XCTAssertTrue(external.activeWorkspace === forced, "refusal changes nothing")
+        XCTAssertTrue(main.activeWorkspace === shown)
+    }
+}

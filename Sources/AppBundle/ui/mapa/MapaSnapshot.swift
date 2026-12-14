@@ -66,34 +66,104 @@ func buildMapaCards() async -> [MapaWorkspaceCard] {
             monitorKey: mapaMonitorKey(monitor),
             isFocused: workspace === focusedWorkspace,
             isVisible: workspace.isVisible,
-            tiles: entries.map { entry in
-                makeMapaTile(entry.window, title: titles[entry.window.windowId],
-                             icon: icon(for: entry.window),
-                             focusedWindowId: focusedWindowId, minimized: entry.minimized)
-            },
+            tiles: mapaTiles(for: entries, workspace: workspace, monitor: monitor,
+                             titles: titles, icon: icon,
+                             focusedWindowId: focusedWindowId),
         )
     }
 }
 
+/// One tile per window, except a tab group is one tile for the whole
+/// group: its windows share a single frame, so a tile each drew every
+/// title in the same rectangle. Members stay reachable (Tab, search,
+/// Enter) through `memberIds`; the representative is the focused tab
+/// when there is one, else the first.
+@MainActor
+private func mapaTiles(for entries: [(window: Window, minimized: Bool)],
+                       workspace: Workspace, monitor: Monitor,
+                       titles: [UInt32: String],
+                       icon: (Window) -> NSImage?,
+                       focusedWindowId: UInt32?) -> [MapaWindowTile] {
+    var tiles: [MapaWindowTile] = []
+    var seenGroups = Set<ObjectIdentifier>()
+    for entry in entries {
+        let window = entry.window
+        if !entry.minimized,
+           let container = window.parent as? TilingContainer, container.layout == .tabGroup {
+            guard seenGroups.insert(ObjectIdentifier(container)).inserted else { continue }
+            let members = entries.filter {
+                !$0.minimized && ($0.window.parent as? TilingContainer) === container
+            }.map(\.window)
+            let representative = members.first { $0.windowId == focusedWindowId } ?? members.first ?? window
+            tiles.append(makeMapaTile(
+                representative, title: titles[representative.windowId],
+                icon: icon(representative), focusedWindowId: focusedWindowId,
+                minimized: false,
+                unitFrame: mapaUnitFrame(for: representative, container: container,
+                                         workspace: workspace, monitor: monitor),
+                tabCount: members.count,
+                memberIds: members.map(\.windowId),
+                memberTitles: members.map { titles[$0.windowId] ?? $0.app.name ?? "Unknown" }))
+        } else {
+            tiles.append(makeMapaTile(
+                window, title: titles[window.windowId], icon: icon(window),
+                focusedWindowId: focusedWindowId, minimized: entry.minimized,
+                unitFrame: entry.minimized
+                    ? window.workspacePreviewFrame
+                    : mapaUnitFrame(for: window, container: nil,
+                                    workspace: workspace, monitor: monitor),
+                tabCount: 1, memberIds: [], memberTitles: []))
+        }
+    }
+    return tiles
+}
+
+/// Schematic geometry from the freshest trustworthy source. A visible
+/// workspace's layout tree knows where its tiles are right now
+/// (`lastAppliedLayoutVirtualRect`, rewritten by the light session's
+/// layout pass before the Mapa reloads after a drop); the saved
+/// preview frame is only updated when a window parks, so it is the
+/// fallback for hidden workspaces, never the first choice. Floating
+/// windows use their last observed native frame while visible.
+@MainActor
+private func mapaUnitFrame(for window: Window, container: TilingContainer?,
+                           workspace: Workspace, monitor: Monitor) -> CGRect? {
+    if workspace.isVisible {
+        if let virtual = container?.lastAppliedLayoutVirtualRect
+            ?? window.lastAppliedLayoutVirtualRect {
+            return normalizedWorkspacePreviewFrame(
+                CGRect(origin: virtual.topLeftCorner, size: virtual.size),
+                origin: monitor.rect.topLeftCorner, desktopSize: monitor.rect.size)
+                ?? window.workspacePreviewFrame
+        }
+        if window.isFloating, let actual = window.lastKnownActualRect {
+            return normalizedWorkspacePreviewFrame(
+                CGRect(origin: actual.topLeftCorner, size: actual.size),
+                origin: monitor.rect.topLeftCorner, desktopSize: monitor.rect.size)
+                ?? window.workspacePreviewFrame
+        }
+    }
+    return window.workspacePreviewFrame
+}
+
 @MainActor
 private func makeMapaTile(_ window: Window, title: String?, icon: NSImage?,
-                          focusedWindowId: UInt32?, minimized: Bool) -> MapaWindowTile {
+                          focusedWindowId: UInt32?, minimized: Bool,
+                          unitFrame: CGRect?, tabCount: Int,
+                          memberIds: [UInt32], memberTitles: [String]) -> MapaWindowTile {
     let appName = window.app.name ?? window.app.rawAppBundleId ?? "Unknown"
-    let tabCount: Int = if let container = window.parent as? TilingContainer, container.layout == .tabGroup {
-        container.children.filter { $0 is Window }.count
-    } else {
-        1
-    }
     return MapaWindowTile(
         id: window.windowId,
         title: title ?? appName,
         appName: appName,
         icon: icon,
-        unitFrame: window.workspacePreviewFrame,
+        unitFrame: unitFrame,
         isFocused: window.windowId == focusedWindowId,
         isFloating: window.isFloating,
         isMinimized: minimized,
         tabCount: tabCount,
+        memberIds: memberIds,
+        memberTitles: memberTitles,
     )
 }
 
