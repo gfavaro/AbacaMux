@@ -189,4 +189,64 @@ final class SingleWindowGeometryTest: XCTestCase {
             XCTAssertFalse(parseConfig("single-window-aspect-ratio = " + value).errors.isEmpty)
         }
     }
+
+    func testCenteredFloatingRectCentresAndPreservesSize() {
+        // Visible rect offset by menu bar / Dock insets.
+        let visible = Rect(topLeftX: 100, topLeftY: 25, width: 1920, height: 1000)
+        let rect = centeredFloatingWindowRect(visibleRect: visible, size: CGSize(width: 400, height: 300))
+        XCTAssertEqual(rect, Rect(topLeftX: 860, topLeftY: 375, width: 400, height: 300))
+        XCTAssertEqual(rect.center.x, visible.center.x)
+        XCTAssertEqual(rect.center.y, visible.center.y)
+        // Exact fit and oversized windows keep their size; oversized pins
+        // to the visible top-left instead of sliding off-screen.
+        XCTAssertEqual(centeredFloatingWindowRect(visibleRect: visible, size: visible.size), visible)
+        let oversized = centeredFloatingWindowRect(visibleRect: visible, size: CGSize(width: 2400, height: 300))
+        XCTAssertEqual(oversized.topLeftX, visible.topLeftX)
+        XCTAssertEqual(oversized.width, 2400)
+        XCTAssertEqual(oversized.topLeftY, 375)
+    }
+
+    func testCenterFloatsConfigDefaultsOffAndParses() {
+        let (defaults, defaultErrors) = parseConfig("")
+        XCTAssertEqual(defaultErrors, [])
+        XCTAssertFalse(defaults.labs.centerFloats)
+        let (parsed, errors) = parseConfig("[labs]\ncenter-floats = true\n")
+        XCTAssertEqual(errors, [])
+        XCTAssertTrue(parsed.labs.centerFloats)
+        XCTAssertFalse(parseConfig("[labs]\ncenter-floats = 'yes'\n").errors.isEmpty)
+    }
+
+    func testLayoutFloatingCentresOnlyWhenLabsCenterFloatsIsOn() async throws {
+        setUpWorkspacesForTests()
+        defer { setUpWorkspacesForTests() }
+        let screen = Rect(topLeftX: 0, topLeftY: 0, width: 1920, height: 1080)
+        let visible = Rect(topLeftX: 0, topLeftY: 25, width: 1920, height: 1000)
+        setMonitorsForTests([TestMonitor(monitorAppKitNsScreenScreensId: 1, name: "main",
+                                         rect: screen, visibleRect: visible, isMain: true)])
+        let workspace = focus.workspace
+        let window = TestWindow.new(id: 3101, parent: workspace.rootTilingContainer,
+                                    rect: Rect(topLeftX: 10, topLeftY: 40, width: 900, height: 900))
+        window.lastFloatingSize = CGSize(width: 400, height: 300)
+        _ = window.focusWindow()
+
+        // Off by default: floating restores the size where the window sits.
+        config.labs.centerFloats = false
+        var result = try await parseCommand("layout floating").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(result.exitCode, 0, result.stderr.joined())
+        XCTAssertTrue(window.isFloating)
+        var rect = try await window.getAxRect()
+        XCTAssertEqual(rect, Rect(topLeftX: 10, topLeftY: 40, width: 400, height: 300))
+
+        // Tile again, then float with Labs on: centred in the visible rect.
+        result = try await parseCommand("layout tiling").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(result.exitCode, 0, result.stderr.joined())
+        XCTAssertFalse(window.isFloating)
+        config.labs.centerFloats = true
+        result = try await parseCommand("layout floating").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(result.exitCode, 0, result.stderr.joined())
+        XCTAssertTrue(window.isFloating)
+        rect = try await window.getAxRect()
+        XCTAssertEqual(rect, Rect(topLeftX: 760, topLeftY: 375, width: 400, height: 300),
+                       "Centred in the visible rect, last floating size preserved")
+    }
 }

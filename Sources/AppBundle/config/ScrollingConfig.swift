@@ -37,6 +37,10 @@ struct LabsConfig: ConvenienceCopyable, Equatable {
     /// horizontal workspace swipe and swiping back cancels the preview.
     /// Explicit opt-in only, off by default, never inferred.
     var swipeScrub = false
+    /// `[labs] center-floats`: `layout floating` centres the window on
+    /// its display's visible rect, preserving its floating size.
+    /// Explicit opt-in only, off by default, never inferred.
+    var centerFloats = false
 }
 
 func parseLabs(_ raw: TOMLValueConvertible, _ trace: TomlBacktrace, _ errors: inout [TomlParseError]) -> LabsConfig {
@@ -45,6 +49,7 @@ func parseLabs(_ raw: TOMLValueConvertible, _ trace: TomlBacktrace, _ errors: in
             parseBool(raw, trace).map { Optional($0) }
         },
         "swipe-scrub": Parser(\.swipeScrub, parseBool),
+        "center-floats": Parser(\.centerFloats, parseBool),
     ], trace, &errors)
 }
 

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Center floats (Labs, `[labs] center-floats`, off by default,
+  Settings → Windows & Layout → Labs): `layout floating` centres the
+  window on its display's visible rect — clear of Dock and notch —
+  preserving its last floating size. Windows already floating never
+  move, and with the toggle off floating behaves exactly as before.
+
 - Swap workspaces between displays: `move-workspace-to-monitor --swap
   <target>` exchanges the visible workspaces of the source and target
   displays instead of hiding the displaced workspace behind a source

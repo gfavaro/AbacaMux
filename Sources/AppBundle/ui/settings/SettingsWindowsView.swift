@@ -26,6 +26,7 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
     @SettingsDraft("scrolling.minimap-enabled", load: { config.scrolling.minimapEnabled }) private var scrollingMinimap: Bool
     @SettingsDraft("labs.scrolling-minimap", load: { config.labsScrollingMinimapEnabled }) private var labsScrollingMinimap: Bool
     @SettingsDraft("labs.swipe-scrub", load: { config.labs.swipeScrub }) private var labsSwipeScrub: Bool
+    @SettingsDraft("labs.center-floats", load: { config.labs.centerFloats }) private var labsCenterFloats: Bool
     @SettingsDraft("scratchpad-enabled", load: { config.scratchpadEnabled }) private var scratchpadEnabled: Bool
     @SettingsDraft("master.side", load: { config.master.side }) private var masterSide: MasterSide
     @SettingsDraft("follow-app-activation.enabled", load: { config.followAppActivation.enabled }) private var followAppActivation: Bool
@@ -307,6 +308,10 @@ struct ShortcutBehaviorSettingsView: View, SettingsPersisting {
             SettingsToggle(.labsSwipeScrub, isOn: $labsSwipeScrub,
                 help: "Experimental. During a horizontal three-finger workspace swipe, the switch pill follows your fingers and previews the workspace you are heading to; swiping back cancels the preview. Needs Scrolling + minimap (Labs) above and the horizontal workspace swipe; off by default.") {
                 persistConfig(section: "labs", key: "swipe-scrub", value: labsSwipeScrub ? "true" : "false")
+            }
+            SettingsToggle(.labsCenterFloats, isOn: $labsCenterFloats,
+                help: "Experimental. When a window starts floating (layout floating), center it on its display, keeping its floating size. Off by default; windows that are already floating never move.") {
+                persistConfig(section: "labs", key: "center-floats", value: labsCenterFloats ? "true" : "false")
             }
         }
     }

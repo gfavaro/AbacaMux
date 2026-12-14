@@ -63,7 +63,19 @@ struct LayoutCommand: Command {
                 let workspace = target.workspace
                 window.bindAsFloatingWindow(to: workspace)
                 window.workspaceAssignmentIsExplicit = false
-                if let size = window.lastFloatingSize { window.setAxFrame(nil, size) }
+                if config.labs.centerFloats {
+                    // Labs: centre on the display's visible rect (Dock and
+                    // notch already excluded), preserving the floating size.
+                    var size = window.lastFloatingSize ?? window.lastKnownActualRect?.size
+                    if size == nil { size = try await window.getAxSize() }
+                    if let size, size.width > 0, size.height > 0 {
+                        let rect = centeredFloatingWindowRect(
+                            visibleRect: workspace.workspaceMonitor.visibleRect, size: size)
+                        window.setAxFrame(rect.topLeftCorner, size)
+                    }
+                } else if let size = window.lastFloatingSize {
+                    window.setAxFrame(nil, size)
+                }
                 return true
         }
     }
@@ -108,4 +120,14 @@ extension Window {
             case .floating:    parent is Workspace
         }
     }
+}
+
+/// `[labs] center-floats` geometry: the window keeps its size and its
+/// centre lands on the visible rect's centre. A window larger than the
+/// visible rect keeps its size and pins to the visible top-left corner
+/// instead of sliding off the top or left edge.
+func centeredFloatingWindowRect(visibleRect: Rect, size: CGSize) -> Rect {
+    Rect(topLeftX: visibleRect.topLeftX + max(0, (visibleRect.width - size.width) / 2),
+         topLeftY: visibleRect.topLeftY + max(0, (visibleRect.height - size.height) / 2),
+         width: size.width, height: size.height)
 }
