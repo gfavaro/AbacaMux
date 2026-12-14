@@ -178,6 +178,7 @@ struct WorkspaceGestureSettings: View {
     var model: ShortcutSettingsModel
     @SettingsDraft("workspace-swipe.enabled", load: { config.workspaceSwipe.enabled }) private var enabled: Bool
     @SettingsDraft("workspace-swipe.axis", load: { config.workspaceSwipe.axis.rawValue }) private var axis: String
+    @SettingsDraft("workspace-swipe.sensitivity", load: { Int((config.workspaceSwipe.sensitivity * 100).rounded()) }) private var sensitivityPercent: Int
 
     var body: some View {
         if config.labsScrollingMinimapEnabled {
@@ -195,6 +196,14 @@ struct WorkspaceGestureSettings: View {
             Text("Vertical").tag("vertical")
             Text("Horizontal").tag("horizontal")
         } onChange: {}
+        if enabled {
+            SettingsStepper(.workspaceSwipeSensitivity, value: $sensitivityPercent, range: 50...200,
+                            help: "How easily a three-finger swipe commits: 100% is the calibrated default; higher commits with less travel or a slower flick, lower needs a longer swipe. The Mapa and Scrolling-strip swipes share the same thresholds.",
+                            unit: "%") {
+                persistSettingsConfig(section: "workspace-swipe", key: "sensitivity",
+                    renderedValue: String(format: "%.2f", Double(sensitivityPercent) / 100), model: model)
+            }
+        }
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             Text(DockWorkspaceSwipeSource.shared.status)
                 .font(.callout).foregroundStyle(.secondary)

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Workspace swipe sensitivity (`[workspace-swipe] sensitivity`, 0.5–2.0,
+  default 1.0, Settings → Workspaces → Workspace gesture): higher commits
+  a three-finger swipe with less travel or a slower flick, lower needs a
+  longer swipe. At 1.0 the calibrated thresholds are unchanged; the Mapa
+  and Scrolling-strip swipes share the same thresholds.
+
 - Labs swipe scrub (`[labs] swipe-scrub`, off by default, Settings →
   Windows & Layout → Labs): during a horizontal three-finger workspace
   swipe the switch pill follows the fingers and previews the target

@@ -53,6 +53,7 @@ enum SettingsControl: String, CaseIterable, Identifiable {
     case windowActionsDelay = "window-actions-delay-ms"
     case fullscreenWidth = "fullscreen-width"
     case workspaceSwipes = "workspace-swipe.enabled"
+    case workspaceSwipeSensitivity = "workspace-swipe.sensitivity"
     case focusFollowsMouse = "focus-follows-mouse"
     case followAppActivation = "follow-app-activation.enabled"
     case tabEnabled = "window-tabs.enabled"
@@ -127,6 +128,7 @@ enum SettingsControl: String, CaseIterable, Identifiable {
         .windowActionsDelay: ("Window actions hover delay", .windows),
         .fullscreenWidth: ("Fullscreen width", .windows),
         .workspaceSwipes: ("Workspace gesture", .workspaces),
+        .workspaceSwipeSensitivity: ("Workspace swipe sensitivity", .workspaces),
         .focusFollowsMouse: ("Focus Follows Pointer", .windows),
         .followAppActivation: ("Follow app activation", .windows),
         .tabEnabled: ("Show tab strips", .windows),
@@ -195,6 +197,8 @@ enum SettingsControl: String, CaseIterable, Identifiable {
                 ["labs", "experimental", "scrolling", "minimap", "strip map"]
             case .labsSwipeScrub:
                 ["labs", "experimental", "swipe", "scrub", "pill", "preview", "gesture"]
+            case .workspaceSwipeSensitivity:
+                ["swipe", "sensitivity", "gesture", "trackpad", "flick"]
             default:
                 []
         }

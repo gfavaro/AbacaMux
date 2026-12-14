@@ -146,6 +146,7 @@ to keep the defaults, or opt out explicitly:
 [workspace-swipe]
 enabled = true   # the default; set false to opt out
 axis = "horizontal"
+sensitivity = 1.0  # 0.5-2.0; higher commits with less travel
 
 [mapa]
 gesture = "vertical"  # bottom-to-top opens the Mapa; 'off' disables

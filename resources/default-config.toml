@@ -263,6 +263,9 @@ swipe-scrub = false
 # On once Labs is on; harmless when the gesture is assigned elsewhere.
 enabled = true
 axis = 'horizontal'
+# How easily a swipe commits: 1.0 is calibrated; higher (up to 2.0)
+# commits with less travel, lower (down to 0.5) needs a longer swipe.
+sensitivity = 1.0
 
 # Menu bar appearance. Settings edits these same values.
 [menu-bar]

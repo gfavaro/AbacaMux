@@ -395,7 +395,7 @@ canonical struct defaults mirrored by the starter config.
 | `display` | Per-display overrides. |
 | `gaps` | Inner/outer spacing in points, per-display values allowed. |
 | `labs` | Experimental opt-ins: `scrolling-minimap` enables the Scrolling strip, strip map and workspace swipes (off by default; absent, existing Scrolling bindings/layouts keep it on); `swipe-scrub` (off by default) makes the switch pill follow the fingers and preview the target during a horizontal workspace swipe — swiping back cancels the preview, and only release can switch. |
-| `workspace-swipe` | Three-finger workspace switching (Labs; needs `labs.scrolling-minimap`); `axis` defaults to `horizontal`. |
+| `workspace-swipe` | Three-finger workspace switching (Labs; needs `labs.scrolling-minimap`); `axis` defaults to `horizontal`; `sensitivity` (0.5–2.0, default 1.0) scales how easily a swipe commits — higher commits with less travel or a slower flick, lower needs a longer swipe. The Mapa and Scrolling-strip swipes share the same thresholds. |
 | `scrolling` | Scrolling layout options (Labs): column width, presets, edge preview, minimap. |
 | `workspace-sidebar` | Legacy sidebar table: surface retired (mapa-first); keys tolerated, workspace labels and chrome theme still apply. |
 | `mapa` | Mapa overview: `hover-trigger` (default off), `gesture` swipe axis `off`/`vertical`/`horizontal` (default `vertical`, bottom-to-top opens), `rename-shortcut` (default `cmd-r`). |

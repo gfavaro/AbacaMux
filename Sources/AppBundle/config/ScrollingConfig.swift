@@ -93,6 +93,6 @@ private func parseArrayOfDoubles(_ raw: TOMLValueConvertible, _ trace: TomlBackt
     }
 }
 
-private func parseDouble(_ raw: TOMLValueConvertible, _ trace: TomlBacktrace) -> ParsedToml<Double> {
+func parseDouble(_ raw: TOMLValueConvertible, _ trace: TomlBacktrace) -> ParsedToml<Double> {
     (raw.double ?? raw.int.map(Double.init)).orFailure(expectedActualTypeError(expected: .double, actual: raw.type, trace))
 }

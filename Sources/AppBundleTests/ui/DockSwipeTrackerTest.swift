@@ -173,3 +173,80 @@ final class DockWorkspaceSwipeDirectionTest: XCTestCase {
         XCTAssertFalse(DockWorkspaceSwipeReceiver.incomingFromBelow(positive: true))
     }
 }
+
+@MainActor
+final class DockSwipeSensitivityTest: XCTestCase {
+    func testDefaultSensitivityKeepsCalibratedThresholds() {
+        // The pre-sensitivity rule, exactly: past halfway unless flicked
+        // back faster than 1.5, or 0.16 of travel with a 1.5 flick.
+        XCTAssertTrue(DockSwipeTracker.shouldCommit(progress: 0.5, velocity: 0))
+        XCTAssertFalse(DockSwipeTracker.shouldCommit(progress: 0.49, velocity: 0))
+        XCTAssertFalse(DockSwipeTracker.shouldCommit(progress: 0.65, velocity: -1.5))
+        XCTAssertTrue(DockSwipeTracker.shouldCommit(progress: 0.65, velocity: -1.49))
+        XCTAssertTrue(DockSwipeTracker.shouldCommit(progress: 0.16, velocity: 1.5))
+        XCTAssertFalse(DockSwipeTracker.shouldCommit(progress: 0.15, velocity: 3))
+        XCTAssertFalse(DockSwipeTracker.shouldCommit(progress: 0.3, velocity: 1.49))
+        for progress in [0.0, 0.16, 0.3, 0.5, 0.9] {
+            for velocity in [-2.0, -1.5, 0.0, 1.5, 2.0] {
+                XCTAssertEqual(
+                    DockSwipeTracker.shouldCommit(progress: progress, velocity: velocity, sensitivity: 1.0),
+                    DockSwipeTracker.shouldCommit(progress: progress, velocity: velocity),
+                    "progress \(progress) velocity \(velocity)")
+            }
+        }
+    }
+
+    func testHigherSensitivityCommitsEasierAndLowerNeedsMore() {
+        // 2.0 halves every threshold.
+        XCTAssertTrue(DockSwipeTracker.shouldCommit(progress: 0.25, velocity: 0, sensitivity: 2.0))
+        XCTAssertTrue(DockSwipeTracker.shouldCommit(progress: 0.08, velocity: 0.75, sensitivity: 2.0))
+        XCTAssertFalse(DockSwipeTracker.shouldCommit(progress: 0.3, velocity: -0.8, sensitivity: 2.0),
+                       "Flicking back cancels sooner too")
+        // 0.5 doubles them: even 0.6 of slow travel is not halfway.
+        XCTAssertFalse(DockSwipeTracker.shouldCommit(progress: 0.6, velocity: 0, sensitivity: 0.5))
+        XCTAssertTrue(DockSwipeTracker.shouldCommit(progress: 0.6, velocity: 3.0, sensitivity: 0.5))
+        XCTAssertTrue(DockSwipeTracker.shouldCommit(progress: 1.0, velocity: -2.0, sensitivity: 0.5))
+        XCTAssertFalse(DockSwipeTracker.shouldCommit(progress: 1.0, velocity: -3.0, sensitivity: 0.5))
+    }
+
+    func testSensitivityClampsToConfigRange() {
+        var tracker = DockSwipeTracker(dockNeedsEnd: true, sensitivity: 10)
+        XCTAssertEqual(tracker.sensitivity, 2.0)
+        tracker.sensitivity = 0.1
+        XCTAssertEqual(tracker.sensitivity, 0.5)
+        tracker.sensitivity = .nan
+        XCTAssertEqual(tracker.sensitivity, 1.0)
+    }
+
+    func testDirectionThresholdScalesWithSensitivity() {
+        let receiver = DockSwipeReceiverSpy()
+        var eager = DockSwipeTracker(dockNeedsEnd: true, sensitivity: 2.0)
+        _ = eager.receive(phase: DockSwipeTracker.Phase.began.rawValue, progress: 0,
+                          endVelocity: 0, timestamp: 0, to: receiver)
+        XCTAssertEqual(eager.receive(phase: DockSwipeTracker.Phase.changed.rawValue, progress: 0.03,
+                                     endVelocity: 0, timestamp: 0.01, to: receiver), .swallow,
+                       "Half the usual travel already names a direction at 2.0")
+
+        var reluctant = DockSwipeTracker(dockNeedsEnd: true, sensitivity: 0.5)
+        _ = reluctant.receive(phase: DockSwipeTracker.Phase.began.rawValue, progress: 0,
+                              endVelocity: 0, timestamp: 0, to: receiver)
+        XCTAssertEqual(reluctant.receive(phase: DockSwipeTracker.Phase.changed.rawValue, progress: 0.08,
+                                         endVelocity: 0, timestamp: 0.01, to: receiver), .hold,
+                       "Twice the usual travel is still wobble at 0.5")
+        XCTAssertEqual(reluctant.receive(phase: DockSwipeTracker.Phase.changed.rawValue, progress: 0.11,
+                                         endVelocity: 0, timestamp: 0.02, to: receiver), .swallow)
+    }
+
+    func testSensitivityConfigParsesAndRejectsOutOfRange() {
+        let (defaults, defaultErrors) = parseConfig("")
+        XCTAssertEqual(defaultErrors, [])
+        XCTAssertEqual(defaults.workspaceSwipe.sensitivity, 1.0)
+        let (parsed, errors) = parseConfig("[workspace-swipe]\nsensitivity = 1.5\n")
+        XCTAssertEqual(errors, [])
+        XCTAssertEqual(parsed.workspaceSwipe.sensitivity, 1.5)
+        XCTAssertEqual(parseConfig("[workspace-swipe]\nsensitivity = 2\n").config.workspaceSwipe.sensitivity, 2.0)
+        XCTAssertFalse(parseConfig("[workspace-swipe]\nsensitivity = 0.4\n").errors.isEmpty)
+        XCTAssertFalse(parseConfig("[workspace-swipe]\nsensitivity = 2.1\n").errors.isEmpty)
+        XCTAssertFalse(parseConfig("[workspace-swipe]\nsensitivity = 'high'\n").errors.isEmpty)
+    }
+}

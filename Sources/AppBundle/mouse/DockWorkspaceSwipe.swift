@@ -49,14 +49,26 @@ struct DockSwipeTracker {
     static let directionThreshold = 0.05
     /// On macOS 27 the Dock needs the real Ended to close its gesture state.
     let dockNeedsEnd: Bool
+    /// `[workspace-swipe] sensitivity`: 1.0 keeps the calibrated thresholds
+    /// below exactly; higher divides them, so less travel or a slower
+    /// flick commits, and lower multiplies them. Clamped to the config
+    /// range so a stray value can never invert a threshold.
+    var sensitivity: Double = 1.0 {
+        didSet { sensitivity = Self.clampedSensitivity(sensitivity) }
+    }
+    static func clampedSensitivity(_ value: Double) -> Double {
+        value.isFinite ? min(2.0, max(0.5, value)) : 1.0
+    }
     private var state = State.idle
     private var progress = 0.0
     private var sampleTime = 0.0
     private(set) var velocity = 0.0
     private(set) var summary = DockSwipeSummary()
 
-    init(dockNeedsEnd: Bool = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27) {
+    init(dockNeedsEnd: Bool = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27,
+         sensitivity: Double = 1.0) {
         self.dockNeedsEnd = dockNeedsEnd
+        self.sensitivity = Self.clampedSensitivity(sensitivity)
     }
 
     /// AbacaMux owns the swipe, so the generic gesture events that come with it stay away from the Dock.
@@ -72,8 +84,14 @@ struct DockSwipeTracker {
 
     /// Past halfway unless flicked back, or a flick forward that has travelled a little.
     /// `velocity` is in progress per second toward the target; negative heads back.
-    static func shouldCommit(progress: Double, velocity: Double) -> Bool {
-        progress >= 0.5 ? velocity > -flickSpeed : progress >= 0.16 && velocity >= flickSpeed
+    /// At sensitivity 1.0 these are the calibrated thresholds unchanged;
+    /// higher sensitivity scales every threshold down by that factor.
+    static func shouldCommit(progress: Double, velocity: Double, sensitivity: Double = 1.0) -> Bool {
+        let scale = clampedSensitivity(sensitivity)
+        let halfway = 0.5 / scale
+        let flickTravel = 0.16 / scale
+        let flick = flickSpeed / scale
+        return progress >= halfway ? velocity > -flick : progress >= flickTravel && velocity >= flick
     }
     /// A flick, in macOS's own release velocity (progress per second).
     static let flickSpeed = 1.5
@@ -119,7 +137,7 @@ struct DockSwipeTracker {
                     case .idle, .passing: return .pass
                     case .ignoring: return .swallow
                     case .undecided:
-                        guard abs(raw) >= Self.directionThreshold else { return .hold }
+                        guard abs(raw) >= Self.directionThreshold / sensitivity else { return .hold }
                         return start(sign: raw > 0 ? 1 : -1, progress: abs(raw), timestamp: timestamp, receiver)
                     case .claimed(let sign):
                         track(min(1, max(0, raw * sign)), timestamp: timestamp)
@@ -146,7 +164,7 @@ struct DockSwipeTracker {
                         // it, a velocity from a sample long before the lift is not a flick.
                         let velocity = endVelocity != 0 ? endVelocity * sign
                             : timestamp - sampleTime < 0.08 ? velocity : 0
-                        finish(commit: Self.shouldCommit(progress: progress, velocity: velocity),
+                        finish(commit: Self.shouldCommit(progress: progress, velocity: velocity, sensitivity: sensitivity),
                                velocity: velocity, timestamp: timestamp, receiver)
                         return close
                 }
@@ -405,6 +423,10 @@ final class DockWorkspaceSwipeSource {
 
     func syncConfiguration() {
         stop()
+        // Both axes share the tracker, so the Mapa and Scrolling-strip
+        // swipes on the other axis commit by the same sensitivity.
+        vertical.sensitivity = config.workspaceSwipe.sensitivity
+        horizontal.sensitivity = config.workspaceSwipe.sensitivity
         guard !isUnitTest else { return }
         // The Mapa gesture is core (not Labs), so the tap also runs when
         // only it needs an axis.
