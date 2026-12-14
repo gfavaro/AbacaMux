@@ -113,11 +113,8 @@ final class ConfigBootstrapTest: XCTestCase {
         // silently, then normalize it away for the comparison.
         XCTAssertFalse(starter.modes.isEmpty, "starter seeds [mode.main.binding] shortcuts")
         XCTAssertTrue(minimal.modes.isEmpty)
-        XCTAssertEqual(
-            starter.onFocusedMonitorChanged.map { $0.args.description },
-            ["move-mouse monitor-lazy-center"],
-            "starter seeds the mouse warp; an omitted key stays empty",
-        )
+        XCTAssertTrue(starter.onFocusedMonitorChanged.isEmpty,
+                      "mouse warp is explicit-only: starter does not seed it")
         XCTAssertTrue(minimal.onFocusedMonitorChanged.isEmpty)
         // config-version = 2 is in both texts above (the struct default is
         // 1 for legacy files); fullscreen-width = 1.0 in the starter matches

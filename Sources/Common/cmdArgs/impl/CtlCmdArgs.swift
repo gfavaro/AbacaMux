@@ -3,14 +3,14 @@ public struct CtlCmdArgs: CmdArgs {
     public init(rawArgs: StrArrSlice) { self.commonState = .init(rawArgs) }
 
     public enum Action: String, CaseIterable, Sendable {
-        case wrong, tour, sticky, ignore
+        case wrong, tour, sticky, ignore, warp
     }
 
     public static let parser: CmdParser<Self> = .init(
         kind: .ctl,
         allowInConfig: true,
         help: """
-            USAGE: ctl wrong [--note <text>] | ctl tour | ctl sticky | ctl ignore
+            USAGE: ctl wrong [--note <text>] | ctl tour | ctl sticky | ctl ignore | ctl warp
 
             Mark that something looks wrong right now. Appends a title-free
             diagnostic snapshot (workspaces, window ids, app bundle ids,
@@ -26,7 +26,9 @@ public struct CtlCmdArgs: CmdArgs {
             ctl sticky toggles the focused window as a sticky float that
             follows workspace switches on its display. ctl ignore toggles
             it unmanaged (parked, never tiled or moved); toggling again
-            relayouts it into the focused workspace.
+            relayouts it into the focused workspace. ctl warp explicitly
+            warps the pointer to the focused window's centre (mouse warp
+            is never automatic by default).
             """,
         flags: [
             "--note": singleValueSubArgParser(\.note, "<text>") { $0 },

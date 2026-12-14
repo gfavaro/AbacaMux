@@ -67,6 +67,8 @@ enum SettingsControl: String, CaseIterable, Identifiable {
     case masterSize = "master.size"
     case masterSide = "master.side"
     case menuBarIconAppearance = "menu-bar.icon-appearance"
+    case menuBarWorkspaceList = "menu-bar.workspace-list"
+    case menuBarHints = "menu-bar.hints"
     case inactiveBorderColor = "borders.inactive-color"
     case accentColor = "accent-color"
     case gapInnerHorizontal = "gaps.inner.horizontal"
@@ -138,6 +140,8 @@ enum SettingsControl: String, CaseIterable, Identifiable {
         .masterSize: ("Main window size", .windows),
         .masterSide: ("Main window side", .windows),
         .menuBarIconAppearance: ("Icon appearance", .appearance),
+        .menuBarWorkspaceList: ("Tray workspace list", .appearance),
+        .menuBarHints: ("Tray keybinding hints", .appearance),
         .inactiveBorderColor: ("Other window color", .appearance),
         .accentColor: ("Accent color", .appearance),
         .gapInnerHorizontal: ("Inner horizontal gap", .windows),

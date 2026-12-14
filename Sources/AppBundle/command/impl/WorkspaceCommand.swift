@@ -43,6 +43,9 @@ struct WorkspaceCommand: Command {
     @MainActor
     private func activateWorkspace(_ workspace: Workspace, on monitor: Monitor, io: CmdIo) -> Bool {
         if workspace == focus.workspace && workspace.visibleMonitor != nil {
+            if args.repeatCurrentCycle {
+                return cycleFocusWithinWorkspace(workspace, io: io)
+            }
             if args.failIfNoop { return false }
             recordUserWorkspaceSelectionForRestoration()
             io.err("Workspace '\(workspaceDisplayName(workspace.name))' is already focused. Tip: use --fail-if-noop to exit with non-zero code")
@@ -196,4 +199,28 @@ func getNextPrevWorkspace(current: Workspace, isNext: Bool, wrapAround: Bool, st
     return wrapAround
         ? navigation.workspaces.get(wrappingIndex: targetIndex)
         : navigation.workspaces.getOrNil(atIndex: targetIndex)
+}
+
+
+/// Next window id in cycle order, wrapping; nil when there is nothing
+/// to cycle to (zero/one window, or current not in the list and list empty).
+func repeatCurrentNextWindowId(ids: [UInt32], current: UInt32?) -> UInt32? {
+    guard ids.count > 1 else { return nil }
+    guard let current, let index = ids.firstIndex(of: current) else { return ids.first }
+    return ids[(index + 1) % ids.count]
+}
+
+/// Repeat-current: pressing the current workspace's key again cycles
+/// focus through its windows (tiled DFS order, then floating), wrapping.
+/// Back-and-forth remains `--auto-back-and-forth`.
+@MainActor
+func cycleFocusWithinWorkspace(_ workspace: Workspace, io: CmdIo) -> Bool {
+    let windows = workspace.allLeafWindowsRecursive + workspace.floatingWindows
+    guard let nextId = repeatCurrentNextWindowId(ids: windows.map(\.windowId),
+                                                 current: focus.windowOrNil?.windowId),
+          let next = windows.first(where: { $0.windowId == nextId }) else {
+        io.err("Workspace '\(workspaceDisplayName(workspace.name))' has no other window to cycle to")
+        return true
+    }
+    return setFocus(to: LiveFocus(windowOrNil: next, workspace: workspace))
 }

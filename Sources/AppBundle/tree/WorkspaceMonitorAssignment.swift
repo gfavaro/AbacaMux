@@ -46,6 +46,9 @@ func activateWorkspaceForUser(
         return focused
     }
     let monitor = workspaceMonitorForUserActivation(workspace, on: targetMonitor)
+    // Switch-rollback invariant: a failed switch leaves the previous
+    // active workspace (and its sticky windows) exactly as they were.
+    let outgoing = monitor.activeWorkspace
     guard monitor.setActiveWorkspace(workspace) else { return false }
     WorkspaceMotionDiagnostics.selected(workspace)
     guard focusing else {
@@ -53,7 +56,11 @@ func activateWorkspaceForUser(
         return true
     }
     let focused = workspace.focusWorkspace()
-    if focused { recordUserWorkspaceSelectionForRestoration() }
+    if focused {
+        recordUserWorkspaceSelectionForRestoration()
+    } else if outgoing !== workspace {
+        _ = monitor.setActiveWorkspace(outgoing)
+    }
     return focused
 }
 
@@ -71,6 +78,7 @@ func activateWorkspaceOnMonitorPreservingSourceViewport(_ workspace: Workspace, 
 private func showWorkspacePreservingSourceViewport(_ workspace: Workspace, on targetMonitor: Monitor, reserved: [Workspace] = []) -> Bool {
     let sourceMonitor = workspace.isVisible ? workspace.workspaceMonitor : nil
     let sourceProjectId = workspace.projectId
+    var sourceFallbackApplied = false
     if let sourceMonitor,
        sourceMonitor.rect.topLeftCorner != targetMonitor.rect.topLeftCorner
     {
@@ -80,12 +88,16 @@ private func showWorkspacePreservingSourceViewport(_ workspace: Workspace, on ta
             excluding: workspace,
             reserved: reserved,
         )
-        check(
-            sourceMonitor.setActiveWorkspace(fallbackWorkspace),
-            "Generated incompatible fallback workspace (\(fallbackWorkspace)) for the monitor (\(sourceMonitor))",
-        )
+        guard sourceMonitor.setActiveWorkspace(fallbackWorkspace) else { return false }
+        sourceFallbackApplied = true
     }
-    guard targetMonitor.setActiveWorkspace(workspace) else { return false }
+    guard targetMonitor.setActiveWorkspace(workspace) else {
+        // Roll back the source display: a failed move changes nothing.
+        if sourceFallbackApplied, let sourceMonitor {
+            _ = sourceMonitor.setActiveWorkspace(workspace)
+        }
+        return false
+    }
     reconcileSecondaryWorkspaceAssignments()
     return true
 }

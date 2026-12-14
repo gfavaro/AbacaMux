@@ -5,7 +5,7 @@ struct CtlCommand: Command {
     let args: CtlCmdArgs
     /*conforms*/ var shouldResetClosedWindowsCache: Bool { args.action.val == .sticky || args.action.val == .ignore }
     /// wrong/tour need no layout pass; sticky/ignore mutate the tree.
-    var isQuery: Bool { args.action.val == .wrong || args.action.val == .tour }
+    var isQuery: Bool { args.action.val == .wrong || args.action.val == .tour || args.action.val == .warp }
     /// Injectable for tests; nil writes the real diagnostics.log.
     var logUrl: URL? = nil
 
@@ -28,6 +28,14 @@ struct CtlCommand: Command {
                 openSettingsGeneralPage()
                 io.out("Setup tour opened in Settings > General (schematic preview; nothing moves until Arrange).")
                 return true
+            case .warp:
+                guard args.note == nil else {
+                    return io.err("--note is only available for ctl wrong")
+                }
+                guard case .cmd(let command) = parseCommand("move-mouse window-force-center") else {
+                    return io.err("move-mouse unavailable")
+                }
+                return try await [command].runCmdSeq(env, io)
             case .sticky, .ignore:
                 guard args.note == nil else {
                     return io.err("--note is only available for ctl wrong")

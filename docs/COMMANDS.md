@@ -43,6 +43,14 @@ window manager, unavailable shortcuts) still exit zero. To capture the
 report regardless of the verdict, do not chain it with `&&` or
 `set -e`; read the output and check the exit code separately.
 
+## Repeat-current
+
+`workspace <name> --repeat-current-cycle`: pressing the current
+workspace's key again cycles focus through its windows (tiled order,
+then floating, wrapping) instead of doing nothing. For
+back-and-forth instead, use `--auto-back-and-forth`; the two flags
+cannot combine.
+
 ## Marking a moment wrong
 
 `winmuxx ctl wrong [--note <text>]` captures the moment something looks

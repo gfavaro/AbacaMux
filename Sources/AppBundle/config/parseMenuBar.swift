@@ -13,5 +13,15 @@ func parseMenuBar(_ raw: TOMLValueConvertible, _ backtrace: TomlBacktrace,
                 MenuBarIconAppearance(rawValue: $0).orFailure(.semantic(trace, "Expected color or monochrome"))
             }
         },
+        "workspace-list": Parser(\.workspaceList) { raw, trace in
+            parseString(raw, trace).flatMap {
+                MenuBarWorkspaceList(rawValue: $0).orFailure(.semantic(trace, "Expected occupied-first-empty or all"))
+            }
+        },
+        "hints": Parser(\.hints) { raw, trace in
+            parseString(raw, trace).flatMap {
+                MenuBarHints(rawValue: $0).orFailure(.semantic(trace, "Expected compact, full or off"))
+            }
+        },
     ], backtrace, &errors)
 }

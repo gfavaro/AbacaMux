@@ -7,6 +7,7 @@ public struct WorkspaceCmdArgs: CmdArgs {
         help: workspace_help_generated,
         flags: [
             "--auto-back-and-forth": optionalTrueBoolFlag(\._autoBackAndForth),
+            "--repeat-current-cycle": optionalTrueBoolFlag(\._repeatCurrentCycle),
             "--wrap-around": optionalTrueBoolFlag(\._wrapAround),
             "--fail-if-noop": trueBoolFlag(\.failIfNoop),
             "--monitor": singleValueSubArgParser(\.monitorDescription, "<monitor-pattern>", { parseMonitorDescription($0).getOrNil() }),
@@ -23,6 +24,7 @@ public struct WorkspaceCmdArgs: CmdArgs {
 
     public var target: Lateinit<WorkspaceTarget> = .uninitialized
     public var _autoBackAndForth: Bool?
+    public var _repeatCurrentCycle: Bool?
     public var failIfNoop: Bool = false
     public var _wrapAround: Bool?
     public var explicitStdinFlag: Bool? = nil
@@ -36,6 +38,8 @@ func parseWorkspaceCmdArgs(_ args: StrArrSlice) -> ParsedCmd<WorkspaceCmdArgs> {
         .filterNot("--auto-back-and-forth is incompatible with \(NextPrev.unionLiteral)") { $0._autoBackAndForth != nil && $0.target.isInitialized && $0.target.val.isRelative }
         .filterNot("--fail-if-noop is incompatible with \(NextPrev.unionLiteral)") { $0.failIfNoop && $0.target.isInitialized && $0.target.val.isRelative }
         .filterNot("--fail-if-noop is incompatible with --auto-back-and-forth") { $0.autoBackAndForth && $0.failIfNoop }
+        .filterNot("--repeat-current-cycle is incompatible with --auto-back-and-forth") { $0.repeatCurrentCycle && $0.autoBackAndForth }
+        .filterNot("--repeat-current-cycle is incompatible with \(NextPrev.unionLiteral)") { $0._repeatCurrentCycle != nil && $0.target.isInitialized && $0.target.val.isRelative }
         .filter("--stdin and --no-stdin require using \(NextPrev.unionLiteral) argument") { ($0.explicitStdinFlag != nil).implies($0.target.isInitialized && $0.target.val.isRelative) }
         .filter("ERROR: Argument '\(workspaceTargetPlaceholder)' is mandatory") { $0.target.isInitialized || $0.internalName != nil }
         .filter("--name cannot be used with next or prev") { $0.internalName == nil || !($0.target.isInitialized && $0.target.val.isRelative) }
@@ -51,6 +55,7 @@ func parseWorkspaceCmdArgs(_ args: StrArrSlice) -> ParsedCmd<WorkspaceCmdArgs> {
 extension WorkspaceCmdArgs {
     public var wrapAround: Bool { _wrapAround ?? false }
     public var autoBackAndForth: Bool { _autoBackAndForth ?? false }
+    public var repeatCurrentCycle: Bool { _repeatCurrentCycle ?? false }
     public var useStdin: Bool { explicitStdinFlag ?? false }
 }
 

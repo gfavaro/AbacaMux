@@ -10,6 +10,8 @@ struct ShortcutAppearanceSettingsView: View, SettingsPersisting {
     @SettingsDraft("appearance", load: { config.appearance }) private var appearance: AppAppearance
     @SettingsDraft("menu-bar.indicator", load: { config.menuBar.indicator }) private var menuBarIndicator: MenuBarIndicator
     @SettingsDraft("menu-bar.icon-appearance", load: { config.menuBar.iconAppearance }) private var menuBarIconAppearance: MenuBarIconAppearance
+    @SettingsDraft("menu-bar.workspace-list", load: { config.menuBar.workspaceList }) private var menuBarWorkspaceList: MenuBarWorkspaceList
+    @SettingsDraft("menu-bar.hints", load: { config.menuBar.hints }) private var menuBarHints: MenuBarHints
     @SettingsDraft("workspace-sidebar.chrome-style", load: { config.legacySidebar.chromeStyle }) private var chromeStyle: ChromeStyle
     @SettingsDraft("workspace-sidebar.solid-chrome-color", load: { config.legacySidebar.solidChromeColor }) private var solidChromeColor: ChromeSolidColor
     @SettingsDraft("workspace-sidebar.solid-chrome-custom-color", load: { config.legacySidebar.solidChromeCustomColor }) private var solidChromeCustomColor: String
@@ -58,6 +60,22 @@ struct ShortcutAppearanceSettingsView: View, SettingsPersisting {
                     Text("All displays").tag(MenuBarIndicator.allDisplays)
                 } onChange: {
                     persist("menu-bar", "indicator", "'\(menuBarIndicator.rawValue)'")
+                }
+                SettingsPicker(.menuBarWorkspaceList, selection: $menuBarWorkspaceList,
+                               help: "Go to Workspace / Send Window lists: occupied workspaces plus the first empty one, or every workspace.") {
+                    ForEach(MenuBarWorkspaceList.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                } onChange: {
+                    persist("menu-bar", "workspace-list", "'\(menuBarWorkspaceList.rawValue)'")
+                }
+                SettingsPicker(.menuBarHints, selection: $menuBarHints,
+                               help: "Keybinding hints in the tray menu: compact shows one key equivalent, full lists every notation, off hides them.") {
+                    ForEach(MenuBarHints.allCases) { hints in
+                        Text(hints.title).tag(hints)
+                    }
+                } onChange: {
+                    persist("menu-bar", "hints", "'\(menuBarHints.rawValue)'")
                 }
                 if menuBarIndicator == .icon {
                     SettingsPicker("Icon appearance", id: "menu-bar.icon-appearance", selection: $menuBarIconAppearance,

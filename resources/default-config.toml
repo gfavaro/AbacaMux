@@ -3,8 +3,8 @@
 # (Sources/AppBundle/config/Config.swift): removing a key restores the same
 # value, so this file documents defaults rather than defining them. A parity
 # test keeps the two in sync. Starter-only content that is NOT a default:
-# the [mode.main.binding] shortcuts, the on-focused-monitor-changed mouse
-# warp and config-version = 2.
+# the [mode.main.binding] shortcuts and config-version = 2. Mouse warp is
+# explicit-only and off by default (see on-focused-monitor-changed below).
 #
 # Stable workspace names in sidebar order. These slots remain available when empty.
 # Other empty workspaces are collected after use; displays retain a usable slot.
@@ -59,7 +59,10 @@ default-root-container-layout = 'dwindle'
 default-root-container-orientation = 'auto'
 
 on-focus-changed = []
-on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
+on-focused-monitor-changed = []
+# Mouse warp is explicit only, never automatic by default. Opt in with:
+# on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
+# or bind 'ctl warp' / 'move-mouse window-force-center' to a key.
 # Workspace commands target the focused monitor unless --monitor is specified.
 # If the target workspace is visible elsewhere, focus follows it to that monitor;
 # neither workspace moves. Hidden targets open on the display that owns them.

@@ -53,8 +53,7 @@ still parses (labels and chrome keys apply; no panel is created). Partial tables
 explicitly for borderless tiling.
 
 The starter file also seeds content that is not a default: the
-`[mode.main.binding]` shortcuts, the `on-focused-monitor-changed` mouse warp,
-Removing those keys leaves them unset
+`[mode.main.binding]` shortcuts. Removing those keys leaves them unset
 rather than restoring the seed. `config-version = 2` is likewise starter
 content; a file without it is read as version 1.
 
@@ -366,7 +365,7 @@ canonical struct defaults mirrored by the starter config.
 | `on-display-changed` | Command(s) after a settled display topology change. |
 | `on-focus-changed` | Command(s) after the focused window changes. |
 | `on-mode-changed` | Command(s) after the active mode changes. |
-| `on-focused-monitor-changed` | Command(s) after the focused monitor changes; starter seeds mouse warp. |
+| `on-focused-monitor-changed` | Command(s) after the focused monitor changes; empty by default (mouse warp is explicit-only: opt in here or bind `ctl warp`). |
 | `enable-normalization-flatten-containers` | Flatten nested containers with a single child during normalization. |
 | `enable-normalization-opposite-orientation-for-nested-containers` | Force nested containers to alternate orientation. |
 | `default-root-container-layout` | Layout for new workspaces: dwindle, master, tiles, tabbed or scrolling (Labs). |

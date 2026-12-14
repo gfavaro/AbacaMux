@@ -425,7 +425,9 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
     }
 
     private func addWorkspaceDestinations(to menu: NSMenu, command: [String], showsCurrent: Bool) {
-        let targets = menuWorkspaceTargets()
+        let targets = trayWorkspaceFilter(menuWorkspaceTargets(), mode: config.menuBar.workspaceList,
+                                          isOccupied: { workspaceHasVisibleWindows($0.workspace) },
+                                          isCurrent: { $0.workspace === focus.workspace })
         for monitor in sortedMonitors {
             let rows = targets.filter { $0.workspace.workspaceMonitor.rect.topLeftCorner == monitor.rect.topLeftCorner }
             guard !rows.isEmpty else { continue }
@@ -472,11 +474,24 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
     }
 
     private func applyBindings(_ matches: [ActionMenuBinding], to item: NSMenuItem) {
-        if matches.count == 1, let binding = matches.first, let key = binding.keyEquivalent {
-            item.keyEquivalent = key
-            item.keyEquivalentModifierMask = binding.modifiers
-        } else if !matches.isEmpty {
-            item.title += "  [\(matches.map(\.notation).joined(separator: ", "))]"
+        switch config.menuBar.hints {
+            case .off:
+                return
+            case .compact:
+                // One key equivalent, the first binding that has one;
+                // never a bracketed notation list in the title.
+                if let binding = matches.first(where: { $0.keyEquivalent != nil }),
+                   let key = binding.keyEquivalent {
+                    item.keyEquivalent = key
+                    item.keyEquivalentModifierMask = binding.modifiers
+                }
+            case .full:
+                if matches.count == 1, let binding = matches.first, let key = binding.keyEquivalent {
+                    item.keyEquivalent = key
+                    item.keyEquivalentModifierMask = binding.modifiers
+                } else if !matches.isEmpty {
+                    item.title += "  [\(matches.map(\.notation).joined(separator: ", "))]"
+                }
         }
     }
 

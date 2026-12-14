@@ -72,7 +72,10 @@ enum ConfigFileStore {
         // Re-check before touching backups or the primary: never knowingly
         // overwrite an external edit, and never destroy backup history for one.
         guard try read(target) == original else { throw Conflict() }
-        try writePrivateData(Data(text.utf8), to: target)
+        // Backups first, primary last: a crash or failed backup write
+        // leaves the primary untouched, and backup.1 always holds the
+        // text the primary held before this commit. Each file lands via
+        // writePrivateData's temp+fsync+rename, so no torn file is seen.
         if let original {
             for index in stride(from: backupCount, through: 2, by: -1) {
                 let previous = target.appendingPathExtension("backup.\(index - 1)")
@@ -82,6 +85,8 @@ enum ConfigFileStore {
             }
             try writePrivateData(Data(original.utf8), to: target.appendingPathExtension("backup.1"))
         }
+        guard try read(target) == original else { throw Conflict() }
+        try writePrivateData(Data(text.utf8), to: target)
         return true
     }
 }

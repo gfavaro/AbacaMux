@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Tray and switch polish: tray Go to Workspace / Send Window list
+  occupied workspaces plus the first empty one
+  (`[menu-bar] workspace-list = 'occupied-first-empty'|'all'`), and
+  keybinding hints are compact by default (`[menu-bar] hints =
+  'compact'|'full'|'off'`), both in Settings → Appearance → Menu bar.
+  `workspace <name> --repeat-current-cycle` cycles focus through the
+  current workspace's windows on repeat press (back-and-forth stays
+  `--auto-back-and-forth`). Mouse warp is explicit-only: the starter
+  config no longer seeds automatic warp on monitor change (existing
+  configs untouched); opt in via `on-focused-monitor-changed` or bind
+  `ctl warp`. Config commits write backups before the primary file, so
+  a crash or failed backup leaves the primary untouched with
+  `backup.1` holding the pre-commit text; comments keep surviving
+  Settings edits. Workspace switches roll back: a failed activation
+  (or failed explicit display move) restores the previous active
+  workspace and its sticky windows instead of leaving a partial switch.
+
 - Declarative window rules: `[[on-window-detected]]` accepts
   `float = true/false`, `sticky = true` (a float that follows workspace
   switches on its display, carried by every switch path), `ignore =

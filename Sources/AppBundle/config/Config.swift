@@ -42,8 +42,8 @@ var defaultConfigUrl: URL {
 /// below): a TOML key that is absent parses to the value here, so removing a
 /// key restores its default. `resources/default-config.toml` (the starter /
 /// reference config) mirrors them; `ConfigBootstrapTest`'s parity test fails
-/// if the two drift. The only starter-only content is the seeded bindings,
-/// the `on-focused-monitor-changed` mouse warp and `config-version = 2`. `fullscreenWidth` stays nil
+/// if the two drift. The only starter-only content is the seeded bindings
+/// and `config-version = 2`; mouse warp is explicit-only, off by default. `fullscreenWidth` stays nil
 /// here as a sentinel: parsing fills in 1.0 unless the legacy
 /// `single-window-aspect-ratio` key is present.
 struct Config: ConvenienceCopyable {
