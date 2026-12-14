@@ -213,11 +213,28 @@ final class WindowHoverBar {
         return HoverBarAction(title: "Send Window To", symbol: "arrow.right.square", command: "", shortcut: "move-node-to-workspace", choices: choices)
     }
 
+    /// Hint cache: building `ActionMenuBindings` snapshots and sorts every
+    /// binding in the mode, and the Tabbed workspace bar asks for three
+    /// hints on every refresh session. Keyed by mode + config revision, so
+    /// a reload or mode switch recomputes; nothing else can change a hint.
+    @MainActor private static var shortcutHintCache: [String: String?] = [:]
+    @MainActor private static var shortcutHintCacheKey: String = ""
+
     /// The configured keys for an action in the current mode, as macOS menus print them.
     static func shortcutHint(for action: HoverBarAction) -> String? {
-        guard case .cmd(let command) = parseCommand(action.shortcut) else { return nil }
-        var bindings = ActionMenuBindings(mode: activeMode.flatMap { config.modes[$0] })
-        return bindings.bindings(for: command).first.map(shortcutHintText)
+        let cacheKey = "\(activeMode ?? "")|\(runtime.publicState.configRevision)"
+        if cacheKey != shortcutHintCacheKey {
+            shortcutHintCacheKey = cacheKey
+            shortcutHintCache = [:]
+        }
+        if let cached = shortcutHintCache[action.shortcut] { return cached }
+        let hint: String? = {
+            guard case .cmd(let command) = parseCommand(action.shortcut) else { return nil }
+            var bindings = ActionMenuBindings(mode: activeMode.flatMap { config.modes[$0] })
+            return bindings.bindings(for: command).first.map(shortcutHintText)
+        }()
+        shortcutHintCache[action.shortcut] = .some(hint)
+        return hint
     }
 
     static func target(_ window: Window, at point: CGPoint, nativeFrame: CGRect) -> Rect? {
