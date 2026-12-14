@@ -35,7 +35,10 @@ extension SettingsPersisting {
 }
 
 @MainActor
-func persistSettingsConfigEdits(_ edits: [SettingsConfigEdit], model: ShortcutSettingsModel, draftIDs: Set<String> = [], draftSnapshot: [String: SettingsDraftStore.Entry]? = nil, onSaved: (() -> Void)? = nil) {
+func persistSettingsConfigEdits(_ rawEdits: [SettingsConfigEdit], model: ShortcutSettingsModel, draftIDs: Set<String> = [], draftSnapshot: [String: SettingsDraftStore.Entry]? = nil, onSaved: (() -> Void)? = nil) {
+    // Returning a key to its default removes it instead of writing the
+    // default explicitly (see SettingsDefaultDiff).
+    let edits = settingsEditsReturningToDefault(rawEdits)
     let settingIDs = Set(edits.map { [$0.section, $0.key].compactMap { $0 }.joined(separator: ".") })
     let submittedDrafts = draftSnapshot ?? model.drafts.entries.filter { settingIDs.union(draftIDs).contains($0.key) }
     persistSettingsDocumentEdit(model: model, settingIDs: settingIDs, submittedDrafts: submittedDrafts, onSaved: onSaved) {

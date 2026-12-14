@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Settings → Configuration gains a Changed from defaults list: every
+  scalar setting that differs from its default, with its current and
+  default values and a per-item Reset that removes the key from the
+  config (comments around it are kept, the edit is atomic through the
+  save queue). Returning a setting to its default in Settings now
+  removes the key instead of writing the default explicitly, so the
+  config file only carries real choices. Exceptions where an absent key
+  would not mean the default: Labs Scrolling reset writes an explicit
+  `false` (absent infers from Scrolling use), Labs focus-follows-mouse
+  and shake-to-toggle-tiling reset removes the legacy root key too, and
+  fullscreen-width reset writes `1.0` (absent could resurrect the legacy
+  aspect ratio). Bindings, window rules and per-workspace/per-display
+  tables have no single default and are not listed.
+
 - A window whose app pulls it back from the parking corner twice within
   five minutes is now parking-exempt for the session: each hide still
   attempts its initial park once, but AbacaMux stops re-parking a window

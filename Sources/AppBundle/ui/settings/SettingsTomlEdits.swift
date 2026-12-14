@@ -2,7 +2,7 @@ import Common
 import Foundation
 import TOMLKit
 
-struct SettingsConfigEdit {
+struct SettingsConfigEdit: Equatable {
     let section: String?
     let key: String
     let renderedValue: String?
