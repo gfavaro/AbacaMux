@@ -2,13 +2,9 @@ import AppKit
 import Common
 import PrivateApi
 
-/// Ask once per launch. Without the grant the app stays running but cannot
-/// manage windows; the Setup Check (and tray warning) explains the fix —
-/// terminating here made that guidance unreachable on first launch.
-@MainActor
-func checkAccessibilityPermissions() {
-    _ = AXIsProcessTrustedWithOptions([axTrustedCheckOptionPrompt: true] as CFDictionary)
-}
+// The permission ask lives in WindowControlPermission.swift: on
+// macOS 27.3 window control is System & App Protection Override, not
+// Accessibility, and a scoped grant must not be re-asked every launch.
 
 protocol ReadableAttr: Sendable {
     associatedtype T

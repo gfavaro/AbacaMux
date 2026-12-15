@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Ready for the macOS 27.3 permission split. Accessibility is now for
+  assistive technology; window control lives in System & App Protection
+  Override, and AbacaMux speaks that language on 27.3 (Accessibility
+  wording stays on earlier macOS, and existing grants carry over). The
+  setup tour explains why a tiling manager asks for Bypass System
+  Protections, what Choose Apps (Ask First / At Any Time) means, and
+  what AbacaMux never does (no screen capture, no typing or clicking in
+  your apps, no network, local diagnostics). A scoped grant is no
+  longer mistaken for full access — plain trust on 27.3 only means at
+  least one app is allowed — and it is never re-asked on launch:
+  authorized apps tile, the rest are left alone, and Setup Check and
+  `winmuxx doctor` name the unauthorized running apps (app names and
+  bundle IDs, never window titles). Doctor JSON gains `permission` and
+  `scopedDeniedAppBundleIds`; scoped is a warning with exit zero, only
+  no grant at all is an error. No config key changed.
+
+
 - The Mapa swipe now opens where the cursor is. A three-finger
   bottom-to-top swipe lands the Mapa on the display under the
   pointer (captured when the gesture begins) and selects that

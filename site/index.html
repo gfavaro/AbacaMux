@@ -165,7 +165,7 @@
         <p class="lead">AbacaMux runs on macOS 26 or later. Release builds are signed locally and not notarised.</p>
         <ol class="steps">
           <li><h3>Download</h3><p>Get the latest ZIP from <a href="https://github.com/gfavaro/AbacaMux/releases/latest">GitHub releases</a>, extract <code>AbacaMux.app</code> and move it to Applications.</p></li>
-          <li><h3>Grant Accessibility access</h3><p>Open AbacaMux and allow Accessibility access when macOS asks; AbacaMux uses it to read and position windows. It never asks for Screen Recording — the Mapa is schematic, not a screenshot.</p></li>
+          <li><h3>Grant window control</h3><p>Open AbacaMux and allow it when macOS asks. On macOS 27.3 and later that is System &amp; App Protection Override: Bypass System Protections tiles every app, Choose Apps tiles only the ones you allow. Before 27.3 it is Accessibility. It never asks for Screen Recording — the Mapa is schematic, not a screenshot.</p></li>
           <li><h3>Add the CLI to your PATH</h3><p>Optional. The link follows future app updates.</p>
 <pre><code>ln -s /Applications/AbacaMux.app/Contents/MacOS/winmuxx-cli /opt/homebrew/bin/winmuxx
 winmuxx doctor</code></pre></li>

@@ -460,7 +460,7 @@ final class DockWorkspaceSwipeSource {
         let dock = makeTap(type: Self.dockControl)
         guard let dock, let envelope = makeTap(type: Self.gesture) else {
             dock.map(discard)
-            status = "AbacaMux could not listen for swipes. Check Accessibility access in Diagnostics."
+            status = "AbacaMux could not listen for swipes. Check window-control permission in Diagnostics."
             return
         }
         dockTap = dock

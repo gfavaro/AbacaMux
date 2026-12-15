@@ -13,7 +13,7 @@ struct SetupCheckItem: Equatable, Identifiable {
 
 /// What the checks read, so tests can supply it.
 struct SetupCheckInput {
-    var accessibilityGranted: Bool
+    var permission: WindowControlPermission
     var otherWindowManagers: [String]
     var workspaceSwipe: Bool
     var workspaceSwipeAxis: WorkspaceSwipeAxis = .horizontal
@@ -24,7 +24,7 @@ struct SetupCheckInput {
 
     @MainActor static var current: Self {
         return Self(
-            accessibilityGranted: AXIsProcessTrusted(),
+            permission: currentWindowControlPermission(),
             otherWindowManagers: runningOtherWindowManagers(),
             workspaceSwipe: config.labsScrollingMinimapEnabled && config.workspaceSwipe.enabled,
             workspaceSwipeAxis: config.workspaceSwipe.axis,
@@ -35,14 +35,18 @@ struct SetupCheckInput {
     }
 }
 
-private let accessibilitySettings = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
 private let trackpadSettings = "x-apple.systempreferences:com.apple.Trackpad-Settings.extension"
 
 func setupCheckItems(_ input: SetupCheckInput) -> [SetupCheckItem] {
     var items = [
-        SetupCheckItem(id: "accessibility", title: "Accessibility permission", ok: input.accessibilityGranted,
-                       detail: input.accessibilityGranted ? "Granted." : "AbacaMux cannot move or resize windows without it. Turn on AbacaMux in Privacy & Security › Accessibility.",
-                       fixURL: input.accessibilityGranted ? nil : accessibilitySettings),
+        // Scoped (Choose Apps) is usable but incomplete, so it stays
+        // visible here with the denied apps named and a way to change
+        // it — clear status, no repeated prompt. Dismiss hides it.
+        SetupCheckItem(id: "accessibility",
+                       title: input.permission.supportsScopedGrant ? "Window control permission" : "Accessibility permission",
+                       ok: input.permission.isFullyGranted,
+                       detail: input.permission.detail,
+                       fixURL: input.permission.isFullyGranted ? nil : input.permission.settingsURL),
         SetupCheckItem(id: "other-window-managers", title: "No other window manager", ok: input.otherWindowManagers.isEmpty,
                        detail: input.otherWindowManagers.isEmpty ? "None running." : "\(input.otherWindowManagers.joined(separator: ", ")) also moves windows; quit it so the two do not fight."),
     ]

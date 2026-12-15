@@ -10,9 +10,9 @@ Mapa, a fullscreen schematic overview (geometry, icons and titles only,
 never Screen Recording).
 Identity decision: the app displays and installs as AbacaMux (`AbacaMux.app`), but
 the bundle ID stays `com.gfavaro.winmuxx` and the config stays at
-`~/.config/winmuxx/winmux.toml`, so macOS Accessibility permission, login item,
+`~/.config/winmuxx/winmux.toml`, so the macOS window-control grant, login item,
 recovery state and Gabriel's existing config carry over without re-granting.
-Changing the bundle ID would re-ask Accessibility permission. The CLI keeps the
+Changing the bundle ID would re-ask window-control permission. The CLI keeps the
 `winmuxx` name and gains an `abacamux` helper symlink; `winmuxx://` URLs keep
 working alongside `abacamux://`.
 
@@ -50,7 +50,7 @@ git fetch upstream && git switch -c contrib/my-fix upstream/main
 ## App isolation
 
 Release app: `AbacaMux.app`, bundle ID `com.gfavaro.winmuxx` (legacy, kept
-so Accessibility permission carries over).
+so the window-control grant carries over).
 Debug app: `AbacaMux-Debug`, bundle ID `com.gfavaro.winmuxx.debug`.
 The CLI packaged in the release is `Contents/MacOS/winmuxx-cli` (with an
 `abacamux` helper symlink); it connects to the fork socket, not the original

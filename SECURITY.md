@@ -6,11 +6,17 @@ whether to trust it.
 
 ## Permissions
 
-- **Accessibility only.** WinMuxX uses standard macOS Accessibility APIs to
-  observe, focus, move, and resize windows. System Integrity Protection stays
-  on; no private entitlement is required for core tiling.
+- **Window control only.** AbacaMux uses the standard macOS Accessibility
+  APIs to observe, focus, move, and resize windows. On macOS 27.3 and
+  later that access is governed by System & App Protection Override —
+  Accessibility itself is reserved for assistive technology, and AbacaMux
+  claims no assistive entitlement. Bypass System Protections allows every
+  app; Choose Apps allows only the apps you pick, and AbacaMux then leaves
+  the rest alone and does not keep asking. Before 27.3 the same access is
+  the Accessibility grant. System Integrity Protection stays on; no
+  private entitlement is required for core tiling.
 - **Never Screen Recording.** The app does not capture the screen and does not
-  request that permission.
+  request that permission. It also does not type or click inside your apps.
 
 ## Network
 

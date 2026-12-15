@@ -30,7 +30,7 @@ struct SettingsAboutDoctorPane: View {
                             build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
                             commit: gitShortHash))
                             .font(.callout).foregroundStyle(.secondary)
-                        Text("Mapa-first tiling window manager. Accessibility is the only permission it needs; the Mapa is schematic, never screen capture.")
+                        Text(supportsScopedWindowControlGrant ? "Mapa-first tiling window manager. Window control (System & App Protection Override) is the only permission it needs; the Mapa is schematic, never screen capture." : "Mapa-first tiling window manager. Accessibility is the only permission it needs; the Mapa is schematic, never screen capture.")
                             .font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }

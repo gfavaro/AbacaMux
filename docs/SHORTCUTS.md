@@ -40,7 +40,7 @@ shift = 'both'
 
 Left Option then runs Option shortcuts; right Option remains available for typing.
 Pressing both sides of a restricted modifier passes through too. Modifier-only tap
-bindings keep their explicitly configured sides. Accessibility access is required.
+bindings keep their explicitly configured sides. Window-control permission is required (see [Quick start](QUICK_START.md#2-grant-access)).
 When side-aware monitoring is unavailable, Settings marks each affected binding
 in the active mode. Ordinary Carbon shortcuts also show their live registration
 result per binding, including macOS registration errors and whether a shortcut is
@@ -182,7 +182,7 @@ workspace`, then `leader › G › W` for the layer under `g-w`):
   as a possible new prefix, so the key that broke one sequence can start
   the next.
 - Sequence keys are consumed by WinMuxX's keyboard event tap and never type
-  into the focused app — this needs Accessibility access, like
+  into the focused app — this needs window-control permission, like
   side-filtered shortcuts. The one exception is an arming prefix that also
   has a direct plain binding (`esc = 'mode main'` next to `esc-h`): that
   key still runs its direct binding. Prefer group keys that are not

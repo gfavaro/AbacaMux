@@ -187,9 +187,27 @@ private let agentSkillText = """
       `displayName` are different things and need not agree with it —
       always address workspaces by `name` from the inventory.
     - `winmuxx doctor --json`: structured health summary (ok,
-      accessibility, config warnings, hints) with the same exit-code
-      rule as text doctor. Plain `doctor` is the human report; redact
-      window titles before sharing it.
+      permission, scopedDeniedAppBundleIds, config warnings, hints)
+      with the same exit-code rule as text doctor. `permission` is
+      the truth: allApps (Bypass System Protections, macOS 27.3+),
+      scoped (Choose Apps — windows of scopedDeniedAppBundleIds apps
+      will not move; do not retry them or call it a layout bug), none,
+      or legacyGranted/legacyMissing before 27.3.
+      accessibilityTrusted on 27.3 only means at least one app is
+      allowed. Scoped is graceful degradation by the user's choice:
+      report inaccessible apps by name/bundle ID only, never window
+      titles, and expect authorized apps to tile normally. Never
+      change the user's permission, never ask for Screen Recording
+      (no screen capture ever), and on 27.3+ point at Privacy &
+      Security > System & App Protection Override, not
+      Accessibility. Never ask the user to switch to Bypass without
+      explaining why a window manager needs it (move, resize, focus
+      and park windows in every app, including future installs) and
+      what AbacaMux does not do (no screen capture, no typing or
+      clicking in apps, no network requests, local diagnostics).
+      Plain
+      `doctor` is the human report; redact window titles before
+      sharing it.
     - `winmuxx list-workspaces --all --json`,
       `list-monitors --json`, `list-windows --all --json`: small
       lists. Their JSON keys are kebab-case (`window-id`,

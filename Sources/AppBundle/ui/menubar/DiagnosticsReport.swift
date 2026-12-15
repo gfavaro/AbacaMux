@@ -4,8 +4,9 @@ import Common
 /// The doctor report text plus whether it contains an error. Errors are
 /// the failure class that makes `winmuxx doctor` exit non-zero: an invalid
 /// or unreadable config file, a recorded config reload failure, and
-/// missing Accessibility permission (without which window management
-/// cannot work). Warnings — a missing config file, config warnings,
+/// no window-control permission at all (without which window
+/// management cannot work). Warnings — a scoped Choose Apps grant, a
+/// missing config file, config warnings,
 /// conflicting window managers, unavailable shortcuts — are reported in
 /// the text but do not set `hasError`.
 struct DiagnosticsReport {
@@ -24,7 +25,14 @@ struct DoctorSummary: Encodable {
     let ok: Bool
     let git: String
     let configPath: String
+    /// Legacy plain-trust answer: on macOS 27.3 true when any app is
+    /// allowed. `permission` carries the real state.
     let accessibilityTrusted: Bool
+    /// legacyGranted | legacyMissing | allApps | scoped | none
+    let permission: String
+    /// Bundle IDs of running apps AbacaMux may not control (scoped
+    /// only). App identity only, never window titles.
+    let scopedDeniedAppBundleIds: [String]
     let findings: DoctorFindingsSummary
     let configWarnings: [String]
     let otherWindowManagers: [String]
@@ -47,7 +55,7 @@ struct DoctorFindingsSummary: Encodable {
 /// What doctor found, distilled for cause hints. Pure input so the
 /// hint wording is testable without a live desktop.
 struct DoctorFindings {
-    var accessibilityTrusted = true
+    var permission: WindowControlPermission = .allApps
     var configFileMissing = false
     var configFileInvalid = false
     var lastReloadFailed = false
@@ -63,8 +71,11 @@ struct DoctorFindings {
 /// doctor stays quiet instead of inventing advice.
 func doctorCauseHints(_ findings: DoctorFindings) -> [String] {
     var hints: [String] = []
-    if !findings.accessibilityTrusted {
-        hints.append("Accessibility is missing, so AbacaMux cannot read or move windows. Turn on AbacaMux in Privacy & Security › Accessibility. Screen Recording is never required. If AbacaMux is already listed and enabled, the grant is stale (signing identity changed): remove it, relaunch AbacaMux, and grant again.")
+    if !findings.permission.isUsable {
+        hints.append("Window control permission is missing, so AbacaMux cannot read or move windows. Turn on AbacaMux in \(findings.permission.settingsPath)\(findings.permission.supportsScopedGrant ? " (Bypass System Protections tiles every app; Choose Apps tiles only the apps you allow)" : ""). Screen Recording is never required. If AbacaMux is already listed and enabled, the grant is stale (signing identity changed): remove it, relaunch AbacaMux, and grant again.")
+    }
+    if case .scoped = findings.permission {
+        hints.append("\(findings.permission.detail) Scoped is a warning, not an error: authorized apps tile normally.")
     }
     if findings.configFileInvalid {
         hints.append("The config file on disk does not parse, so the running config was retained and your edits are not live. Fix the errors above, or restore the newest backup beside the config (winmux.toml.backup.1), then reload.")
@@ -91,9 +102,10 @@ func doctorCauseHints(_ findings: DoctorFindings) -> [String] {
 }
 
 @MainActor
-func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted(), diagnosticLogLines: [String]? = nil) async -> DiagnosticsReport {
+func buildDiagnosticsReport(permission: WindowControlPermission? = nil, diagnosticLogLines: [String]? = nil) async -> DiagnosticsReport {
     var hasError = false
-    var findings = DoctorFindings(accessibilityTrusted: accessibilityTrusted)
+    let permission = permission ?? currentWindowControlPermission()
+    var findings = DoctorFindings(permission: permission)
     let io = CmdIo(stdin: .emptyStdin)
     io.out("AbacaMux doctor — git \(gitShortHash)")
     io.out("")
@@ -193,8 +205,8 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted(), d
     for (stage, samples) in WorkspaceMotionDiagnostics.samples.sorted(by: { $0.key < $1.key }) where !samples.isEmpty {
         io.out("\(stage): \(percentileSummary(samples)) (submission/layout, not screen presentation)")
     }
-    if !accessibilityTrusted { hasError = true }
-    diagnosticsPermissionLines(accessibilityTrusted: accessibilityTrusted).forEach { io.out($0) }
+    if !permission.isUsable { hasError = true }
+    diagnosticsPermissionLines(permission: permission).forEach { io.out($0) }
     io.out("")
 
     io.out("Monitors (system window corner radius: \(systemWindowCornerRadius())pt):")
@@ -267,7 +279,9 @@ func buildDiagnosticsReport(accessibilityTrusted: Bool = AXIsProcessTrusted(), d
         ok: !hasError,
         git: gitShortHash,
         configPath: configUrl.path,
-        accessibilityTrusted: accessibilityTrusted,
+        accessibilityTrusted: permission.isUsable,
+        permission: permission.jsonName,
+        scopedDeniedAppBundleIds: permission.scopedDeniedAppBundleIds,
         findings: DoctorFindingsSummary(
             configFileMissing: findings.configFileMissing,
             configFileInvalid: findings.configFileInvalid,
@@ -331,9 +345,52 @@ private func separateSpacesDiagnosticSetting() -> String {
     return spans ? "off" : "on"
 }
 
-/// The doctor report prints these; the fork installer checks them.
-@MainActor
-func diagnosticsPermissionLines(accessibilityTrusted: Bool = AXIsProcessTrusted()) -> [String] {
-    ["Permissions:",
-     "  accessibility: \(accessibilityTrusted ? "granted" : "MISSING (required)")"]
+extension WindowControlPermission {
+    var jsonName: String {
+        switch self {
+            case .legacyGranted: "legacyGranted"
+            case .legacyMissing: "legacyMissing"
+            case .allApps: "allApps"
+            case .scoped: "scoped"
+            case .none: "none"
+        }
+    }
+
+    var scopedDeniedAppBundleIds: [String] {
+        if case .scoped(_, let denied) = self { return denied.map(\.bundleId) }
+        return []
+    }
+}
+
+/// The doctor report prints these; the fork installer checks the
+/// accessibility line (granted, or scoped by the user's choice).
+/// App names and bundle IDs only — never window titles.
+func diagnosticsPermissionLines(permission: WindowControlPermission) -> [String] {
+    var lines = ["Permissions:"]
+    switch permission {
+        case .legacyGranted:
+            lines.append("  accessibility: granted")
+        case .legacyMissing:
+            lines.append("  accessibility: MISSING (required)")
+        case .allApps:
+            lines.append("  window control: Bypass System Protections (all apps)")
+            lines.append("  accessibility: granted")
+        case .scoped(let allowed, let denied):
+            lines.append("  window control: scoped (Choose Apps) — tiles only authorized apps")
+            lines.append("  accessibility: scoped (Choose Apps)")
+            if !allowed.isEmpty {
+                lines.append("  authorized running apps: \(allowed.map { "\($0.name) (\($0.bundleId))" }.joined(separator: ", "))")
+            }
+            if !denied.isEmpty {
+                lines.append("  not authorized running apps: \(denied.map { "\($0.name) (\($0.bundleId))" }.joined(separator: ", "))")
+            }
+            if allowed.isEmpty && denied.isEmpty {
+                lines.append("  no running regular apps to probe; the grant covers apps that are not running")
+            }
+        case .none:
+            lines.append("  window control: none (System & App Protection Override)")
+            lines.append("  accessibility: MISSING (required)")
+    }
+    lines.append("  screen recording: never required (Mapa is schematic)")
+    return lines
 }

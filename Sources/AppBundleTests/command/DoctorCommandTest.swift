@@ -7,11 +7,11 @@ final class DoctorCommandTest: XCTestCase {
     override func setUp() async throws { setUpWorkspacesForTests() }
 
     /// Runs doctor against a controlled config file / reload-error state
-    /// with Accessibility granted, restoring the globals afterwards.
+    /// with window control granted, restoring the globals afterwards.
     private func runDoctor(
         configUrl url: URL,
         reloadError: String? = nil,
-        accessibilityTrusted: Bool = true,
+        permission: WindowControlPermission = .allApps,
         json: Bool = false,
     ) async throws -> (success: Bool, stdout: String) {
         let originalUrl = configUrl
@@ -25,7 +25,7 @@ final class DoctorCommandTest: XCTestCase {
         let io = CmdIo(stdin: .emptyStdin)
         var args = DoctorCmdArgs(rawArgs: [])
         args.json = json
-        let command = DoctorCommand(args: args, accessibilityTrusted: accessibilityTrusted)
+        let command = DoctorCommand(args: args, permission: permission)
         let success = try await command.run(.defaultEnv, io)
         return (success, io.stdout.joined(separator: "\n"))
     }
@@ -43,6 +43,7 @@ final class DoctorCommandTest: XCTestCase {
         let result = try await runDoctor(configUrl: url)
         XCTAssertTrue(result.success)
         XCTAssertTrue(result.stdout.contains("file validation: valid"))
+        XCTAssertTrue(result.stdout.contains("window control: Bypass System Protections (all apps)"))
         XCTAssertTrue(result.stdout.contains("accessibility: granted"))
     }
 
@@ -71,7 +72,7 @@ final class DoctorCommandTest: XCTestCase {
 
     func testMissingAccessibilityExitsNonZero() async throws {
         let url = try temporaryConfig("config-version = 2\npersistent-workspaces = []\n")
-        let result = try await runDoctor(configUrl: url, accessibilityTrusted: false)
+        let result = try await runDoctor(configUrl: url, permission: .none)
         XCTAssertFalse(result.success)
         XCTAssertTrue(result.stdout.contains("accessibility: MISSING (required)"))
     }
@@ -91,6 +92,8 @@ final class DoctorCommandTest: XCTestCase {
         XCTAssertEqual(object["schemaVersion"] as? Int, 1)
         XCTAssertEqual(object["ok"] as? Bool, true)
         XCTAssertEqual(object["accessibilityTrusted"] as? Bool, true)
+        XCTAssertEqual(object["permission"] as? String, "allApps")
+        XCTAssertEqual(object["scopedDeniedAppBundleIds"] as? [String], [])
         XCTAssertNotNil(object["configWarnings"])
         XCTAssertNotNil(object["hints"])
         XCTAssertFalse(result.stdout.contains("window-title"))
@@ -99,9 +102,27 @@ final class DoctorCommandTest: XCTestCase {
 
     func testJsonSummaryMirrorsErrorExitCode() async throws {
         let url = try temporaryConfig("config-version = 2\npersistent-workspaces = []\n")
-        let result = try await runDoctor(configUrl: url, accessibilityTrusted: false, json: true)
+        let result = try await runDoctor(configUrl: url, permission: .none, json: true)
         XCTAssertFalse(result.success)
         XCTAssertTrue(result.stdout.contains("\"ok\" : false"))
+    }
+
+    func testScopedGrantIsWarningAndNamesDeniedAppsWithoutTitles() async throws {
+        let url = try temporaryConfig("config-version = 2\npersistent-workspaces = []\n")
+        let scoped = WindowControlPermission.scoped(
+            allowed: [PermissionApp(name: "Mail", bundleId: "com.apple.mail")],
+            denied: [PermissionApp(name: "Bank", bundleId: "com.example.bank")],
+        )
+        let result = try await runDoctor(configUrl: url, permission: scoped)
+        XCTAssertTrue(result.success, "scoped is the user's choice: warning, exit zero")
+        XCTAssertTrue(result.stdout.contains("window control: scoped (Choose Apps)"))
+        XCTAssertTrue(result.stdout.contains("not authorized running apps: Bank (com.example.bank)"))
+        XCTAssertTrue(result.stdout.contains("authorized running apps: Mail (com.apple.mail)"))
+        let jsonResult = try await runDoctor(configUrl: url, permission: scoped, json: true)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(jsonResult.stdout.utf8)) as? [String: Any])
+        XCTAssertEqual(object["permission"] as? String, "scoped")
+        XCTAssertEqual(object["scopedDeniedAppBundleIds"] as? [String], ["com.example.bank"])
+        XCTAssertEqual(object["ok"] as? Bool, true)
     }
 
     func testWarningsDoNotFailDoctor() async throws {
@@ -123,7 +144,7 @@ final class DoctorCauseHintsTest: XCTestCase {
 
     func testEachFailureClassGetsAnActionableHint() {
         var findings = DoctorFindings()
-        findings.accessibilityTrusted = false
+        findings.permission = .none
         findings.configFileInvalid = true
         findings.lastReloadFailed = true
         findings.shortcutsUnavailable = true
@@ -138,6 +159,16 @@ final class DoctorCauseHintsTest: XCTestCase {
         XCTAssertTrue(hints[3].contains("Secure Input"))
         XCTAssertTrue(hints[4].contains("AeroSpace"))
         XCTAssertTrue(hints[5].contains("diagnostic log"))
+    }
+
+    func testScopedGrantHintExplainsDegradation() {
+        var findings = DoctorFindings()
+        findings.permission = .scoped(allowed: [], denied: [PermissionApp(name: "Bank", bundleId: "com.example.bank")])
+        let hints = doctorCauseHints(findings)
+        XCTAssertEqual(hints.count, 1)
+        XCTAssertTrue(hints[0].contains("Bank"))
+        XCTAssertTrue(hints[0].contains("warning, not an error"))
+        XCTAssertTrue(hints[0].contains("Bypass System Protections"))
     }
 
     func testMissingConfigHint() {

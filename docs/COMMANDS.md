@@ -36,10 +36,14 @@ depth-first order, `focus --tab-index 1` the first tab, monitor numbers match wh
 
 `winmuxx doctor` always prints its report to stdout. The exit code is
 non-zero when the report contains an error — an invalid or unreadable
-config file, a recorded config reload failure, or missing Accessibility
-permission — so scripts can gate on `winmuxx doctor` without parsing the
-text. Warnings (a missing config file, config warnings, a conflicting
-window manager, unavailable shortcuts) still exit zero. To capture the
+config file, a recorded config reload failure, or no window-control
+permission at all — so scripts can gate on `winmuxx doctor` without parsing the
+text. Warnings (a scoped Choose Apps grant on macOS 27.3, a missing config
+file, config warnings, a conflicting window manager, unavailable
+shortcuts) still exit zero. The JSON form adds `permission`
+(`legacyGranted`, `legacyMissing`, `allApps`, `scoped`, `none`) and
+`scopedDeniedAppBundleIds`; `accessibilityTrusted` stays as the legacy
+plain-trust answer, which on 27.3 only means at least one app is allowed. To capture the
 report regardless of the verdict, do not chain it with `&&` or
 `set -e`; read the output and check the exit code separately.
 `winmuxx doctor --json` prints the same verdict as a structured,

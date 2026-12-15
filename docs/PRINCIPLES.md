@@ -16,9 +16,13 @@ Settings, Cmd+W/Esc close the window (first Esc clears search/text),
 returning focus to where it was. Native menus with
 standard key equivalents, native alerts, SF Symbols, system
 accent by default, VoiceOver labels, Reduce Motion/Transparency and
-Increase Contrast are part of the design, not polish. Accessibility
-is the only permission; the Mapa is schematic so it never needs
-Screen Recording. A tiling convention that fights a macOS convention
+Increase Contrast are part of the design, not polish. Window control
+is the only permission — System & App Protection Override on macOS
+27.3 and later, Accessibility before it, and never an assistive
+entitlement AbacaMux has no claim to; the Mapa is schematic so it
+never needs Screen Recording. A scoped Choose Apps grant is the
+user's choice: tile the authorized apps, leave the rest alone, say
+so clearly, and do not keep asking. A tiling convention that fights a macOS convention
 loses, unless an ADR records the maintainer deciding otherwise.
 
 ## A workspace is a portable unit of work

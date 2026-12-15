@@ -2,7 +2,7 @@
 import XCTest
 
 final class SetupCheckTest: XCTestCase {
-    private let healthy = SetupCheckInput(accessibilityGranted: true, otherWindowManagers: [], workspaceSwipe: true,
+    private let healthy = SetupCheckInput(permission: .allApps, otherWindowManagers: [], workspaceSwipe: true,
                                           macThreeFingerVerticalSwipe: true)
 
     private func failing(_ input: SetupCheckInput) -> [String] { setupCheckItems(input).filter { !$0.ok }.map(\.id) }
@@ -13,11 +13,33 @@ final class SetupCheckTest: XCTestCase {
 
     func testEachProblemIsReportedWithAFix() {
         var input = healthy
-        input.accessibilityGranted = false
+        input.permission = .none
         input.otherWindowManagers = ["yabai"]
         XCTAssertEqual(failing(input), ["accessibility", "other-window-managers"])
         XCTAssertTrue(setupCheckItems(input).first { $0.id == "other-window-managers" }!.detail.contains("yabai"))
         XCTAssertNotNil(setupCheckItems(input).first { $0.id == "accessibility" }?.fixURL)
+    }
+
+    func testScopedGrantIsVisibleWithDeniedAppsAndFix() {
+        var input = healthy
+        input.permission = .scoped(
+            allowed: [PermissionApp(name: "Mail", bundleId: "com.apple.mail")],
+            denied: [PermissionApp(name: "Bank", bundleId: "com.example.bank")],
+        )
+        let item = setupCheckItems(input).first { $0.id == "accessibility" }
+        XCTAssertEqual(item?.title, "Window control permission")
+        XCTAssertEqual(item?.ok, false, "usable but incomplete: clear status, not hidden")
+        XCTAssertTrue(item?.detail.contains("Bank") == true)
+        XCTAssertTrue(item?.detail.contains("Choose Apps") == true)
+        XCTAssertNotNil(item?.fixURL)
+    }
+
+    func testLegacyWordingBefore273() {
+        var input = healthy
+        input.permission = .legacyMissing
+        let item = setupCheckItems(input).first { $0.id == "accessibility" }
+        XCTAssertEqual(item?.title, "Accessibility permission")
+        XCTAssertTrue(item?.detail.contains("Privacy & Security › Accessibility") == true)
     }
 
     func testSharedPresentationCollapsesOnlyHealthySetup() {
@@ -26,7 +48,7 @@ final class SetupCheckTest: XCTestCase {
         XCTAssertEqual(setupCheckSummary(healthyItems), "All checks passed")
 
         var input = healthy
-        input.accessibilityGranted = false
+        input.permission = .none
         let attentionItems = setupCheckItems(input)
         XCTAssertTrue(setupCheckIsExpanded(attentionItems))
         XCTAssertEqual(setupCheckSummary(attentionItems), "1 check needs attention")

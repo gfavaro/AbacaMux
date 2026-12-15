@@ -174,7 +174,7 @@ waits for it, then continues from the workspace it reached. Natural
 scrolling sets the direction as it does for scrolling: the content follows your
 fingers. An event tap reads macOS's
 private Dock swipe events (the approach of InstantSpaceSwitcher and iss); it needs
-the Accessibility permission AbacaMux already has.
+the window-control permission AbacaMux already has (System & App Protection Override on macOS 27.3 and later, Accessibility before it).
 
 A short quick flick or a longer drag followed by release switches to the adjacent
 workspace; pulling back before release cancels it. Nothing moves during the gesture:

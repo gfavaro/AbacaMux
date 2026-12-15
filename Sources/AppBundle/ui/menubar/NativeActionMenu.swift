@@ -206,8 +206,8 @@ final class NativeActionMenu: NSObject, NSMenuDelegate {
         if activeMode != mainModeId {
             menu.addItem(NSMenuItem(title: "Mode: \(activeMode ?? "none")", action: nil, keyEquivalent: ""))
         }
-        if !AXIsProcessTrusted() {
-            menu.addItem(NSMenuItem(title: "⚠ Accessibility permission needed", action: nil, keyEquivalent: ""))
+        if let warning = currentWindowControlPermission().menuWarning {
+            menu.addItem(NSMenuItem(title: warning, action: nil, keyEquivalent: ""))
             menu.addItem(callbackItem("Setup Check…", #selector(openSetupCheck)))
         }
         if TrayMenuModel.shared.shortcutHealth == .unavailable {

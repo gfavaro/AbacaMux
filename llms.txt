@@ -9,9 +9,9 @@ Source, downloads, and docs: https://github.com/gfavaro/AbacaMux
 - Requirements: macOS 26+, quit any other window manager first (AeroSpace, yabai, Rectangle, Magnet) — two managers moving the same windows fight.
 - Download the ZIP from https://github.com/gfavaro/AbacaMux/releases , move `AbacaMux.app` to `/Applications`.
 - Gatekeeper: right-click → Open on first launch, or `xattr -dr com.apple.quarantine /Applications/AbacaMux.app`.
-- Grant Accessibility in Privacy & Security › Accessibility (AbacaMux keeps running without it and explains the fix in Settings → General → Setup Check and its menu).
+- Grant window control: on macOS 27.3+ that is Privacy & Security › System & App Protection Override (Bypass System Protections tiles every app; Choose Apps tiles only allowed apps, Ask First or At Any Time); before 27.3, Privacy & Security › Accessibility. Existing grants carry over. AbacaMux keeps running without it and explains the fix in Settings → General → Setup Check and its menu; a scoped grant tiles authorized apps only and is named there and in doctor.
 - Optional CLI link: `ln -s /Applications/AbacaMux.app/Contents/MacOS/winmuxx-cli /opt/homebrew/bin/winmuxx` (legacy CLI name kept; an `abacamux` helper also ships inside the app at `Contents/Helpers/abacamux`, not on PATH). Verify with `winmuxx --version`: client and server hashes must match, otherwise the symlink points at an older app
-- Uninstall: quit the app, remove `/Applications/AbacaMux.app`, optionally `~/.config/winmuxx/` and `~/Library/Application Support/WinMux-GF/`, and the Accessibility entry. Full steps: docs/QUICK_START.md#6-uninstall.
+- Uninstall: quit the app, remove `/Applications/AbacaMux.app`, optionally `~/.config/winmuxx/` and `~/Library/Application Support/WinMux-GF/`, and the System & App Protection Override entry (Accessibility before macOS 27.3). Full steps: docs/QUICK_START.md#6-uninstall.
 
 ## Key facts
 
@@ -22,7 +22,8 @@ Source, downloads, and docs: https://github.com/gfavaro/AbacaMux
 - Recovery: windows return to their saved layout after restart/logout; the menu can restore original frames after a crash. Quit-time config/state writes are synchronous by design.
 - Floating by design: dialogs, sheets, settings panes, utility popovers, and apps that refuse resizing are classified and left alone.
 - Known limits: macOS 26+ only, not notarized; multi-display and VoiceOver actions are implemented and unit-tested but not fully validated by eye/ear on the maintainer's single-display machine. See docs/KNOWN_ISSUES.md.
-- Privacy: Accessibility only, never Screen Recording; no telemetry. No network traffic and no automatic updater; updates are manual downloads verified against the release .sha256 sidecar; window titles used in memory — redact them before pasting `doctor` output into an issue. See SECURITY.md.
+- Agents: read `permission` from `winmuxx doctor --json` (`allApps` = Bypass, `scoped` = Choose Apps with `scopedDeniedAppBundleIds` naming running apps that will not tile, `none`, `legacyGranted`/`legacyMissing` pre-27.3); `accessibilityTrusted` on 27.3 only means at least one app is allowed. Scoped is graceful degradation by the user's choice — report inaccessible app names only, never window titles, do not retry their windows, never change permissions for the user, and never ask for Bypass without explaining why a window manager needs it and what AbacaMux does not do (no screen capture ever, no typing/clicking in apps, no network, local diagnostics). Full model: docs/AGENT.md.
+- Privacy: window control only (System & App Protection Override on macOS 27.3+, Accessibility before; no assistive entitlement claimed), never Screen Recording; no telemetry. No network traffic and no automatic updater; updates are manual downloads verified against the release .sha256 sidecar; window titles used in memory — redact them before pasting `doctor` output into an issue. See SECURITY.md.
 
 ## Docs map
 

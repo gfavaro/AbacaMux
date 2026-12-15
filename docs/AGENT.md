@@ -32,11 +32,48 @@ Most questions need no mutation:
 | Need | Command | Notes |
 |---|---|---|
 | Whole desktop, title-free | `winmuxx state --json` | Schema 1 envelope (`schemaVersion`, `revision`, `instanceId`, `state`). See [State API](STATE_API.md). |
-| Health check | `winmuxx doctor --json` | `{schemaVersion, ok, accessibilityTrusted, findings, configWarnings, hints, ...}`, no titles; exit code mirrors `ok`. Plain `doctor` is the human report — redact titles before sharing it. |
+| Health check | `winmuxx doctor --json` | `{schemaVersion, ok, accessibilityTrusted, permission, scopedDeniedAppBundleIds, findings, configWarnings, hints, ...}`, no titles; exit code mirrors `ok`. Plain `doctor` is the human report — redact titles before sharing it. |
 | Workspaces / monitors / windows | `winmuxx list-workspaces --all --json`, `list-monitors --json`, `list-windows --all --json` | Kebab-case keys (`window-id`, `window-title`), no schema envelope. `list-windows` includes titles. |
 | One event, then exit | `winmuxx subscribe state-changed --once` | One newline-delimited JSON snapshot. Without `--once`, subscribe streams until killed — never leave one running. |
 | Layout inventory for editing | `winmuxx agent query --no-titles` | Agent snapshot without window/tab titles (`titlesIncluded: false`). Drop `--no-titles` only when titles are needed to identify a window. |
 | Something looks wrong | `winmuxx ctl wrong [--note <text>]` | Appends a title-free diagnostic snapshot to the local log `doctor` reads. |
+
+## Permission state (macOS 27.3 split)
+
+`doctor --json`'s `permission` field is the truth; read it before
+mutating anything:
+
+| `permission` | Meaning | What an agent should expect |
+| --- | --- | --- |
+| `allApps` | macOS 27.3+, Bypass System Protections | Every app tiles, including future installs. |
+| `scoped` | macOS 27.3+, Choose Apps (Ask First / At Any Time) | Only authorized apps tile. `scopedDeniedAppBundleIds` lists running apps whose windows will not move, park or focus. This is graceful degradation by the user's choice, not a bug: do not retry those windows, do not report layout failures for them, and do not work around it. |
+| `none` | macOS 27.3+, no grant | Nothing tiles. `ok` is false and doctor exits non-zero. |
+| `legacyGranted` / `legacyMissing` | Before macOS 27.3, binary Accessibility grant | Granted tiles everything; missing tiles nothing. |
+
+`accessibilityTrusted` is the legacy plain-trust answer; on 27.3 it
+only means at least one app is allowed, so never treat it as full
+access. Scoped is a warning: `ok` stays true and doctor exits zero.
+Only `none` / `legacyMissing` fails doctor.
+
+Reporting inaccessible apps: name the **apps only** (name and/or bundle
+ID from `scopedDeniedAppBundleIds`), never window titles. Say it
+plainly, for example: "AbacaMux is on a scoped Choose Apps grant, so
+Bank and Mail are not tiled; everything else is. That is the grant
+working as chosen — say the word if you want to change it in Privacy &
+Security › System & App Protection Override."
+
+Never ask the user to switch to Bypass without explaining both halves:
+why a window manager needs it (it must move, resize, focus and park
+windows in every app, including ones installed later, which Choose
+Apps cannot promise) and what AbacaMux does **not** do (no screen
+capture ever — the Mapa is geometry, icons and titles, so no Screen
+Recording; no typing or clicking inside apps; no network requests;
+diagnostics stay local). Never change the permission for the user,
+never ask for Screen Recording, and on 27.3+ never point at
+Accessibility — that pane is for assistive technology there, and
+AbacaMux claims no assistive entitlement. Existing grants carry over
+the 27.3 update; a fresh prompt after updating is a stale-grant
+problem to report, not a reason to re-grant blindly.
 
 Workspace naming trap: a workspace's command `name`, its stable `id`
 and its `displayName` are three different things and need not agree

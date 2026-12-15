@@ -66,7 +66,7 @@ import Foundation
     if isDebug { await toggleReleaseServerIfDebug(.off) }
     MonitorConfigurationObserver.shared.prepareForStartup()
 
-    checkAccessibilityPermissions()
+    requestWindowControlPermissionIfNeeded()
     startUnixSocketServer()
     GlobalObserver.initObserver()
     MonitorConfigurationObserver.shared.startObserving()

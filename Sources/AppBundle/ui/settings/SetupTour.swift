@@ -63,6 +63,7 @@ struct SetupTourView: View {
     @State private var cards: [SetupTourCard] = []
     @State private var arranged = false
     @State private var status: String?
+    @State private var permission: WindowControlPermission?
 
     var body: some View {
         if visible {
@@ -98,7 +99,19 @@ struct SetupTourView: View {
                         }
                     }
                 }
-                Text("Grant Accessibility below so AbacaMux can move windows; it is the only permission needed. Your config lives at \(configUrl.path) — Settings edits that same file.")
+                if let permission, permission.supportsScopedGrant {
+                    Text(WindowControlPermissionCopy.whyBypass)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(WindowControlPermissionCopy.whatItNeverDoes)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(permission.detail)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(WindowControlPermissionCopy.legacy)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Your config lives at \(configUrl.path) — Settings edits that same file.")
                     .fixedSize(horizontal: false, vertical: true)
                 if let status {
                     Text(status).font(.caption).foregroundStyle(.secondary)
@@ -114,7 +127,10 @@ struct SetupTourView: View {
                     Button("Got it") { dismiss() }
                 }
             }
-            .onAppear { cards = currentSetupTourCards() }
+            .onAppear {
+                cards = currentSetupTourCards()
+                permission = currentWindowControlPermission()
+            }
         }
     }
 

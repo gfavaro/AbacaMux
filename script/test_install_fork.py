@@ -274,6 +274,19 @@ class NativeOperationsTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "config file is invalid or unreadable"):
             ops.config()
 
+    def testConfigAcceptsScopedWindowControl(self):
+        # Choose Apps (macOS 27.3) is the user's choice, not a missing grant.
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "winmuxx.toml"
+            config.write_text("config-version = 2\n")
+            ops = NativeOperations()
+            ops.doctor = lambda: (
+                f"  loaded: {config}\n  window control: scoped (Choose Apps)\n"
+                "  accessibility: scoped (Choose Apps)\n  file validation: valid\n")
+            ops.cli = lambda *args: ""
+            result = ops.config()
+            self.assertEqual(result["path"], str(config))
+
     def testConfigRejectsMissingAccessibilityClearly(self):
         ops = NativeOperations()
         ops.doctor = lambda: "  loaded: /config.toml\n  accessibility: MISSING (required)\n"

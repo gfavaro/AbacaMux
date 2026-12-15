@@ -105,8 +105,10 @@ class NativeOperations:
 
     def config(self):
         doctor = self.doctor()
-        # Screen Recording is optional: without it previews draw app-icon cards.
-        if 'accessibility: granted' not in doctor:
+        # Screen Recording is never required. Window control may be full
+        # (Bypass / legacy Accessibility) or scoped by the user's choice
+        # (Choose Apps on macOS 27.3); only no grant at all blocks install.
+        if 'accessibility: granted' not in doctor and 'accessibility: scoped' not in doctor:
             raise RuntimeError('Required permissions are unavailable')
         if 'file validation: ERROR' in doctor:
             raise RuntimeError('Active config file is invalid or unreadable; fix it before installing')

@@ -48,11 +48,13 @@ arrangement. See [layouts](LAYOUTS.md#tabbed).
 ## Diagnostics
 
 Run `winmuxx doctor` to inspect the loaded config path, file validation, effective
-default layout, permissions, monitors, conflicting window managers and per-app
-accessibility latency. It uses the same generator as the app and changes nothing.
+default layout, window-control permission, monitors, conflicting window managers and per-app
+AX latency. It uses the same generator as the app and changes nothing.
 The report always prints to stdout; the exit code is non-zero when the report
 contains an error (invalid or unreadable config file, a recorded reload
-failure, or missing Accessibility permission), while warnings still exit zero.
+failure, or no window-control permission at all), while warnings — including
+a scoped Choose Apps grant, with the unauthorized running apps named — still
+exit zero.
 Review local paths and app names before sharing a report. Upcoming work is in
 [the roadmap](ROADMAP.md).
 

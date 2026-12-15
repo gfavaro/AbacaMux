@@ -34,5 +34,23 @@ Recording permission.
    no agent undo token (`undo-layout` only restores the focused
    workspace's previous layout).
 
+6. Permission: read `permission` from `doctor --json`, not just
+   `accessibilityTrusted` (on macOS 27.3+ the latter only means at
+   least one app is allowed). `allApps` is Bypass System Protections
+   (everything tiles); `scoped` is Choose Apps — windows of
+   `scopedDeniedAppBundleIds` apps will not move, park or focus.
+   That is graceful degradation by the user's choice: do not retry
+   them, do not call it a layout bug, and report the inaccessible
+   **apps only** (names/bundle IDs, never window titles). `none` /
+   `legacyMissing` tiles nothing and fails doctor; scoped keeps
+   `ok` true. Never change permissions for the user, never ask for
+   Screen Recording (no screen capture ever), and on 27.3+ point at
+   Privacy & Security › System & App Protection Override, not
+   Accessibility. Never ask the user to switch to Bypass without
+   explaining why a window manager needs it (move/resize/focus/park
+   in every app, including future installs) and what AbacaMux does
+   not do (no screen capture, no typing/clicking in apps, no
+   network, local diagnostics).
+
 Full guide: [docs/AGENT.md](../../../docs/AGENT.md) and
 [docs/STATE_API.md](../../../docs/STATE_API.md).

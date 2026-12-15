@@ -204,7 +204,7 @@ struct UnknownModeError: LocalizedError {
         || targetBindings.values.contains(where: { config.modifierSides.restricts($0.modifiers) })
     if needsTap {
         if !SideFilteredHotkeys.shared.install() {
-            MessageModel.shared.message = Message(description: "Keyboard shortcuts", body: "Could not install keyboard event handling for sequence shortcuts, side-filtered shortcuts or exiting on unbound keys. Check AbacaMux Accessibility access, then reload the configuration.")
+            MessageModel.shared.message = Message(description: "Keyboard shortcuts", body: "Could not install keyboard event handling for sequence shortcuts, side-filtered shortcuts or exiting on unbound keys. Check AbacaMux window-control permission in Setup Check, then reload the configuration.")
         }
     } else if hotkeyState.unboundPassthroughKeyCode != nil {
         SideFilteredHotkeys.shared.disableAfterUnboundPassThrough()

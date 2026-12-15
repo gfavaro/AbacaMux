@@ -2,6 +2,16 @@
 
 ## Native apps and automation
 
+Window-control permission (macOS 27.3 System & App Protection Override;
+Accessibility before it) is read fresh wherever it is shown and never
+cached, because the user can revoke per app at any time. A scoped Choose
+Apps grant is not an error and is never re-asked on launch: authorized
+apps tile normally, unauthorized apps are left alone (their AX requests
+fail as API-disabled and registration retries stay bounded below), and
+Setup Check / `doctor` name the unauthorized running apps. Only no grant
+at all prompts, once per launch, and fails `doctor`.
+
+
 Failed Accessibility registration is shared by callers and retried after 1, 2, 4,
 8 and 16 seconds. After those five automatic retries, incidental attempts back off
 for 30 seconds. Process-launch identity prevents a reused PID inheriting an old

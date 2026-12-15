@@ -24,12 +24,32 @@ about ones it detects.
 
 ## 2. Grant access
 
-Open AbacaMux and allow **Accessibility** when macOS asks. AbacaMux uses it to read
-and position app windows. It never asks for Screen Recording — the Mapa is
-schematic (geometry, icons, titles), never a screenshot. If the prompt
-never appears, enable AbacaMux manually under Privacy & Security ›
-Accessibility. AbacaMux keeps running without the grant and explains the fix in
-Settings → General → **Setup Check** and in its menu.
+Open AbacaMux and allow window control when macOS asks. A tiling window
+manager has to move, resize, focus and park windows in every app you use —
+including apps you install later — so what it needs depends on your macOS:
+
+- **macOS 27.3 and later:** Accessibility is for assistive technology, and
+  AbacaMux is not assistive technology. Apps that control other apps are
+  governed by **System & App Protection Override** (Privacy & Security).
+  **Bypass System Protections** lets AbacaMux tile every app, present and
+  future; macOS guards it with strong warnings and your password, which is
+  exactly why the choice is yours. **Choose Apps** also works: AbacaMux
+  then tiles only the apps you allow (**Ask First** asks you per app,
+  **At Any Time** allows the ones you picked) and leaves the rest
+  completely alone — it does not move, park or focus them, and it will not
+  keep asking. Setup Check and `winmuxx doctor` name the running apps that
+  are not authorized, so the degradation is never a mystery. Grants made
+  before 27.3 carry over; you should not be asked again just for updating.
+- **Before macOS 27.3:** allow **Accessibility** when macOS asks, or enable
+  AbacaMux manually under Privacy & Security › Accessibility.
+
+Either way it is the only permission AbacaMux needs. It never asks for
+Screen Recording — the Mapa is schematic (geometry, icons, titles), never
+a screenshot. It does not type or click inside your apps, makes no network
+requests, and keeps its diagnostics on your Mac. AbacaMux keeps running
+without the grant and explains the fix in Settings → General → **Setup
+Check** and in its menu; with a scoped grant it tiles the authorized apps
+and says so there instead of nagging.
 
 ## 3. Try it
 
@@ -49,12 +69,15 @@ floating or ignored so AbacaMux never fights them with the app. See
 
 ## 5. If something looks wrong
 
-- Settings → General → **Setup Check** looks for missing Accessibility access,
+- Settings → General → **Setup Check** looks for missing or scoped
+  window-control access (naming the running apps that are not authorized),
   other window managers and trackpad gestures that clash with AbacaMux (in native
   mode, Spaces settings instead). It opens once on first launch if something needs
   attention.
-- `winmuxx doctor` prints the config path, permissions, displays and conflicting
-  window managers.
+- `winmuxx doctor` prints the config path, the window-control state
+  (Bypass, scoped with the unauthorized running apps, or missing),
+  displays and conflicting window managers. Scoped is a warning and still
+  exits zero; no grant at all is an error.
 - After an interrupted session, see [recovery](MENU_BAR.md#recovery) and
   [reliability](RELIABILITY.md).
 - Check [known issues](KNOWN_ISSUES.md) before filing; include `winmuxx doctor`
@@ -78,7 +101,8 @@ floating or ignored so AbacaMux never fights them with the app. See
      "$HOME/Library/Application Support/WinMux-GF"
    ```
 
-4. In Privacy & Security › Accessibility, remove AbacaMux from the list.
+4. In Privacy & Security, remove AbacaMux from System & App Protection
+   Override (macOS 27.3 and later) or Accessibility (earlier macOS).
    Login-item registration is removed with the app; if you enabled
    “start at login”, double-check Login Items afterwards.
 

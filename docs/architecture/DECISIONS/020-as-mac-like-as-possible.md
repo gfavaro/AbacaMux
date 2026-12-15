@@ -32,9 +32,13 @@ When in doubt, do what macOS does. Concretely:
   actions on Mapa cards/tiles, Reduce Motion (no glide), Reduce
   Transparency (opaque chrome), Increase Contrast, keyboard focus
   that lands where a Mac user expects (search field in the Mapa).
-- **Permissions the Mac way.** Accessibility only; never Screen
-  Recording — the Mapa is schematic precisely so it needs none. No
-  telemetry, no network, no updater phoning home.
+- **Permissions the Mac way.** Window control only — System & App
+  Protection Override on macOS 27.3 and later (Accessibility is for
+  assistive technology there, and AbacaMux claims no assistive
+  entitlement), Accessibility before it; never Screen Recording — the
+  Mapa is schematic precisely so it needs none. A scoped Choose Apps
+  grant is respected, not re-asked. No telemetry, no network, no
+  updater phoning home.
 - **Config is TOML, but Settings is real.** Every user-facing option
   is reachable in the Settings GUI editing the same file; the file
   is not an excuse for a non-native experience.

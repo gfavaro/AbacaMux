@@ -33,7 +33,7 @@ Mac-like as possible — when in doubt, AbacaMux does what macOS does (Cmd-Tab
 switches apps, Cmd+, opens Settings, Cmd+W closes the Mapa; see ADR-020).
 For continuity, the bundle ID (`com.gfavaro.winmuxx`), config
 path (`~/.config/winmuxx/winmux.toml`) and CLI name (`winmuxx`, also `abacamux`)
-keep their legacy names, so Accessibility permission and existing config carry over.
+keep their legacy names, so the window-control grant and existing config carry over.
 
 Status: daily-use personal fork, opened to power users. Expect rough edges.
 
@@ -73,9 +73,13 @@ attached (see [known issues](docs/KNOWN_ISSUES.md) first).
    xattr -dr com.apple.quarantine /Applications/AbacaMux.app
    ```
 
-3. Grant **Accessibility** access when macOS asks (or in Settings → General →
-   Setup Check). AbacaMux never asks for Screen Recording. If the prompt never
-   appears, enable AbacaMux under Privacy & Security › Accessibility manually.
+3. Grant window control when macOS asks (or in Settings → General →
+   Setup Check). On macOS 27.3 and later that is **System & App Protection
+   Override**: Bypass System Protections tiles every app, Choose Apps tiles
+   only the ones you allow. Before 27.3 it is **Accessibility** under
+   Privacy & Security. AbacaMux never asks for Screen Recording. See
+   [Quick start](docs/QUICK_START.md#2-grant-access) for what each choice
+   means and what AbacaMux never does.
 4. Quit any other window manager (AeroSpace, yabai, Rectangle, Magnet, …)
    before using AbacaMux — two managers moving the same windows fight. The
    Setup Check warns about ones it detects.
@@ -99,7 +103,7 @@ network requests. The upstream Homebrew cask installs WinMux, not AbacaMux.
 
 ## First run
 
-AbacaMux writes `~/.config/winmuxx/winmux.toml` on first launch. Without Accessibility permission it stays running, does not tile, and explains the fix in Setup Check and the menu.
+AbacaMux writes `~/.config/winmuxx/winmux.toml` on first launch. Without window-control permission it stays running, does not tile, and explains the fix in Setup Check and the menu. With a scoped Choose Apps grant it tiles only the authorized apps and names the rest there.
 
 1. Open two ordinary windows. AbacaMux tiles them in the current workspace.
 2. Press `ctrl-f` (or swipe three fingers bottom-to-top) to open the Mapa; type to filter, Enter to enter a space, drag a card header to reorder, Cmd+R to rename, Esc to close.
@@ -148,8 +152,10 @@ explicit file. See [configuration ownership](docs/FORK.md#app-isolation).
 
 ## Known limits
 
-- **Accessibility access is required.** macOS asks on first launch. Without it,
-  AbacaMux cannot read or move windows.
+- **Window-control access is required.** macOS asks on first launch
+  (System & App Protection Override on macOS 27.3 and later, Accessibility
+  before). Without it, AbacaMux cannot read or move windows; with a scoped
+  Choose Apps grant it tiles only the authorized apps.
 - **Not notarized.** Fork builds are signed locally. macOS may show a warning on
   first launch; right-click → Open to bypass it.
 - **Not a compositor.** AbacaMux moves ordinary windows through the Accessibility
