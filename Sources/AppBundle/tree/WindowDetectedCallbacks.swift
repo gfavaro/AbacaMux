@@ -12,7 +12,14 @@ func tryOnWindowDetected(_ window: Window) async throws {
             try await onWindowDetected(window)
             // Rules may move the window to another workspace or change its layout.
             if let layout { try await applyDetectedWindowLayout(layout, to: window) }
-            if window.axClassification == .modalDialog { revealWorkspaceForBlockingDialog(window) }
+            // AXModal is not the only blocking child: SWT/JDialog dialogs
+            // report AXStandardWindow/AXModal=false. A dialog that took
+            // native focus while its owner workspace is hidden blocks its
+            // parent just the same, so reveal that workspace for it too.
+            if window.axClassification == .modalDialog ||
+                (window.axClassification == .dialog && runtime.nativeFocus.lastKnownWindowID == window.windowId) {
+                revealWorkspaceForBlockingDialog(window)
+            }
         case .macosMinimizedWindowsContainer, .macosFullscreenWindowsContainer, .macosHiddenAppsWindowsContainer:
             try await onWindowDetected(window)
         case .macosPopupWindowsContainer:

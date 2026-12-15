@@ -81,6 +81,40 @@ final class FollowAppActivationTest: XCTestCase {
         XCTAssertFalse(shouldBringActivatedWindowHere(floating, activation: fromHere), "Excluded apps are left alone")
     }
 
+    /// Eclipse case: a modal/progress child floating on its parent's hidden
+    /// workspace must not be dragged to the focused empty workspace when the
+    /// app activates it; activation follows it home instead. The parent
+    /// stalls waiting on that child, so orphaning it strands both.
+    func testActivatedDialogIsNotBroughtToFocusedWorkspace() {
+        setUpWorkspacesForTests()
+        let here = focus.workspace
+        _ = TestWindow.new(id: 1, parent: here.rootTilingContainer).focusWindow()
+        let owner = Workspace.get(byName: "7")
+        let dialog = TestWindow.new(id: 2, parent: owner)
+        dialog.axClassification = .dialog
+        let modal = TestWindow.new(id: 3, parent: owner)
+        modal.axClassification = .modalDialog
+        let selection = runtime.refresh.workspaceSelectionGeneration
+        let fromHere = RefreshActivationContext(generation: 1, workspaceName: here.name, pid: dialog.app.pid,
+                                                selectionGeneration: Generation(raw: selection))
+        XCTAssertFalse(shouldBringActivatedWindowHere(dialog, activation: fromHere))
+        XCTAssertFalse(shouldBringActivatedWindowHere(modal, activation: fromHere))
+    }
+
+    /// A dialog child inherits its owner window's workspace at spawn, even
+    /// when focus sits on an empty next workspace; with a sibling already
+    /// on the creation workspace, or no sibling at all, it stays put.
+    func testDialogInheritsOwnerWorkspace() {
+        setUpWorkspacesForTests()
+        let emptyNext = focus.workspace
+        let ownerWorkspace = Workspace.get(byName: "7")
+        let main = TestWindow.new(id: 10, parent: ownerWorkspace.rootTilingContainer)
+        XCTAssertTrue(dialogOwnerWorkspace(siblings: [main], creationWorkspace: emptyNext) === ownerWorkspace)
+        let siblingHere = TestWindow.new(id: 11, parent: emptyNext)
+        XCTAssertTrue(dialogOwnerWorkspace(siblings: [main, siblingHere], creationWorkspace: emptyNext) === emptyNext)
+        XCTAssertTrue(dialogOwnerWorkspace(siblings: [], creationWorkspace: emptyNext) === emptyNext)
+    }
+
     /// Regression: a floating browser explicitly moved to another workspace
     /// kept returning when its app was activated from the old workspace.
     /// An explicit assignment sticks; activation follows the window instead.

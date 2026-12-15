@@ -20,7 +20,10 @@ func unbindAndGetBindingDataForNewWindow(_ windowId: UInt32, _ macApp: any Windo
     if let window {
         guard window.parent === parent, Window.get(byId: windowId) === window else { throw CancellationError() }
     }
-    return bindingDataForNewWindow(type: type, workspace: workspace, window: window,
+    let effectiveWorkspace = (type == .dialog || type == .modalDialog)
+        ? dialogOwnerWorkspace(appPid: macApp.pid, creationWorkspace: workspace, excludingWindowId: windowId)
+        : workspace
+    return bindingDataForNewWindow(type: type, workspace: effectiveWorkspace, window: window,
         newlyOpenedBundleId: newlyOpened ? .some(macApp.rawAppBundleId) : nil)
 }
 
@@ -242,4 +245,25 @@ private func bindingDataJoiningTabGroup(of anchorWindow: Window) -> BindingData 
     if let siblingRatios { parent?.dwindleChildRatios = siblingRatios }
     anchorWindow.bind(to: group, adaptiveWeight: WEIGHT_AUTO, index: 0)
     return BindingData(parent: group, adaptiveWeight: WEIGHT_AUTO, index: INDEX_BIND_LAST)
+}
+
+/// A dialog/modal child belongs with its owner, not with wherever focus
+/// happens to be. SWT/JDialog-style children report AXStandardWindow and
+/// AXModal=false, so classification alone cannot tell they block their
+/// parent; binding one to a focused empty workspace orphans it there while
+/// the parent stalls waiting. When the app already has windows elsewhere
+/// and none on the creation workspace, the dialog inherits the workspace
+/// of its app's tiled (main) window, falling back to any sibling.
+@MainActor
+func dialogOwnerWorkspace(appPid: Int32, creationWorkspace: Workspace, excludingWindowId: UInt32) -> Workspace {
+    let siblings = Workspace.all.flatMap { $0.allLeafWindowsRecursive + $0.floatingWindows }
+        .filter { $0.app.pid == appPid && $0.windowId != excludingWindowId }
+    return dialogOwnerWorkspace(siblings: siblings, creationWorkspace: creationWorkspace)
+}
+
+@MainActor
+func dialogOwnerWorkspace(siblings: [Window], creationWorkspace: Workspace) -> Workspace {
+    if siblings.contains(where: { $0.nodeWorkspace === creationWorkspace }) { return creationWorkspace }
+    let owner = siblings.first(where: { $0.parent is TilingContainer }) ?? siblings.first
+    return owner?.nodeWorkspace ?? creationWorkspace
 }

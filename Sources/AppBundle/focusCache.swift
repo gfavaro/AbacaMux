@@ -107,6 +107,11 @@ func bringActivatedWindowHereVerdict(_ window: Window, activation: RefreshActiva
     guard !window.isRestoringMinimizedWindow else { return "restoringMinimizedWindow" }
     guard WindowPresentation(window).followsWorkspaceLayout else { return "scratchpad" }
     guard window.isFloating else { return "notFloating" }
+    // A dialog/modal belongs to its owner window's workspace: dragging it to
+    // wherever the user happens to be (an empty next workspace, say) orphans
+    // it there, and the parent app stalls waiting on a child nobody can see.
+    // Activation follows the dialog to its own workspace instead.
+    guard !window.isDialogOrModal else { return "dialogOrModal" }
     guard !window.workspaceAssignmentIsExplicit else { return "explicitlyAssigned" }
     guard let source = window.nodeWorkspace, source !== focus.workspace else { return "alreadyHere" }
     guard !source.isVisible else { return "sourceVisible" }
