@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Hidden windows no longer stay stacked on screen after a display
+  flaps (for example through an overnight update restart). Drift
+  caused by the displays themselves was counted as the app fighting
+  parking, so the second unpark exempted the window and it was
+  abandoned until relaunch. A settled display topology change, wake
+  and unlock now reset the parking exemption and repark budget and
+  force a re-parking pass, and that pass can no longer be skipped
+  just because the logical layout did not change. In a stable
+  topology nothing resets, so an app that genuinely keeps pulling
+  its window back (iPhone Mirroring) still becomes exempt instead
+  of being fought forever. Exemption grants and resets are logged
+  title-free (window ID and bundle ID) under the
+  `parking-exemption` log category. No config key changed.
+
 - Ready for the macOS 27.3 permission split. Accessibility is now for
   assistive technology; window control lives in System & App Protection
   Override, and AbacaMux speaks that language on 27.3 (Accessibility

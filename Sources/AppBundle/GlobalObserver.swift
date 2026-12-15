@@ -63,6 +63,12 @@ enum GlobalObserver {
                 GlobalObserver.cancelFocusFollowsMouse()
                 FocusFollowsMouseController.shared.suppress(untilPointerMovesFrom: mouseLocation)
             }
+            // Reset at the source, before the enabled check: a wake or unlock
+            // while tiling is paused still invalidates drift evidence, and
+            // the refresh that follows must re-park, not abandon, windows.
+            if let reason = RefreshSessionEvent.globalObserver(notifName).parkingExemptionResetReason {
+                MacWindow.resetAllParkingExemptions(reason: reason)
+            }
             if !TrayMenuModel.shared.isEnabled { return }
             if notifName == NSWorkspace.didActivateApplicationNotification.rawValue {
                 scheduleRefreshSession(.globalObserver(notifName), optimisticallyPreLayoutWorkspaces: true)
@@ -270,7 +276,7 @@ enum GlobalObserver {
         // Behind the lock screen apps report no windows, and screens wake before the unlock, so a
         // AbacaMux launched while locked would leave every other app's windows unmanaged and parked.
         notificationObserverTokens.append(DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main, using: onNotif))
+            forName: Notification.Name(screenIsUnlockedNotificationName), object: nil, queue: .main, using: onNotif))
         notificationObserverTokens.append(nc.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { _ in
             runOnMainActor { persistFrozenWorldBeforePowerOff() }
         })

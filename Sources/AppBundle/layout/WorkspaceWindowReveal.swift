@@ -39,16 +39,21 @@ func isKnownWorkspaceParkingFrame(_ observed: CGRect, visibleRects: [CGRect], di
     }
 }
 
-/// Session parking exemption for a window whose app keeps pulling it back
-/// from the parking corner. The repark budget alone only bounds each burst:
-/// its tries renew, so a determined app (iPhone Mirroring keeping part of
+/// Parking exemption for a window whose app keeps pulling it back from the
+/// parking corner. The repark budget alone only bounds each burst: its
+/// tries renew, so a determined app (iPhone Mirroring keeping part of
 /// itself on screen) is fought again on a later refresh, forever. Two
 /// self-unparks within five minutes prove the app will not stay parked, so
-/// the window becomes exempt from re-parking for the rest of the session
-/// (the MacWindow's lifetime): the initial park on each hide is still
-/// attempted once, but if the app pulls it back again it is left where the
-/// app put it instead of starting another fight. A single self-unpark, or
-/// two more than five minutes apart, never exempts.
+/// the window becomes exempt from re-parking: the initial park on each
+/// hide is still attempted once, but if the app pulls it back again it is
+/// left where the app put it instead of starting another fight. A single
+/// self-unpark, or two more than five minutes apart, never exempts.
+///
+/// The exemption is evidence about one stable topology, not a session
+/// sentence: a settled display topology change, wake or unlock resets it
+/// (see RefreshSessionEvent.parkingExemptionResetReason), because a
+/// flapping display unparks windows physically and that drift must not be
+/// mistaken for the app fighting parking.
 struct ParkingExemption {
     static let limit = 2
     static let window: Duration = .seconds(300)
@@ -63,6 +68,39 @@ struct ParkingExemption {
         if selfUnparks.count >= Self.limit { isExempt = true }
         return isExempt
     }
+
+    /// Forget the exemption and any half-proven case for it. Returns whether
+    /// anything was actually cleared, so callers log only real resets.
+    mutating func reset() -> Bool {
+        let hadState = isExempt || !selfUnparks.isEmpty
+        selfUnparks = []
+        isExempt = false
+        return hadState
+    }
+}
+
+/// Title-free diagnostic for parking exemptions: window ID and bundle ID
+/// only, never a window title. Always on (notice level), unlike the opt-in
+/// workspace-transition trace, so an overnight display flap leaves evidence
+/// of which windows were exempted and when the exemption was reset:
+/// `log show --predicate 'subsystem == "com.gfavaro.winmuxx" AND category == "parking-exemption"'`.
+enum ParkingExemptionDiagnostics {
+    private static let logger = Logger(subsystem: "com.gfavaro.winmuxx", category: "parking-exemption")
+
+    static func granted(windowId: UInt32, bundleId: String?) {
+        let message = message(action: "granted", windowId: windowId, bundleId: bundleId, reason: nil)
+        logger.notice("\(message, privacy: .public)")
+    }
+
+    static func reset(windowId: UInt32, bundleId: String?, reason: String) {
+        let message = message(action: "reset", windowId: windowId, bundleId: bundleId, reason: reason)
+        logger.notice("\(message, privacy: .public)")
+    }
+
+    static func message(action: String, windowId: UInt32, bundleId: String?, reason: String?) -> String {
+        "parking-exemption \(action) window=\(windowId) bundle=\(bundleId ?? "unknown")" +
+            (reason.map { " reason=\($0)" } ?? "")
+    }
 }
 
 /// Whether a parked window must be parked again. The first park is not
@@ -71,7 +109,7 @@ struct ParkingExemption {
 /// workspaces without trying. A drifted parked frame is a self-unpark: the
 /// first gets a repark within the same bounded budget a tiled window its
 /// app keeps moving gets; the second within five minutes exempts the
-/// window for the session and it is left alone.
+/// window until the next topology/wake/unlock reset and it is left alone.
 func workspaceShouldRepark(
     parked: CGRect?, requested: CGPoint, displays: [CGRect],
     budget: inout FrameRecoveryBudget, exemption: inout ParkingExemption,

@@ -60,6 +60,15 @@ private var pendingActivation: RefreshActivationContext? {
     set { runtime.refresh.pendingActivation = newValue }
 }
 
+/// The layout-state snapshot is logical (tree, selection, monitor size);
+/// a display flap or wake can physically unpark hidden windows while it
+/// compares equal. A reassertion event must therefore never take the
+/// unchanged-snapshot shortcut, or its forced re-parking pass never runs
+/// in exactly the case it exists for.
+func shouldSkipWorkspaceRelayout(event: RefreshSessionEvent, layoutStateChanged: Bool) -> Bool {
+    !layoutStateChanged && !event.requiresHiddenWindowsReassertion
+}
+
 func shouldRunWorkspaceLayoutAfterRefresh(event: RefreshSessionEvent, layoutStateChanged: Bool) -> Bool {
     switch event {
     case .ax(let notification)
@@ -276,6 +285,13 @@ private func performRefreshSession(
     let state = signposter.beginInterval(#function, "event: \(event) axTaskLocalAppThreadToken: \(axTaskLocalAppThreadToken?.idForDebug)")
     defer { signposter.endInterval(#function, state) }
     if !TrayMenuModel.shared.isEnabled { return false }
+    // Before any layout pass: this session's forced re-parking must not be
+    // blocked by an exemption earned from pre-change drift. The observers
+    // reset at the source too (covering a disabled app); this is the
+    // idempotent backstop for however the event was scheduled.
+    if let reason = event.parkingExemptionResetReason {
+        MacWindow.resetAllParkingExemptions(reason: reason)
+    }
     if case .onWindowParkingDrift = event {
         guard !WindowBorderController.shared.isMissionControlActive else { return false }
         // A native window can move without an AX event. Repair placement promptly
@@ -341,7 +357,8 @@ private func performRefreshSession(
                     refreshModel()
                 }
                 let layoutStateChanged = layoutStateBeforeRefresh.map { $0 != WorkspaceLayoutStateSnapshot.capture() } ?? true
-                let shouldSkipRelayout = layoutStateBeforeRefresh != nil && !layoutStateChanged
+                let shouldSkipRelayout = layoutStateBeforeRefresh != nil &&
+                    shouldSkipWorkspaceRelayout(event: event, layoutStateChanged: layoutStateChanged)
                 let shouldLayoutAfterAXRefresh = shouldRunWorkspaceLayoutAfterRefresh(
 					event: event, layoutStateChanged: layoutStateChanged) && !shouldSkipRelayout
                 updateTrayText()

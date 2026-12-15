@@ -80,6 +80,14 @@ struct FrameRecoveryBudget {
     func isExhausted(on tile: Rect, now: ContinuousClock.Instant = .now) -> Bool {
         self.tile == tile && attempts.count(where: { now - $0 < Self.window }) >= Self.limit
     }
+
+    /// Forget every counted try, as a topology change, wake or unlock does
+    /// for the parking budget: drift from before such an event is not
+    /// evidence the app is fighting placement now.
+    mutating func reset() {
+        tile = nil
+        attempts = []
+    }
 }
 
 /// A window whose app keeps moving it off this tile stays where its app put it: without

@@ -52,10 +52,19 @@ final class MacWindow: Window {
     /// though the corner still matches. One value so the two can't desync.
     private var hiddenInCorner: (corner: OptimalHideCorner, monitorVisibleRect: Rect)?
     /// Re-parking tries for an app that keeps moving its parked window back,
-    /// and the session exemption once it has self-unparked twice in five
-    /// minutes (see ParkingExemption).
+    /// and the exemption once it has self-unparked twice in five minutes
+    /// (see ParkingExemption). Both reset on a settled display topology
+    /// change, wake and unlock.
     private var reparkBudget = FrameRecoveryBudget()
     private var parkingExemption = ParkingExemption()
+
+    @MainActor
+    func resetParkingExemption(reason: String) {
+        reparkBudget.reset()
+        if parkingExemption.reset() {
+            ParkingExemptionDiagnostics.reset(windowId: windowId, bundleId: macApp.rawAppBundleId, reason: reason)
+        }
+    }
 
     @MainActor
     private init(_ id: UInt32, _ actor: any WindowApplication, lastFloatingSize: CGSize?, parent: NonLeafTreeNodeObject, adaptiveWeight: CGFloat, index: Int) {
@@ -67,6 +76,16 @@ final class MacWindow: Window {
     }
 
     @MainActor static var allWindowsMap: [UInt32: MacWindow] = [:]
+
+    /// Clear every window's parking exemption and repark budget after a
+    /// settled display topology change, wake or unlock, so drift caused by
+    /// the displays themselves is never mistaken for an app fighting
+    /// parking. Idempotent: a second call for the same event clears (and
+    /// logs) nothing.
+    @MainActor
+    static func resetAllParkingExemptions(reason: String) {
+        for window in allWindows { window.resetParkingExemption(reason: reason) }
+    }
     @MainActor private static var cachedAllWindows: [MacWindow]?
     @MainActor static var allWindows: [MacWindow] {
         // Hot loops read this per refresh; the map only mutates at registration
@@ -338,9 +357,14 @@ final class MacWindow: Window {
         }
         // A queued animation must not write its visible destination after parking.
         runtime.windowMotion.cancel(windowId)
-        guard workspaceShouldRepark(parked: parkedFrame, requested: p,
+        let wasParkingExempt = parkingExemption.isExempt
+        let shouldRepark = workspaceShouldRepark(parked: parkedFrame, requested: p,
             displays: monitors.map { CGRect(origin: $0.rect.topLeftCorner, size: $0.rect.size) },
-            budget: &reparkBudget, exemption: &parkingExemption) else {
+            budget: &reparkBudget, exemption: &parkingExemption)
+        if !wasParkingExempt, parkingExemption.isExempt {
+            ParkingExemptionDiagnostics.granted(windowId: windowId, bundleId: macApp.rawAppBundleId)
+        }
+        guard shouldRepark else {
             if !wasHiddenInCorner { prevUnhiddenProportionalPositionInsideWorkspaceRect = nil }
             return
         }

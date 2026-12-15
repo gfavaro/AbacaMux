@@ -12,6 +12,17 @@ public let socketPath: String = {
 public let unixUserName = NSUserName()
 public let mainModeId = "main"
 
+/// Distributed notification posted when the screen unlocks. There is no
+/// NSWorkspace constant for it; GlobalObserver subscribes by this name.
+public let screenIsUnlockedNotificationName = "com.apple.screenIsUnlocked"
+
+/// Refresh reason MonitorConfigurationObserver schedules once a display
+/// topology change has settled (750 ms without another change), as opposed
+/// to the raw didChangeScreenParameters name used for the immediate pass.
+public var settledScreenParametersNotificationName: String {
+    NSApplication.didChangeScreenParametersNotification.rawValue + ".settled"
+}
+
 @TaskLocal
 public var refreshSessionEvent: RefreshSessionEvent? = nil
 
@@ -175,19 +186,34 @@ public enum RefreshSessionEvent: Sendable, CustomStringConvertible {
         requiresWindowRefreshBarrier
     }
 
-    /// Wake and startup force an AX parking write. Other events can skip that write
-    /// only after native geometry confirms the window is still at its parking point;
-    /// a cached hidden flag alone does not establish that the app stayed there.
-    public var requiresHiddenWindowsReassertion: Bool {
-        switch self {
-            case .startup:
-                true
-            case .globalObserver(let notif):
-                notif == NSWorkspace.didWakeNotification.rawValue ||
-                    notif == NSWorkspace.screensDidWakeNotification.rawValue
-            default:
-                false
+    /// Why this event clears every window's parking exemption, if it does.
+    /// A display that flaps through an overnight update restart physically
+    /// unparks hidden windows again and again; counted as the app fighting
+    /// parking, the second drift exempts the window and it is abandoned
+    /// on screen, stacked over the visible workspace, until relaunch.
+    /// Drift evidence gathered before a topology change, wake or unlock
+    /// therefore proves nothing about the app afterwards, so those events
+    /// start the exemption (and its repark budget) over. In a stable
+    /// topology nothing resets, so an app that genuinely keeps pulling its
+    /// window back (iPhone Mirroring) still becomes exempt and the fight
+    /// still ends.
+    public var parkingExemptionResetReason: String? {
+        guard case .globalObserver(let notif) = self else { return nil }
+        switch notif {
+            case NSWorkspace.didWakeNotification.rawValue: return "wake"
+            case NSWorkspace.screensDidWakeNotification.rawValue: return "screens-wake"
+            case screenIsUnlockedNotificationName: return "unlock"
+            case settledScreenParametersNotificationName: return "display-topology-settled"
+            default: return nil
         }
+    }
+
+    /// Startup, wake, unlock and a settled display topology change force an
+    /// AX parking write. Other events can skip that write only after native
+    /// geometry confirms the window is still at its parking point; a cached
+    /// hidden flag alone does not establish that the app stayed there.
+    public var requiresHiddenWindowsReassertion: Bool {
+        isStartup || parkingExemptionResetReason != nil
     }
 
     public var description: String {

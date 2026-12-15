@@ -25,6 +25,17 @@ final class FrameRecoveryBudgetTest: XCTestCase {
         XCTAssertTrue(budget.shouldReapply(tile: moved, resting: false, now: start + .seconds(11)), "A new tile refills it")
     }
 
+    func testResetRefillsAnExhaustedBudget() {
+        var budget = FrameRecoveryBudget()
+        let start = ContinuousClock.now
+        XCTAssertEqual((0..<4).map { budget.shouldReapply(tile: tile, resting: false, now: start + .seconds($0)) },
+                       [true, true, true, false], "Budget exhausted")
+        budget.reset()
+        XCTAssertTrue(budget.shouldReapply(tile: tile, resting: false, now: start + .seconds(4)),
+                      "A topology/wake/unlock reset refills the repark budget at once")
+        XCTAssertFalse(budget.isExhausted(on: tile, now: start + .seconds(4)))
+    }
+
     func testAnAppThatMovesItsWindowNowAndThenIsAlwaysPutBack() {
         var budget = FrameRecoveryBudget()
         let start = ContinuousClock.now

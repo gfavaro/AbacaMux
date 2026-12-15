@@ -25,8 +25,55 @@ final class WorkspaceWindowRevealTest: XCTestCase {
                        "First self-unpark is reparked, second exempts")
         XCTAssertTrue(exemption.isExempt)
         XCTAssertFalse(repark(pulledBack, after: 11), "No budget renewal revives the fight")
-        XCTAssertFalse(repark(pulledBack, after: 3600), "Exemption lasts the session")
+        XCTAssertFalse(repark(pulledBack, after: 3600), "In a stable topology the exemption does not expire")
         XCTAssertTrue(repark(nil, after: 3600), "A fresh hide still attempts its initial park once")
+    }
+
+    /// Overnight update restart: the external display flapped about every
+    /// minute, physically unparking hidden windows each cycle. The second
+    /// drift exempted them, so they stayed stacked on screen until
+    /// relaunch even though their workspace assignments were correct.
+    /// A settled topology change now resets exemption and budget, so the
+    /// next pass re-parks; afterwards, in the settled topology, an app
+    /// that genuinely keeps fighting is exempted again (no fight loop).
+    func testDisplayFlapExemptionResetsOnSettledTopologyChange() {
+        let display = CGRect(x: 0, y: 0, width: 1710, height: 1112)
+        let requested = CGPoint(x: 1709, y: 1080)
+        let drifted = CGRect(x: 48, y: 43, width: 1200, height: 800)
+        var budget = FrameRecoveryBudget()
+        var exemption = ParkingExemption()
+        let start = ContinuousClock.now
+        func repark(after seconds: Int) -> Bool {
+            workspaceShouldRepark(parked: drifted, requested: requested, displays: [display], budget: &budget,
+                                  exemption: &exemption, now: start + .seconds(seconds))
+        }
+        // Two flap cycles a minute apart: reparked once, then exempt.
+        XCTAssertTrue(repark(after: 0), "First flap drift is reparked")
+        XCTAssertFalse(repark(after: 62), "Second flap drift exempts (the old abandonment)")
+        XCTAssertTrue(exemption.isExempt)
+        XCTAssertFalse(repark(after: 124), "Exempt windows are left where the flap put them")
+
+        // Settled topology change: MacWindow.resetParkingExemption clears both.
+        XCTAssertTrue(exemption.reset(), "Reset reports it cleared a real exemption")
+        budget.reset()
+        XCTAssertFalse(exemption.isExempt)
+        XCTAssertFalse(exemption.reset(), "A second reset for the same event clears nothing")
+        XCTAssertTrue(repark(after: 186), "After the reset the drifted window is reparked again")
+
+        // Stable topology again: a genuinely fighting app re-earns exemption
+        // and is then left alone, exactly as before this fix.
+        XCTAssertFalse(repark(after: 187), "Second self-unpark in the settled topology exempts again")
+        XCTAssertTrue(exemption.isExempt)
+        XCTAssertFalse(repark(after: 3600), "No fight loop resumes in a stable topology")
+    }
+
+    func testParkingExemptionLogMessageIsTitleFree() {
+        XCTAssertEqual(
+            ParkingExemptionDiagnostics.message(action: "granted", windowId: 42, bundleId: "com.example.App", reason: nil),
+            "parking-exemption granted window=42 bundle=com.example.App")
+        XCTAssertEqual(
+            ParkingExemptionDiagnostics.message(action: "reset", windowId: 42, bundleId: nil, reason: "unlock"),
+            "parking-exemption reset window=42 bundle=unknown reason=unlock")
     }
 
     func testSelfUnparksMoreThanFiveMinutesApartDoNotExempt() {

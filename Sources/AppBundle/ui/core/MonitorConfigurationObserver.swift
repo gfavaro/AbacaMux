@@ -65,12 +65,17 @@ final class MonitorConfigurationObserver {
             }
             guard generation == screenChangeCounter.current else { return }
             runtime.windowMotion.screensSettled()
+            // The topology has settled: drift from the change itself must not
+            // keep a window parking-exempt. Reset here as well as in the
+            // refresh session so a paused app does not carry the exemption
+            // past the change either; the settled refresh then re-parks.
+            MacWindow.resetAllParkingExemptions(reason: "display-topology-settled")
             if TrayMenuModel.shared.isEnabled {
                 runtime.displays.displayHookPending = true
             } else {
                 runtime.displays.changes.seed(displayTopologyIdentities(monitors))
             }
-            refreshMonitorPolicy(refreshReason: "\(NSApplication.didChangeScreenParametersNotification.rawValue).settled")
+            refreshMonitorPolicy(refreshReason: settledScreenParametersNotificationName)
         }
     }
 }
