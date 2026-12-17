@@ -14,6 +14,8 @@ struct MapaView: View {
     @State private var newWorkspaceFrame: CGRect?
     @State private var draggingWindow: (tile: MapaWindowTile, cardId: String, location: CGPoint)?
     @State private var draggingCard: (cardId: String, location: CGPoint)?
+    /// Last intent zone shown, for hysteresis at zone boundaries.
+    @State private var previousDropZone: (tileId: UInt32, zone: WindowDropZone)?
     @State private var monitorFrames: [String: CGRect] = [:]
 
     private var orderedCardFrames: [(id: String, frame: CGRect)] {
@@ -34,8 +36,16 @@ struct MapaView: View {
     }
 
     private var dropTarget: MapaDropTarget? {
-        if case .workspace(let target) = dropDestination { return target }
-        return nil
+        guard case .workspace(let target) = dropDestination else { return nil }
+        // Hysteresis: keep the shown intent until the pointer clearly
+        // leaves its zone, so the ghost does not flicker on a boundary.
+        if let draggingWindow, let tileId = target.tileId, target.zone != nil,
+           let previous = previousDropZone, previous.tileId == tileId,
+           let tileFrame = tileFrames[tileId]?.frame,
+           let zone = mapaIntentZone(at: draggingWindow.location, in: tileFrame, previous: previous.zone) {
+            return MapaDropTarget(cardId: target.cardId, tileId: tileId, zone: zone)
+        }
+        return target
     }
 
     private var isNewWorkspaceDropTarget: Bool { dropDestination == .newWorkspace }
@@ -352,19 +362,8 @@ struct MapaView: View {
                     .position(x: ghostFrame.midX, y: ghostFrame.midY)
                     .allowsHitTesting(false)
             }
-            if let target = dropTarget, target.cardId != draggingWindow.cardId || target.tileId != draggingWindow.tile.id,
-               let tileId = target.tileId, let zone = target.zone,
-               let tileFrame = tileFrames[tileId]?.frame,
-               let zoneFrame = mapaIntentZoneFrame(zone, in: tileFrame) {
-                RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
-                    .fill(mapaAccentColor.opacity(0.35))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
-                            .strokeBorder(mapaAccentColor, lineWidth: 2)
-                    }
-                    .frame(width: zoneFrame.width, height: zoneFrame.height)
-                    .position(x: zoneFrame.midX, y: zoneFrame.midY)
-                    .allowsHitTesting(false)
+            if let target = dropTarget, target.cardId != draggingWindow.cardId || target.tileId != draggingWindow.tile.id {
+                dropGhost(target: target, draggingWindow: draggingWindow)
             }
             dragChip(
                 title: draggingWindow.tile.tabCount > 1
@@ -394,6 +393,62 @@ struct MapaView: View {
                     return target.placeAfter ? "After \(name)" : "Before \(name)"
                 },
                 location: draggingCard.location)
+        }
+    }
+
+    /// Exact-geometry drop ghost: the translucent tile the window will
+    /// occupy, the insertion bar on a split seam, and the action label
+    /// on the ghost itself. Append (no tile) ghosts the whole card.
+    @ViewBuilder
+    private func dropGhost(target: MapaDropTarget,
+                           draggingWindow: (tile: MapaWindowTile, cardId: String, location: CGPoint)) -> some View {
+        let appendsOnly = draggingWindow.tile.isFloating
+            || (draggingWindow.tile.tabCount > 1 && target.zone == .tab)
+        if let tileId = target.tileId, let zone = target.zone, !appendsOnly,
+           let tileFrame = tileFrames[tileId]?.frame {
+            let ghost = mapaDropGhostFrame(zone, in: tileFrame)
+            RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
+                .fill(mapaAccentColor.opacity(0.28))
+                .overlay {
+                    RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
+                        .strokeBorder(mapaAccentColor, lineWidth: 2)
+                }
+                .overlay {
+                    if ghost.width > 64, ghost.height > 28 {
+                        Text(target.label)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(mapaAccentColor)
+                            .lineLimit(1)
+                    }
+                }
+                .frame(width: ghost.width, height: ghost.height)
+                .position(x: ghost.midX, y: ghost.midY)
+                .allowsHitTesting(false)
+            if let bar = mapaDropInsertionBar(zone, in: tileFrame) {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(mapaAccentColor)
+                    .frame(width: bar.width, height: bar.height)
+                    .position(x: bar.midX, y: bar.midY)
+                    .allowsHitTesting(false)
+            }
+        } else if let cardFrame = cardFrames[target.cardId] {
+            let ghost = cardFrame.insetBy(dx: 4, dy: 4)
+            RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
+                .fill(mapaAccentColor.opacity(0.14))
+                .overlay {
+                    RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
+                        .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        .foregroundStyle(mapaAccentColor)
+                }
+                .overlay(alignment: .bottom) {
+                    Text("Move here")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(mapaAccentColor)
+                        .padding(.bottom, SpacingToken.s)
+                }
+                .frame(width: ghost.width, height: ghost.height)
+                .position(x: ghost.midX, y: ghost.midY)
+                .allowsHitTesting(false)
         }
     }
 
@@ -706,7 +761,7 @@ struct MapaView: View {
                 .padding(.top, stacked ? 8 : 0)
                 .padding(.trailing, stacked ? 8 : 0)
         }
-        .opacity(tile.isMinimized ? 0.55 : draggingWindow?.tile.id == tile.id ? 0.55 : 1)
+        .opacity(tile.isMinimized ? 0.55 : draggingWindow?.tile.id == tile.id ? 0.35 : 1)
         .background {
             GeometryReader { proxy in
                 Color.clear.preference(key: MapaTileFramesKey.self,
@@ -724,17 +779,22 @@ struct MapaView: View {
                 .onChanged { value in
                     guard !tile.isMinimized else { return }
                     draggingWindow = (tile, card.id, value.location)
+                    if let target = dropTarget, let tileId = target.tileId, let zone = target.zone {
+                        previousDropZone = (tileId, zone)
+                    } else {
+                        previousDropZone = nil
+                    }
                     model.select(cardId: card.id)
                     model.selectedTileId = tile.id
                 }
                 .onEnded { value in
-                    defer { draggingWindow = nil }
+                    defer { draggingWindow = nil; previousDropZone = nil }
+                    // Drop what the ghost showed (hysteresis included),
+                    // not a raw re-resolve at the release point.
+                    let shownTarget = dropTarget
+                    let shownDestination = dropDestination
                     guard !tile.isMinimized,
-                          let destination = mapaWindowDropDestination(
-                              at: value.location,
-                              cardFrames: orderedCardFrames,
-                              tileFrames: tileFrames.map { (id: $0.key, cardId: $0.value.cardId, frame: $0.value.frame) },
-                              newWorkspaceFrame: model.query.isEmpty ? newWorkspaceFrame : nil)
+                          let destination = shownTarget.map(MapaWindowDropDestination.workspace) ?? shownDestination
                     else { return }
                     switch destination {
                         case .newWorkspace:
