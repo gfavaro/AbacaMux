@@ -77,9 +77,10 @@ problem to report, not a reason to re-grant blindly.
 
 Workspace naming trap: a workspace's command `name`, its stable `id`
 and its `displayName` are three different things and need not agree
-(numbers are positions and renumber on reorder). Always address
-workspaces by the `name` from the current inventory, never by a
-remembered number.
+(the `slot` is its current position in the ordered list, ADR-021,
+and renumbers on reorder; inventory workspaces are listed in slot
+order). Always address workspaces by the `name` from the current
+inventory, never by a remembered slot.
 
 ## Mutating: query, edit, check, apply
 

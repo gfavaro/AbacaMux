@@ -5,16 +5,18 @@ Persistent workspaces, navigation, multiple monitors and swipes.
 ## Workspaces to keep
 
 Workspace names use a custom label from `[workspace-sidebar.workspace-labels]`
-when configured — labels display as written, except a label that is only a
-number, which is ignored because slot numbers are positional (ADR-017).
-Numbering is positional: automatic workspaces are numbered 1..N by their
-place among the automatic workspaces, computed live, so reordering
-renumbers everywhere at once and a numeric command such as `workspace 2` (or
-an `alt-2` binding to it) always reaches the second automatic space.
-Persistent and explicit names display verbatim — a persistent numeric name
-shows its number and reserves nothing in automatic numbering, so mixed sets
-can display repeated or out-of-sequence numbers. Use `workspace --name <name>`
-to address a workspace by identity. Renaming in the
+when configured — labels display as written and travel with the workspace,
+except a label that is only a number, which is ignored because numbers are
+slot addresses (ADR-021). There is one ordered array of workspaces and
+every workspace consumes a slot: its number is its position, computed live,
+so reordering renumbers everywhere at once and a numeric command such as
+`workspace 2` (or an `alt-2` binding to it) always reaches the second
+workspace in the list, whatever its label or internal name. Moving the
+seventh workspace to slot 2 makes it answer to `alt-2`. Explicit
+non-numeric names and letters display verbatim; a numeric name (automatic
+or persistent) displays its current slot. A non-numeric target resolves by
+label, then internal name; use `workspace --name <name>` to address a
+workspace by identity. Renaming in the
 Mapa (Cmd+R, F2, the pencil, or double-clicking the name) saves the custom
 label to TOML. Internal workspace IDs remain unchanged. Per-workspace Go
 shortcuts live in Settings → Shortcuts.
@@ -27,12 +29,13 @@ visible while you open a window there.
 persistent-workspaces = ["1", "3", "5", "7"]
 ```
 
-The Mapa lists those persistent slots in that order, displaying their
-configured numbers. Automatic workspaces are numbered by position among
-themselves, independently of the persistent numbers. Named entries such as
-`"Code"` keep their name; use `workspace --name Code` to select the internal
-name explicitly. Custom labels override display names without changing
-internal names or shortcut targets.
+The Mapa lists those persistent workspaces in that order. A numeric
+persistent name displays and answers by its slot in the array — with
+`["1", "3", "5", "7"]` the four display 1, 2, 3, 4 and `workspace 3`
+reaches the workspace named `"5"`. Named entries such as `"Code"` keep
+their name; use `workspace --name Code` to select the internal name
+explicitly. Custom labels override display names without changing
+internal names or slot addresses.
 
 ## Where apps open
 
@@ -86,8 +89,8 @@ does the same from the keyboard (Settings → Shortcuts → Workspace Order has 
 default keys). Numbers follow the new position: moving the second workspace to
 the top makes it workspace 1. Windows and display ownership stay as
 they were, and the order is kept across restarts. Workspaces listed in
-`persistent-workspaces` keep their configured names; automatic numbers
-follow the new positions.
+`persistent-workspaces` keep their configured names and fixed positions;
+every number follows the array position.
 
 Workspace activation can target a monitor explicitly:
 

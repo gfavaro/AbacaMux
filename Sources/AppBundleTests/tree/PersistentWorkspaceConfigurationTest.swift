@@ -17,45 +17,52 @@ final class PersistentWorkspaceConfigurationTest: WorkspaceTestCase {
         let spaces = orderedUserFacingWorkspaces(in: workspaceProjectDefaultId)
         XCTAssertEqual(spaces.count, 4)
         XCTAssertEqual(spaces.prefix(4).map(\.name), ["7", "1", "Code", "3"])
-        // Persistent names win over old naming metadata (automatic marks
-        // and restored index 99): display follows the persistent names.
+        // Display follows the array position, not the persistent name:
+        // ["7", "1", "Code", "3"] displays 1, 2, Code, 4 (ADR-021).
         XCTAssertEqual(spaces.map { workspaceDisplayName($0.name) },
-            ["Workspace 7", "Workspace 1", "Code", "Workspace 3"])
+            ["Workspace 1", "Workspace 2", "Code", "Workspace 4"])
         let cards = await buildMapaCards()
         XCTAssertEqual(cards.map(\.displayName),
-            ["Workspace 7", "Workspace 1", "Code", "Workspace 3"])
+            ["Workspace 1", "Workspace 2", "Code", "Workspace 4"])
         for _ in 0..<3 { Workspace.reconcileWorkspaceState() }
         XCTAssertEqual(orderedUserFacingWorkspaces(in: workspaceProjectDefaultId).map(\.id), spaces.map(\.id))
         try renameWorkspaceLabel(workspaceName: "1", displayName: "Browser")
         try renameWorkspaceLabel(workspaceName: "Code", displayName: "IDE")
         XCTAssertEqual(workspaceDisplayName("1"), "Browser")
-        XCTAssertEqual(workspaceDefaultDisplayName("1"), "Workspace 1")
+        XCTAssertEqual(workspaceDefaultDisplayName("1"), "Workspace 2")
         XCTAssertEqual(workspaceDisplayName("Code"), "IDE")
         try resetWorkspaceLabel(workspaceName: "Code")
         XCTAssertEqual(workspaceDisplayName("Code"), "Code")
     }
 
-    func testAdjacentAutomaticSlotUsesFirstUnreservedNumber() throws {
+    func testAdjacentBlankSlotIsAfterTheLastWorkspace() throws {
         config.persistentWorkspaces = ["1", "3", "5", "7"]
         Workspace.reconcileWorkspaceState()
         let current = try XCTUnwrap(Workspace.existing(byName: "1"))
         _ = current.focusWorkspace()
-        XCTAssertEqual(nextAdjacentWorkspaceDisplayIndex(current: current), 2)
-        let automatic = try XCTUnwrap(createAdjacentTransientBlankWorkspaceIfAllowed(named: "2", from: current))
+        // Four persistent workspaces occupy slots 1-4; the adjacent
+        // blank is slot 5, whatever internal name it gets.
+        XCTAssertEqual(nextAdjacentWorkspaceDisplayIndex(current: current), 5)
+        let automatic = try XCTUnwrap(createAdjacentTransientBlankWorkspaceIfAllowed(named: "5", from: current))
         _ = automatic.focusWorkspace()
-        // Automatic numbering counts automatics only: sole automatic -> 1.
-        XCTAssertEqual(workspaceDisplayName(automatic.name), "Workspace 1")
+        XCTAssertEqual(workspaceDisplayName(automatic.name), "Workspace 5")
     }
 
-    func testSparsePersistentNumbersAndAutomaticGapsResolveForFocusAndMoves() async throws {
+    func testNumericTargetsResolveSlotsNotPersistentNames() async throws {
         config.persistentWorkspaces = ["1", "3", "5", "7"]
         Workspace.reconcileWorkspaceState()
+        _ = Workspace.get(byName: "1").focusWorkspace()
         let added = createBlankWorkspace(projectId: workspaceProjectDefaultId, monitor: mainMonitor)
         _ = TestWindow.new(id: 9819, parent: added.rootTilingContainer)
-        // Upstream resolution: numeric targets hit automatic positions
-        // first (1 -> the sole automatic workspace), then persistent names.
-        for number in [1, 3, 5, 7] {
-            let expected = number == 1 ? added : try XCTUnwrap(Workspace.existing(byName: String(number)))
+        // Array is ["1", "3", "5", "7", added]: numeric targets are
+        // slots, so 3 reaches the workspace named "5" and 5 reaches
+        // the added one (ADR-021).
+        let slotExpectations: [(Int, Workspace)] = [
+            (1, try XCTUnwrap(Workspace.existing(byName: "1"))),
+            (3, try XCTUnwrap(Workspace.existing(byName: "5"))),
+            (5, added),
+        ]
+        for (number, expected) in slotExpectations {
             let result = try await parseCommand("workspace \(number)").cmdOrDie.run(.defaultEnv, .emptyStdin)
             XCTAssertEqual(result.exitCode, 0)
             XCTAssertTrue(focus.workspace === expected)
@@ -64,7 +71,7 @@ final class PersistentWorkspaceConfigurationTest: WorkspaceTestCase {
         let source = try XCTUnwrap(Workspace.existing(byName: "7"))
         let window = TestWindow.new(id: 9820, parent: source.rootTilingContainer)
         _ = source.focusWorkspace()
-        let moved = try await parseCommand("move-node-to-workspace 1").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        let moved = try await parseCommand("move-node-to-workspace 5").cmdOrDie.run(.defaultEnv, .emptyStdin)
         XCTAssertEqual(moved.exitCode, 0)
         XCTAssertTrue(window.nodeWorkspace === dynamic)
         Workspace.reconcileWorkspaceState()

@@ -26,9 +26,9 @@ func workspaceCommandTargets() -> [(workspace: Workspace, target: String)] {
     listedWorkspaces(.presentation)
         .filter { $0.projectId == focus.workspace.projectId }
         .map { workspace in
-            let target = workspace.usesAutomaticDisplayName
-                ? automaticWorkspaceDisplayIndex(workspace, focusedWorkspace: focus.workspace).map(String.init) ?? workspace.name
-                : workspace.name
+            // The target is the slot address (ADR-021): it reaches this
+            // workspace now, whatever its label or internal name.
+            let target = workspaceSlotIndex(workspace, focusedWorkspace: focus.workspace).map(String.init) ?? workspace.name
             return (workspace, target)
         }
 }

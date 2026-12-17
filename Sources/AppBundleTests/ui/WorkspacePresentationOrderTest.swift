@@ -17,15 +17,16 @@ final class WorkspacePresentationOrderTest: WorkspaceTestCase {
             _ = TestWindow.new(id: UInt32(9800 + offset), parent: workspace.rootTilingContainer)
             return workspace
         }
+        _ = spaces[0].focusWorkspace()
         let expected = spaces.map(\.id)
         let ids = Set(spaces.map(\.id))
         XCTAssertEqual(orderedWorkspaces(in: projectId).filter { ids.contains($0.id) }.map(\.id), expected)
         XCTAssertEqual(orderedWorkspacesForPresentation().filter { ids.contains($0.id) }.map(\.id), expected)
         let cards = await buildMapaCards()
-        // Automatic numbering counts automatics only; explicit names show
-        // verbatim on Mapa cards ("Notes", "2").
+        // Every card consumes a slot (ADR-021); "Notes" shows verbatim,
+        // the explicit numeric "2" displays its slot, 6.
         XCTAssertEqual(cards.filter { names.contains($0.id) }.map(\.displayName),
-            ["Workspace 1", "Notes", "Workspace 2", "Workspace 3", "Workspace 4", "2"])
+            ["Workspace 1", "Notes", "Workspace 3", "Workspace 4", "Workspace 5", "Workspace 6"])
         XCTAssertEqual(spaces.map(\.name), names) // Ordering must not rename or move window ownership.
         XCTAssertTrue(spaces.allSatisfy { $0.projectId == projectId && $0.allLeafWindowsRecursive.count == 1 })
     }
@@ -45,6 +46,7 @@ final class WorkspacePresentationOrderTest: WorkspaceTestCase {
             _ = TestWindow.new(id: UInt32(9960 + number), parent: workspace.rootTilingContainer)
             return workspace
         }
+        _ = spaces[0].focusWorkspace()
         let ids = Set(spaces.map(\.id))
         let registryOrder = spaces.map(\.id)
         XCTAssertEqual(orderedWorkspaces(in: projectId).filter { ids.contains($0.id) }.map(\.id), registryOrder)
@@ -100,6 +102,7 @@ final class WorkspacePresentationOrderTest: WorkspaceTestCase {
             _ = TestWindow.new(id: UInt32(9900 + offset), parent: workspace.rootTilingContainer)
             return workspace
         }
+        _ = spaces[0].focusWorkspace()
         let spare = Workspace.get(byName: "empty-spare")
         spare.assignProject(projectId)
         removeWorkspaceFromRegistry(spare, forgetLabel: true)
@@ -109,10 +112,9 @@ final class WorkspacePresentationOrderTest: WorkspaceTestCase {
         XCTAssertEqual(orderedWorkspaces(in: projectId).filter { ids.contains($0.id) }.map(\.id), expected)
         XCTAssertEqual(orderedWorkspacesForPresentation().filter { ids.contains($0.id) }.map(\.id), expected)
         let cards = await buildMapaCards()
-        // Automatic numbering counts automatics only; the explicit "2"
-        // shows verbatim at its registry slot on Mapa cards.
+        // The explicit "2" displays its slot (4), like every card.
         XCTAssertEqual(cards.filter { names.contains($0.id) }.map(\.displayName),
-            ["Workspace 1", "Workspace 2", "Workspace 3", "2", "Workspace 4"])
+            ["Workspace 1", "Workspace 2", "Workspace 3", "Workspace 4", "Workspace 5"])
         XCTAssertEqual(spaces.map(\.name), names)
         XCTAssertTrue(spaces.allSatisfy { $0.projectId == projectId && $0.allLeafWindowsRecursive.count == 1 })
     }

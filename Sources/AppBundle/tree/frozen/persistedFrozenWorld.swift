@@ -411,15 +411,28 @@ func preparePersistedFrozenWorldForStartup(_ envelope: PersistedFrozenWorldEnvel
     }
     // Default's saved order first, then folded projects in first-appearance
     // order, each preserving its saved relative order (ADR-018 migration).
+    // A workspace only a pending (older) snapshot knows goes back at its
+    // saved slot in that snapshot, not appended at the end (ADR-021):
+    // that append is how a restored workspace used to land last with a
+    // high internal name.
     var projectIdsInOrder: [WorkspaceProjectId] = []
     for saved in envelope.world.workspaces where !projectIdsInOrder.contains(saved.projectId) {
         projectIdsInOrder.append(saved.projectId)
     }
     projectIdsInOrder.sort { ($0 == workspaceProjectDefaultId ? 0 : 1) < ($1 == workspaceProjectDefaultId ? 0 : 1) }
     for projectId in projectIdsInOrder {
-        let order = envelope.world.workspaces
+        var names = envelope.world.workspaces
             .filter { $0.projectId == projectId }
-            .compactMap { Workspace.existing(byName: $0.name)?.id }
+            .map(\.name)
+        for entry in recovery.restartSnapshots.dropLast() {
+            let savedNames = entry.snapshot.world.workspaces
+                .filter { $0.projectId == projectId }
+                .map(\.name)
+            for (savedIndex, name) in savedNames.enumerated() where !names.contains(name) {
+                names.insert(name, at: min(savedIndex, names.count))
+            }
+        }
+        let order = names.compactMap { Workspace.existing(byName: $0)?.id }
         runtime.workspaces.reorderProjectWorkspaces(projectId, leading: order)
     }
 }

@@ -38,11 +38,7 @@ public final class TrayMenuModel {
     let customLabel = workspaceEffectiveLabel(workspace.name, labels: config.legacySidebar.workspaceLabels)
     if customLabel?.isEmpty != false,
        let key = workspace.explicitWorkspaceLetter { return key }
-    let number = automaticWorkspaceDisplayIndex(workspace, focusedWorkspace: focusedWorkspace)
-        ?? Int(workspace.name)
-        ?? userFacingWorkspaces(orderedWorkspacesForPresentation(), focusedWorkspace: focusedWorkspace)
-            .firstIndex(of: workspace).map { $0 + 1 }
-        ?? 1
+    let number = workspaceSlotIndex(workspace, focusedWorkspace: focusedWorkspace) ?? 1
     let persistentLabel = workspace.isConfiguredPersistent && parsePositiveWorkspaceDisplayIndex(workspace.name) == nil ? workspace.name : nil
     return menuBarWorkspaceIndicator(label: customLabel ?? persistentLabel, number: number)
 }
@@ -66,7 +62,7 @@ public final class TrayMenuModel {
     if model.menuBarWorkspaceArrangement != workspace.arrangement {
         model.menuBarWorkspaceArrangement = workspace.arrangement
     }
-    let workspaces = userFacingWorkspaces(Workspace.all, focusedWorkspace: focus.workspace).map {
+    let workspaces = userFacingWorkspaces(orderedWorkspacesForPresentation(), focusedWorkspace: focus.workspace).map {
         let leaves = $0.allLeafWindowsRecursive
         let apps = leaves.map { $0.app.name?.takeIf { !$0.isEmpty } }.filterNotNil().toSet()
         let dash = " - "

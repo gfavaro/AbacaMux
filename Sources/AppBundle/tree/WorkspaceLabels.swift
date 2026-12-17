@@ -34,26 +34,25 @@ func clearOrphanedWorkspaceLabels() {
     }
 }
 
+/// The workspace's slot number: its 1-based place in the ordered
+/// user-facing array (ADR-021). Every user-facing workspace has one,
+/// whatever its naming style; the number is an address, not identity.
 @MainActor
 func workspacePresentationDisplayIndex(_ workspace: Workspace, focusedWorkspace: Workspace? = nil) -> Int? {
-    if workspace.explicitWorkspaceLetter != nil { return nil }
-    if workspace.isConfiguredPersistent {
-        return parsePositiveWorkspaceDisplayIndex(workspace.name)
-    }
-    if workspace.usesAutomaticDisplayName {
-        return automaticWorkspaceDisplayIndex(workspace, focusedWorkspace: focusedWorkspace ?? focus.workspace)
-    }
-    return parsePositiveWorkspaceDisplayIndex(workspace.name)
+    workspaceSlotIndex(workspace, focusedWorkspace: focusedWorkspace ?? focus.workspace)
 }
 
 @MainActor
 func workspaceDefaultDisplayName(_ workspaceName: String) -> String {
     if let workspace = Workspace.existing(byName: workspaceName) {
         if let letter = workspace.explicitWorkspaceLetter { return letter }
-        if workspace.isConfiguredPersistent {
-            return parsePositiveWorkspaceDisplayIndex(workspaceName).map { "Workspace \($0)" } ?? workspaceName
+        // Explicit non-numeric names display verbatim and travel with the
+        // workspace; numeric names (automatic or persistent) display the
+        // slot the workspace currently occupies.
+        if parsePositiveWorkspaceDisplayIndex(workspaceName) == nil,
+           !workspace.usesAutomaticDisplayName || workspace.isConfiguredPersistent {
+            return workspaceName
         }
-        guard workspace.usesAutomaticDisplayName else { return workspaceName }
         if let index = workspacePresentationDisplayIndex(workspace) {
             return "Workspace \(index)"
         }

@@ -74,7 +74,7 @@ quit, it reports the count and keeps recovery entries for the next launch.
 
 WinMuxX saves workspace assignments and layout during use (one second after a
 change) and on normal quit. Saves run on a bounded background writer and skip
-unchanged snapshots. Restarting or updating WinMuxX keeps workspace names and automatic display numbers.
+unchanged snapshots. Restarting or updating WinMuxX keeps workspace names, labels, list order, and therefore slot numbers.
 
 State lives in `window-state.json` in the fork's Application Support directory,
 with the previous valid snapshot kept as a backup.

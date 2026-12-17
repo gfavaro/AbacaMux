@@ -142,8 +142,9 @@ final class WorkspaceRetentionTest: WorkspaceTestCase {
         Workspace.reconcileWorkspaceState()
 
         XCTAssertNil(Workspace.existing(byName: empty.name))
-        // Automatic-only numbering: occupied is the sole automatic workspace.
-        XCTAssertEqual(automaticWorkspaceDisplayIndex(occupied, focusedWorkspace: fixed), 1)
+        // Slot numbering: the persistent setup workspace is slot 1, so
+        // the survivor renumbers to 2 once the empty slot is collected.
+        XCTAssertEqual(workspaceSlotIndex(occupied, focusedWorkspace: fixed), 2)
     }
 
     func testExtraEmptyWorkspaceIsCollectedAfterLeaving() {

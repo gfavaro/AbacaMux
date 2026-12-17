@@ -6,7 +6,7 @@ import XCTest
 final class WorkspaceCommandTest: XCTestCase {
     override func setUp() async throws { setUpWorkspacesForTests() }
 
-    func testFixedNumbersAndAutomaticDisplayNumberResolveToMatchingWorkspace() async throws {
+    func testNumericTargetResolvesSlotAndNameFlagResolvesIdentity() async throws {
         config.persistentWorkspaces = ["1", "2", "3", "4", "5"]
         materializePersistedWorkspaces()
         let fixed = Workspace.get(byName: "2")
@@ -15,13 +15,16 @@ final class WorkspaceCommandTest: XCTestCase {
         automatic.markAsAutomaticallyNamed()
         _ = TestWindow.new(id: 950, parent: automatic.rootTilingContainer)
         _ = automatic.focusWorkspace()
-        // Upstream resolution: numeric targets hit automatic positions
-        // first (automatics are [fixed, automatic], so 2 -> automatic);
-        // persistent names remain reachable explicitly via --name.
-        let automaticResult = try await parseCommand("workspace 2").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        // Array is persistent 1-5 then automatic "7" in slot 6: numeric
+        // targets are slots (2 -> the second persistent, 6 -> the
+        // automatic); identity stays reachable via --name (ADR-021).
+        let slotResult = try await parseCommand("workspace 2").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        XCTAssertEqual(slotResult.exitCode, 0)
+        XCTAssertTrue(focus.workspace === fixed)
+        let automaticResult = try await parseCommand("workspace 6").cmdOrDie.run(.defaultEnv, .emptyStdin)
         XCTAssertEqual(automaticResult.exitCode, 0)
         XCTAssertTrue(focus.workspace === automatic)
-        XCTAssertEqual(workspaceDefaultDisplayName(automatic.name), "Workspace 2")
+        XCTAssertEqual(workspaceDefaultDisplayName(automatic.name), "Workspace 6")
         let fixedResult = try await parseCommand("workspace --name 2").cmdOrDie.run(.defaultEnv, .emptyStdin)
         XCTAssertEqual(fixedResult.exitCode, 0)
         XCTAssertTrue(focus.workspace === fixed)
@@ -127,12 +130,14 @@ final class WorkspaceCommandTest: XCTestCase {
     }
 
     func testDirectWorkspaceFocusDoesNotCreateMissingWorkspace() async throws {
+        // Only the setup workspace (slot 1) exists; slot 2 is the adjacent
+        // blank, slot 3 is missing and must not be created.
         let result = try await WorkspaceCommand(
-            args: WorkspaceCmdArgs(target: .direct(.parse("2").getOrDie())),
+            args: WorkspaceCmdArgs(target: .direct(.parse("3").getOrDie())),
         ).run(.defaultEnv, .emptyStdin)
 
         assertEquals(result.exitCode, 1)
-        XCTAssertNil(Workspace.existing(byName: "2"))
+        XCTAssertNil(Workspace.existing(byName: "3"))
     }
 
     func testDirectWorkspaceFocusCreatesNextBlankNumericWorkspace() async throws {
@@ -301,7 +306,9 @@ final class WorkspaceCommandTest: XCTestCase {
         XCTAssertTrue(secondary.setActiveWorkspace(first))
         XCTAssertTrue(mainWorkspace.focusWorkspace())
 
-        let result = try await parseCommand("workspace 2 --monitor secondary").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        // Global slots: main=1, first=2, second=3; --monitor only picks
+        // where the slot's workspace is shown.
+        let result = try await parseCommand("workspace 3 --monitor secondary").cmdOrDie.run(.defaultEnv, .emptyStdin)
 
         assertEquals(result.exitCode, 0)
         XCTAssertTrue(main.activeWorkspace === mainWorkspace)
@@ -539,21 +546,26 @@ final class WorkspaceCommandTest: XCTestCase {
             args: WorkspaceCmdArgs(target: .direct(.parse("2").getOrDie())),
         ).run(.defaultEnv, .emptyStdin)
 
-        assertEquals(result.exitCode, 1)
-        XCTAssertNotNil(Workspace.existing(byName: "2"))
+        // The persistent "2" materializes in slot 2 (after the setup
+        // workspace), so the numeric target reaches it.
+        assertEquals(result.exitCode, 0)
+        XCTAssertTrue(focus.workspace === Workspace.existing(byName: "2"))
     }
 
     func testDirectWorkspaceFocusIgnoresWorkspaceWithOnlyMacosFullscreenWindows() async throws {
-        let initialWorkspace = focus.workspace
+        let occupied = Workspace.get(byName: "occupied")
+        _ = TestWindow.new(id: 11, parent: occupied.rootTilingContainer)
         let hiddenWorkspace = Workspace.get(byName: "2")
         _ = TestWindow.new(id: 10, parent: hiddenWorkspace.macOsNativeFullscreenWindowsContainer)
 
+        // Slot 2 is the occupied workspace; the fullscreen-only workspace
+        // consumes no slot and is never the numeric target.
         let result = try await WorkspaceCommand(
             args: WorkspaceCmdArgs(target: .direct(.parse("2").getOrDie())),
         ).run(.defaultEnv, .emptyStdin)
 
-        assertEquals(result.exitCode, 1)
-        XCTAssertEqual(focus.workspace, initialWorkspace)
+        assertEquals(result.exitCode, 0)
+        XCTAssertTrue(focus.workspace === occupied)
     }
 
     func testWorkspaceSwitchRefreshesClosedWindowsCacheVisibleWorkspaceSnapshot() async throws {

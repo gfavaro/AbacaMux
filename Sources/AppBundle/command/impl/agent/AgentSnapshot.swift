@@ -17,7 +17,7 @@ struct AgentSnapshot: Encodable {
 
     @MainActor
     static func query(includeTitles: Bool = true) async throws -> AgentSnapshot {
-        let workspaces = userFacingWorkspaces(Workspace.all, focusedWorkspace: focus.workspace)
+        let workspaces = userFacingWorkspaces(orderedWorkspacesForPresentation(), focusedWorkspace: focus.workspace)
         var windows: [AgentWindowInfo] = []
         var tabGroups: [AgentTabGroupInfo] = []
         var workspaceInfos: [AgentWorkspaceInfo] = []
@@ -25,7 +25,7 @@ struct AgentSnapshot: Encodable {
         var allRelations: [AgentPaneRelation] = []
         var rawTrees: [AgentRawWorkspaceTree] = []
 
-        for workspace in workspaces {
+        for (slotOffset, workspace) in workspaces.enumerated() {
             let panes = workspace.agentPaneInfos()
             let relations = workspace.agentPaneRelations()
             allPanes.append(contentsOf: panes)
@@ -33,6 +33,7 @@ struct AgentSnapshot: Encodable {
             rawTrees.append(AgentRawWorkspaceTree(workspace: workspace.name, tree: workspace.rootTilingContainer.agentRawLayoutNode()))
             workspaceInfos.append(AgentWorkspaceInfo(
                 name: workspace.name,
+                slot: slotOffset + 1,
                 displayName: workspaceDisplayName(workspace.name),
                 visible: workspace.isVisible,
                 focused: focus.workspace == workspace,
@@ -50,12 +51,13 @@ struct AgentSnapshot: Encodable {
         let inventory = AgentInventory(
             windows: windows.sortedBy(\.windowId),
             tabGroups: tabGroups.sortedBy(\.tabGroupId),
-            workspaces: workspaceInfos.sortedBy(\.name),
+            // Slot order (ADR-021): index + 1 is the numeric address.
+            workspaces: workspaceInfos,
         )
         let reasoning = AgentReasoning(
             panes: allPanes.sortedBy(\.paneId),
             relations: allRelations.sortedBy([{ $0.workspace }, { $0.paneId }]),
-            rawTrees: rawTrees.sortedBy(\.workspace),
+            rawTrees: rawTrees,
         )
         return AgentSnapshot(
             schemaVersion: 1,
@@ -77,6 +79,9 @@ struct AgentInventory: Encodable {
 
 struct AgentWorkspaceInfo: Encodable {
     let name: String
+    /// Slot address (ADR-021), additive in schema 1: `workspace <slot>`
+    /// reaches this workspace now; `name` remains its identity.
+    let slot: Int
     let displayName: String
     let visible: Bool
     let focused: Bool

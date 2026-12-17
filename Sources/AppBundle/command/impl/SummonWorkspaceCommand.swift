@@ -6,8 +6,7 @@ struct SummonWorkspaceCommand: Command {
     /*conforms*/ let shouldResetClosedWindowsCache = true
 
     func run(_ env: CmdEnv, _ io: CmdIo) -> Bool {
-        guard let workspace = Workspace.existing(byName: args.target.val.raw),
-              isUserFacingWorkspace(workspace, focusedWorkspace: focus.workspace)
+        guard let workspace = findWorkspaceBySlotOrLabel(named: args.target.val.raw, from: focus.workspace)
         else {
             return io.err("Workspace '\(args.target.val.raw)' doesn't exist")
         }

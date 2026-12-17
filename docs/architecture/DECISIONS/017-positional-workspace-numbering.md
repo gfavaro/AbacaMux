@@ -1,6 +1,6 @@
 # ADR-017: Positional workspace numbering (upstream model)
 
-Status: Accepted. Supersedes ADR-014 entirely and ADR-015's stored-number
+Status: Accepted; mixed-set behavior superseded by ADR-021. Supersedes ADR-014 entirely and ADR-015's stored-number
 mechanism. Presentation order itself remains ADR-015/upstream: registry
 (`workspaceOrder`) verbatim, most recently confirmed against upstream WinMux.
 

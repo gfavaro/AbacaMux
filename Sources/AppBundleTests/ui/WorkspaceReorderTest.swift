@@ -73,14 +73,15 @@ final class WorkspaceReorderTest: WorkspaceTestCase {
 
         XCTAssertTrue(moveWorkspaceInOrder(letter, before: spaces[1]))
         XCTAssertTrue(moveWorkspaceInOrder(spaces[2], before: spaces[0]))
-        let indices = automaticWorkspaceDisplayIndices(in: projectId)
-        XCTAssertEqual([spaces[2], spaces[0], spaces[1]].map { indices[$0.id] }, [1, 2, 3])
-        XCTAssertNil(indices[letter.id])
+        let indices = workspaceSlotIndices(in: projectId)
+        // Order is [Work, spaces[0], W, spaces[1]]: the letter consumes
+        // slot 3 even though it displays "W" (ADR-021).
+        XCTAssertEqual([spaces[2], spaces[0], letter, spaces[1]].map { indices[$0.id] }, [1, 2, 3, 4])
         XCTAssertTrue(findDirectWorkspaceTarget(named: "W", from: spaces[0]) === letter)
         XCTAssertEqual(workspaceDisplayName(spaces[2].name), "Work")
     }
 
-    func testReorderIgnoresConfiguredNumericReservationInAutomaticNumbering() {
+    func testPersistentNumericWorkspaceDisplaysItsSlotAfterReorder() {
         config.persistentWorkspaces = ["2"]
         let (projectId, spaces) = makeWorkspaces(2)
         let fixed = Workspace.get(byName: "2")
@@ -88,12 +89,11 @@ final class WorkspaceReorderTest: WorkspaceTestCase {
         _ = TestWindow.new(id: 9798, parent: fixed.rootTilingContainer)
 
         XCTAssertTrue(moveWorkspaceInOrder(spaces[1], before: spaces[0]))
-        let indices = automaticWorkspaceDisplayIndices(in: projectId)
-        // Upstream numbering: automatics numbered among themselves; the
-        // persistent "2" is not in the automatic allocation at all.
-        XCTAssertNil(indices[fixed.id])
-        XCTAssertEqual(workspaceDisplayName(fixed.name), "Workspace 2")
-        XCTAssertEqual([spaces[1], spaces[0]].map { indices[$0.id] }, [1, 2])
+        let indices = workspaceSlotIndices(in: projectId)
+        // The persistent "2" is third in the array, so it displays and
+        // answers as 3; its name is identity only (ADR-021).
+        XCTAssertEqual([spaces[1], spaces[0], fixed].map { indices[$0.id] }, [1, 2, 3])
+        XCTAssertEqual(workspaceDisplayName(fixed.name), "Workspace 3")
     }
 
     func testMapaShowsReorderedWorkspacesWithTheirNewNumbers() async {

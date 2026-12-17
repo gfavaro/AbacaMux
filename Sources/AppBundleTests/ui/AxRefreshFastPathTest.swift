@@ -67,7 +67,7 @@ final class AxRefreshFastPathTest: XCTestCase {
     }
 
     @MainActor
-    func testNativeMinimizeRefreshKeepsActiveAdjacentEmptyWorkspaceForReuse() async throws {
+    func testNativeMinimizeRefreshKeepsMinimizedWorkspaceInItsSlot() async throws {
         setUpWorkspacesForTests()
         TrayMenuModel.shared.isEnabled = true
         config.automaticallyUnhideMacosHiddenApps = true
@@ -89,7 +89,9 @@ final class AxRefreshFastPathTest: XCTestCase {
 
         XCTAssertNotNil(Workspace.existing(byName: minimizedWorkspace.name))
         XCTAssertEqual(workspaceDefaultDisplayName(minimizedWorkspace.name), "Workspace 2")
-        XCTAssertTrue(
+        // The minimized window's home is a real slot, not a blank to
+        // reuse: the adjacent blank is a different workspace (ADR-021).
+        XCTAssertFalse(
             getOrCreateAdjacentBlankWorkspace(
                 projectId: minimizedWorkspace.projectId,
                 monitor: minimizedWorkspace.workspaceMonitor,

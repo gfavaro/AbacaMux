@@ -116,6 +116,7 @@ func stateColorHex(_ color: NSColor) -> String {
         return .object([
             "id": .string(ws.id.rawValue), "name": .string(ws.name),
             "displayName": .string(workspaceDisplayName(ws.name)), "order": .number(Double(index)),
+            "slot": .number(Double(index + 1)),
 "persistent": .bool(ws.isConfiguredPersistent),
             "windowCount": .number(Double(ws.allLeafWindowsRecursive.count)),
             "empty": .bool(ws.allLeafWindowsRecursive.isEmpty),

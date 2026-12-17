@@ -18,7 +18,7 @@ struct WorkspaceNamingTestMonitor: Monitor {
 final class WorkspaceNamingTest: XCTestCase {
     override func setUp() async throws { setUpWorkspacesForTests() }
 
-    func testAutomaticWorkspacesUsePresentationIndexAndExplicitNamesShowVerbatim() async {
+    func testSlotNumbersCountEveryWorkspaceAndExplicitNamesShowVerbatim() async {
         let first = Workspace.get(byName: "1")
         first.markAsAutomaticallyNamed()
         let second = Workspace.get(byName: "2")
@@ -27,16 +27,18 @@ final class WorkspaceNamingTest: XCTestCase {
             _ = TestWindow.new(id: UInt32(9700 + index), parent: workspace.rootTilingContainer)
         }
         _ = first.focusWorkspace()
+        // Every workspace consumes a slot (ADR-021): the explicit numeric
+        // "2" displays its slot, the explicit name shows verbatim.
         XCTAssertEqual([first, second, third].map { workspaceDisplayName($0.name) },
-            ["Workspace 1", "2", "legacy-name"])
+            ["Workspace 1", "Workspace 2", "legacy-name"])
         let cards = await buildMapaCards()
         let ids = Set([first.name, second.name, third.name])
         // Mapa cards use workspaceDisplayName: explicit names verbatim.
         XCTAssertEqual(cards.filter { ids.contains($0.id) }.map(\.displayName),
-            ["Workspace 1", "2", "legacy-name"])
+            ["Workspace 1", "Workspace 2", "legacy-name"])
         config.legacySidebar.workspaceLabels[second.name] = "2"
-        // Numeric-only labels are ignored: explicit names still show verbatim.
-        XCTAssertEqual(workspaceDisplayName(second.name), "2")
+        // Numeric-only labels are ignored: the slot number still shows.
+        XCTAssertEqual(workspaceDisplayName(second.name), "Workspace 2")
         let empty = Workspace.get(byName: "empty-legacy")
         XCTAssertEqual(workspaceDefaultDisplayName(empty.name), "empty-legacy")
     }
@@ -49,7 +51,8 @@ final class WorkspaceNamingTest: XCTestCase {
         _ = window.focusWindow()
 
         XCTAssertEqual(workspaceTitle(workspaceDisplayName(letter.name)), "Workspace B")
-        XCTAssertNil(automaticWorkspaceDisplayIndex(letter, focusedWorkspace: source))
+        // The letter shows verbatim but still consumes slot 2 (ADR-021).
+        XCTAssertEqual(workspaceSlotIndex(letter, focusedWorkspace: source), 2)
 
         let sent = try await parseCommand("move-node-to-workspace B").cmdOrDie.run(.defaultEnv, .emptyStdin)
         XCTAssertEqual(sent.exitCode, 0)
@@ -72,8 +75,11 @@ final class WorkspaceNamingTest: XCTestCase {
         XCTAssertTrue(errors.descriptions.isEmpty)
         config.modes = shortcutConfig.modes
 
-        XCTAssertEqual(workspaceDisplayName(workspace.name), "5") // Explicit names show verbatim; bindings never rename.
-        XCTAssertEqual(workspaceNavigationShortcut(workspace)?.notation, "alt-b")
+        // Numeric name "5" is identity, not address: it sits in slot 2
+        // (after the setup workspace), so alt-b -> workspace 5 is not
+        // its shortcut (ADR-021).
+        XCTAssertEqual(workspaceDisplayName(workspace.name), "Workspace 2")
+        XCTAssertNil(workspaceNavigationShortcut(workspace))
         config.legacySidebar.workspaceLabels[workspace.name] = "Browser"
         XCTAssertEqual(workspaceDisplayName(workspace.name), "Browser")
     }
@@ -89,7 +95,7 @@ final class WorkspaceNamingTest: XCTestCase {
         try renameWorkspaceLabel(workspaceName: third.name, displayName: "Browser")
         oldWindow.unbindFromParent()
         removeWorkspaceFromRegistry(first, forgetLabel: true)
-        XCTAssertEqual(workspaceDisplayName(second.name), "2")
+        XCTAssertEqual(workspaceDisplayName(second.name), "Workspace 1")
         XCTAssertEqual(workspaceDefaultDisplayName(third.name), "legacy-name")
         XCTAssertEqual(workspaceDisplayName(third.name), "Browser")
         runtime.workspaces.projectsById[third.projectId]?.workspaceOrder = [third.id, second.id]
@@ -108,9 +114,8 @@ final class WorkspaceNamingTest: XCTestCase {
         _ = fixed.focusWorkspace()
         let blank = try XCTUnwrap(createAdjacentTransientBlankWorkspaceIfAllowed(named: "6", from: fixed))
         _ = blank.focusWorkspace()
-        // Automatic numbering counts automatics only: the blank is the
-        // sole automatic workspace, so it displays as 1 (upstream model).
-        XCTAssertEqual(workspaceDefaultDisplayName(blank.name), "Workspace 1")
+        // Slots count every workspace: five persistent + the blank = 6.
+        XCTAssertEqual(workspaceDefaultDisplayName(blank.name), "Workspace 6")
         XCTAssertNil(createAdjacentTransientBlankWorkspaceIfAllowed(named: "7", from: blank))
         _ = fixed.focusWorkspace()
         Workspace.reconcileWorkspaceState()
@@ -118,7 +123,7 @@ final class WorkspaceNamingTest: XCTestCase {
         XCTAssertEqual(userFacingWorkspaces(Workspace.all).map(\.name).sorted(), ["1", "2", "3", "4", "5"])
     }
 
-    func testFixedWorkspaceNumbersRemainStableAlongsideAutomaticWorkspaces() {
+    func testPersistentWorkspacesDisplayTheirSlotAlongsideAutomaticWorkspaces() {
         config.persistentWorkspaces = ["1", "2", "3", "4", "5"]
         materializePersistedWorkspaces()
         Workspace.get(byName: "2").markAsAutomaticallyNamed()
@@ -130,8 +135,9 @@ final class WorkspaceNamingTest: XCTestCase {
             let workspace = Workspace.get(byName: String(number))
             XCTAssertEqual(workspaceDefaultDisplayName(workspace.name), "Workspace \(number)")
         }
-        // Automatic numbering counts automatics only ("2" and extra here).
-        XCTAssertEqual(workspaceDefaultDisplayName(extra.name), "Workspace 2")
+        // Extra is sixth in the array, so it displays and answers as 6,
+        // whatever its internal name "7" says (ADR-021).
+        XCTAssertEqual(workspaceDefaultDisplayName(extra.name), "Workspace 6")
         Workspace.reconcileWorkspaceState()
         XCTAssertTrue((1...5).allSatisfy { Workspace.existing(byName: String($0)) != nil })
     }

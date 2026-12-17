@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Workspace numbers are now slot addresses in the one ordered list
+  (ADR-021): every workspace consumes a slot — labeled, lettered,
+  explicit, and persistent ones included — so `workspace 2` / `alt-2`
+  always reaches the second workspace, and dragging a card renumbers
+  it and everyone it passes. Labels and explicit names travel with
+  their workspace; a numeric persistent name displays its slot
+  (`["1", "3", "5", "7"]` shows 1, 2, 3, 4; `--name 5` still reaches
+  the workspace named "5" by identity). Restart and closed-window
+  snapshots now save and restore the list order verbatim, so a
+  restored workspace returns to its saved slot instead of landing at
+  the end. Agent/public-state/doctor JSON gain additive `slot`
+  fields and `--format` gains `%{workspace-slot}` /
+  `%{workspace-display-name}`. No config change.
+
 - Dragging a workspace card in the Mapa now previews the exact
   landing slot, like dragging a window already did: a translucent
   whole-card ghost at the size and position of the slot the card
@@ -421,7 +435,7 @@
   equivalent), Cmd+Z undoes it, and Mapa content insets below the
   visible frame so the header clears the notch/menu bar.
 
-- Concurrent Accessibility reads, ordered mutation (ADR-019): native-state
+- Concurrent Accessibility reads, ordered mutation (ADR-021): native-state
   and popup-heuristic reads now start for every workspace at once, so a slow
   or unresponsive app delays only its own windows, never the reads behind
   it. Tree changes still happen in workspace/window order, and stale

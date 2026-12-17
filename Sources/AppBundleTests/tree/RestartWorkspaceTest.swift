@@ -587,7 +587,8 @@ final class RestartWorkspaceTest: XCTestCase {
         let two = TestWindow.new(id: 2, parent: second.rootTilingContainer)
         one.restartIdentity = identity("First")
         two.restartIdentity = identity("Second")
-        let savedIndex = automaticWorkspaceDisplayIndex(second, focusedWorkspace: first)
+        _ = first.focusWorkspace()
+        let savedIndex = workspaceSlotIndex(second, focusedWorkspace: first)
         let world = snapshotCurrentFrozenWorld()
         one.unbindFromParent()
         two.unbindFromParent()
@@ -596,7 +597,7 @@ final class RestartWorkspaceTest: XCTestCase {
         preparePersistedFrozenWorldForStartup(PersistedFrozenWorldEnvelope(version: 2, world: world, pending: nil))
         Workspace.reconcileWorkspaceState()
         let restored = try XCTUnwrap(Workspace.existing(byName: second.name))
-        XCTAssertEqual(automaticWorkspaceDisplayIndex(restored, focusedWorkspace: focus.workspace), savedIndex)
+        XCTAssertEqual(workspaceSlotIndex(restored, focusedWorkspace: focus.workspace), savedIndex)
         XCTAssertTrue(isUserFacingWorkspace(restored))
     }
 

@@ -21,7 +21,9 @@ func buildMapaCards() async -> [MapaWorkspaceCard] {
     var workspaces: [Workspace] = []
     var entriesByWorkspace: [[(window: Window, minimized: Bool)]] = []
     var seen = Set<String>()
-    for workspace in orderedWorkspacesForPresentation() {
+    // Cards are the slot array (ADR-021): user-facing workspaces in
+    // presentation order, so card position and slot number agree.
+    for workspace in userFacingWorkspaces(orderedWorkspacesForPresentation(), focusedWorkspace: focusedWorkspace) {
         guard seen.insert(workspace.name).inserted else { continue }
         workspaces.append(workspace)
         var entries: [(window: Window, minimized: Bool)] =

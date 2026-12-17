@@ -40,6 +40,8 @@ struct DoctorSummary: Encodable {
     let workspaceCount: Int
     let windowCount: Int
     let focusedWorkspace: String
+    /// Slot address of the focused workspace (ADR-021), additive in schema 1.
+    let focusedWorkspaceSlot: Int?
     let focusedWindowId: UInt32?
 }
 
@@ -296,6 +298,7 @@ func buildDiagnosticsReport(permission: WindowControlPermission? = nil, diagnost
         workspaceCount: workspaces.count,
         windowCount: MacWindow.allWindows.count,
         focusedWorkspace: focus.workspace.name,
+        focusedWorkspaceSlot: workspaceSlotIndex(focus.workspace, focusedWorkspace: focus.workspace),
         focusedWindowId: focus.windowOrNil?.windowId,
     )
     return DiagnosticsReport(text: io.stdout.joined(separator: "\n"), hasError: hasError, summary: summary)

@@ -17,9 +17,10 @@ func workspaceHasVisibleWindows(_ workspace: Workspace) -> Bool {
 @MainActor
 func workspaceOwnedMinimizedWindows(_ workspace: Workspace) -> [Window] {
     macosMinimizedWindowsContainer.children.filterIsInstance(of: Window.self).filter {
+        if $0.minimizedOriginWorkspace === workspace { return true }
         switch $0.layoutReason {
-            case .macos(_, let prevWorkspaceName): prevWorkspaceName == workspace.name
-            case .standard: false
+            case .macos(_, let prevWorkspaceName): return prevWorkspaceName == workspace.name
+            case .standard: return false
         }
     }
 }
@@ -35,9 +36,10 @@ func workspaceHasLifecycleWindows(_ workspace: Workspace) -> Bool {
 @MainActor
 func minimizedWindowOwnerWorkspaceNames() -> Set<String> {
     Set(macosMinimizedWindowsContainer.children.filterIsInstance(of: Window.self).compactMap { window in
+        if let origin = window.minimizedOriginWorkspace { return origin.name }
         switch window.layoutReason {
-            case .macos(_, let prevWorkspaceName): prevWorkspaceName
-            case .standard: nil
+            case .macos(_, let prevWorkspaceName): return prevWorkspaceName
+            case .standard: return nil
         }
     })
 }

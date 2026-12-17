@@ -22,9 +22,10 @@ selection, movement, rejection and topology cases. These describe today's behavi
 not a prohibition on an explicitly requested change. Bring Here already exists;
 check the code before assuming a new action is needed. Workspace order within a
 project is user-editable (Mapa card-header drag, `move-workspace-order`,
-`moveWorkspaceInOrder` in `tree/WorkspaceLifecycle.swift`); automatic numbers follow
-it, and `adoptPresentedWorkspaceOrder` keeps numbers stable when restored numbers
-are dropped. The
+`moveWorkspaceInOrder` in `tree/WorkspaceLifecycle.swift`); slot numbers
+(ADR-021: every user-facing workspace consumes one slot, number = index+1)
+follow it, and `adoptPresentedWorkspaceOrder` keeps numbers stable when
+restored numbers are dropped. The
 [task map](../../../docs/CONTRIBUTOR_TASKS.md) identifies entry points, completion
 criteria, examples and how to handle failures.
 

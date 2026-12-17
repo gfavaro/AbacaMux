@@ -14,6 +14,7 @@ final class WorkspaceDragNumberTest: WorkspaceTestCase {
             return workspace
         }
         let five = spaces[4]
+        _ = spaces[0].focusWorkspace()
         XCTAssertTrue(moveWorkspaceInOrder(five, before: spaces[0]))
         let index = automaticWorkspaceDisplayIndex(five, focusedWorkspace: five)
         let shown = workspaceDisplayName("5")
@@ -41,6 +42,7 @@ final class WorkspaceDragNumberTest: WorkspaceTestCase {
         }
         let five = byName["5"]!
         guard let first = byName["1"] else { return XCTFail() }
+        _ = first.focusWorkspace()
         let moved = moveWorkspaceInOrder(five, before: first)
         let index = automaticWorkspaceDisplayIndex(five, focusedWorkspace: five)
         let shown = workspaceDisplayName("5")

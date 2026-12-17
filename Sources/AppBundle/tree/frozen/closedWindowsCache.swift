@@ -85,8 +85,8 @@ struct FrozenWorkspace: Codable, Equatable, Sendable {
         name = workspace.name
         projectId = workspace.projectId
         namingStyle = workspace.namingStyle
-        displayIndex = workspace.usesAutomaticDisplayName ? automaticWorkspaceDisplayIndex(workspace, focusedWorkspace: focus.workspace) : nil
-        stableWorkspaceNumber = workspace.isConfiguredPersistent ? nil : automaticWorkspaceDisplayIndices(in: workspace.projectId)[workspace.id]
+        displayIndex = workspaceSlotIndex(workspace, focusedWorkspace: focus.workspace)
+        stableWorkspaceNumber = workspaceSlotIndices(in: workspace.projectId)[workspace.id]
         monitor = FrozenMonitor(workspace.workspaceMonitor)
         arrangement = workspace.arrangement
         preservesTopLevelGroups = workspace.preservesTopLevelGroups
@@ -160,14 +160,15 @@ func keepingMissingWindows(of old: FrozenWorld, in current: FrozenWorld) -> Froz
     let missing = old.windowIds.subtracting(current.windowIds)
     guard !missing.isEmpty else { return current }
     var workspaces = current.workspaces
-    for oldWorkspace in old.workspaces {
+    for (oldIndex, oldWorkspace) in old.workspaces.enumerated() {
         guard let kept = oldWorkspace.keepingOnly(missing) else { continue }
         if let index = workspaces.firstIndex(where: { $0.name == oldWorkspace.name }) {
             workspaces[index].floatingWindows += kept.floatingWindows
             workspaces[index].macosUnconventionalWindows += kept.macosUnconventionalWindows
             workspaces[index].rootTilingNode.children += kept.rootTilingNode.children
         } else {
-            workspaces.append(kept)
+            // Back at its saved slot, not appended at the end (ADR-021).
+            workspaces.insert(kept, at: min(oldIndex, workspaces.count))
         }
     }
     return FrozenWorld(workspaces: workspaces, monitors: current.monitors, windowIds: current.windowIds.union(missing))
@@ -292,6 +293,12 @@ func restoreFrozenWorldIfNeeded(_ frozenWorld: FrozenWorld, newlyDetectedWindow:
             workspace.lifecycle = .userCreated
         }
     }
+
+    // The saved array is the slot order: rebuild it verbatim instead of
+    // leaving recreated workspaces appended at the end (ADR-021).
+    // Workspaces the snapshot does not know keep their relative order after.
+    runtime.workspaces.reorderProjectWorkspaces(workspaceProjectDefaultId,
+        leading: frozenWorld.workspaces.compactMap { Workspace.existing(byName: $0.name)?.id })
 
     for monitor in restoreVisibleWorkspaces ? frozenWorld.monitors : [] {
         guard let targetMonitor = monitor.resolve(in: monitors) else {

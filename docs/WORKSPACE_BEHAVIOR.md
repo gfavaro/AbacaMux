@@ -49,17 +49,15 @@ Accessibility behavior or physical display restoration.
 
 ### Workspace numbers
 
-A numbered workspace receives its position among numbered workspaces when reordered;
-lettered workspaces keep their letter and do not consume a number. Configured fixed
-numbers stay reserved, and custom labels stay with their workspaces. A display move
-keeps the number. When WinMuxX collects an empty automatic workspace, it closes
-the number gap when no fixed workspaces are configured. Fixed workspaces
-keep their assigned slots. Explicit deletion frees a number. Numbers are
-saved across restarts. If an older workspace label and
-a numeric shortcut disagreed, the existing shortcut destination determines the
-number after upgrade.
+Every workspace consumes a slot in the one ordered array, and its number
+is its position (ADR-021). Lettered and labeled workspaces keep their
+letter or label and still consume a slot; a numeric name displays its
+slot. A display move or swap keeps the number. Collecting or deleting a
+workspace closes the gap; the only new blank past the end is the next
+slot. The array order is saved across restarts, so numbers survive by
+position, never as stored identity.
 
-Numbers are positional (ADR-017): there is no Change Number override. To change
+There is no Change Number override. To change
 a workspace's number, reorder it in the Mapa (drag its card header, or
 `move-workspace-order`); numbers follow presentation order. Configured persistent
 workspaces keep their fixed slot and cannot be crossed or displaced by a reorder.

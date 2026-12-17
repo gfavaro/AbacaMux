@@ -48,7 +48,9 @@ struct LossyDecodableArray<Element: Decodable>: Decodable {
 
 @MainActor
 func snapshotCurrentFrozenWorld() -> FrozenWorld {
-    let workspaces = restorableWorkspaces(Workspace.all)
+    // Presentation order, not name order: the saved array is the slot
+    // order restore must rebuild (ADR-021).
+    let workspaces = restorableWorkspaces(orderedWorkspacesForPresentation())
     return FrozenWorld(
         workspaces: workspaces.map { FrozenWorkspace($0) },
         monitors: monitors.map(FrozenMonitor.init),

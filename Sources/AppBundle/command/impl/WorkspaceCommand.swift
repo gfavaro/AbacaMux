@@ -106,28 +106,9 @@ struct WorkspaceCommand: Command {
 
 @MainActor
 func findDirectWorkspaceTarget(named workspaceName: String, from current: Workspace) -> Workspace? {
-    if let targetIndex = parsePositiveWorkspaceDisplayIndex(workspaceName) {
-        if let workspace = scopedAutomaticDisplayWorkspaces(current: current).first(where: { automaticWorkspaceDisplayIndex($0, focusedWorkspace: current) == targetIndex }) {
-            return workspace
-        }
-        guard let workspace = Workspace.existing(byName: workspaceName),
-              workspace.projectId == current.projectId,
-              isUserFacingWorkspace(workspace, focusedWorkspace: current)
-        else {
-            return nil
-        }
-        guard !workspace.usesAutomaticDisplayName else {
-            return nil
-        }
-        return workspace
-    }
-
-    guard let workspace = Workspace.existing(byName: workspaceName),
-          isUserFacingWorkspace(workspace, focusedWorkspace: current)
-    else {
-        return nil
-    }
-    return workspace
+    // Slot numbering (ADR-021): numeric targets are slot addresses,
+    // non-numeric targets resolve by label, then internal name.
+    findWorkspaceBySlotOrLabel(named: workspaceName, from: current)
 }
 
 private struct RelativeWorkspaceNavigation {

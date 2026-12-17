@@ -142,11 +142,12 @@ final class WindowHoverBarTest: WorkspaceTestCase {
         _ = TestWindow.new(id: 9623, parent: Workspace.get(byName: "send-target").rootTilingContainer)
         let tiledChoices = WindowHoverBar.sendToAction(for: tiled).choices.filter { !$0.isSeparator }
         let target = try XCTUnwrap(tiledChoices.first { $0.title == menuWorkspaceTitle(Workspace.get(byName: "send-target")) })
-        XCTAssertEqual(target.commands, ["move-node-to-workspace --window-id 9621 \"send-target\""], "A tiled window is only moved")
+        // The target is the slot address (ADR-021): send-target is second.
+        XCTAssertEqual(target.commands, ["move-node-to-workspace --window-id 9621 \"2\""], "A tiled window is only moved")
         XCTAssertTrue(try XCTUnwrap(tiledChoices.first { $0.title == menuWorkspaceTitle(workspace) }).isCurrent, "Its own workspace is marked")
         let floatingTarget = try XCTUnwrap(WindowHoverBar.sendToAction(for: floating).choices
             .first { $0.title == menuWorkspaceTitle(Workspace.get(byName: "send-target")) })
-        XCTAssertEqual(floatingTarget.commands, ["move-node-to-workspace --window-id 9622 \"send-target\"", "layout tiling --window-id 9622"],
+        XCTAssertEqual(floatingTarget.commands, ["move-node-to-workspace --window-id 9622 \"2\"", "layout tiling --window-id 9622"],
                        "A floating window is tiled where it lands")
         for choice in WindowHoverBar.sendToAction(for: floating).choices where !choice.isSeparator {
             for command in choice.commands {

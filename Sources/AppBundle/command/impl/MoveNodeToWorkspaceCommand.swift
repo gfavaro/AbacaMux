@@ -55,17 +55,16 @@ private func resolveMoveTargetWorkspace(
     sourceWorkspace: Workspace,
     sourceMonitor: Monitor,
 ) -> Workspace? {
-    if let targetIndex = parsePositiveWorkspaceDisplayIndex(workspaceName) {
-        if let workspace = scopedAutomaticDisplayWorkspaces(current: sourceWorkspace).first(where: { automaticWorkspaceDisplayIndex($0, focusedWorkspace: sourceWorkspace) == targetIndex }) {
-            return workspace
-        }
-        if let workspace = Workspace.existing(byName: workspaceName),
-           workspace.projectId == sourceWorkspace.projectId,
-           !workspace.usesAutomaticDisplayName,
-           isUserFacingWorkspace(workspace, focusedWorkspace: sourceWorkspace) {
+    if parsePositiveWorkspaceDisplayIndex(workspaceName) != nil {
+        // Numeric targets are slot addresses (ADR-021), never internal
+        // numeric names; only the slot past the end may open a blank.
+        if let workspace = findWorkspaceBySlotOrLabel(named: workspaceName, from: sourceWorkspace) {
             return workspace
         }
         return createAdjacentTransientBlankWorkspaceIfAllowed(named: workspaceName, from: sourceWorkspace)
+    }
+    if let labeled = findWorkspaceBySlotOrLabel(named: workspaceName, from: sourceWorkspace) {
+        return labeled
     }
 
     let existing = Workspace.existing(byName: workspaceName)
