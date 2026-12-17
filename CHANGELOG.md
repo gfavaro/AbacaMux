@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The Mapa now draws two lines with several displays connected:
+  every external display's group on the first line, the main
+  display below, each header directly above its own cards and the
+  blocks aligned to the left edge. Card headers show the global slot
+  number large with the label beside it (no truncated automatic
+  "Workspace N"), each group keeps its display's aspect card width
+  at a shorter card height so cards read horizontal, and
+  native-fullscreen tiles carry a `fullscreen` badge and do
+  not drag. Slot order, drag semantics and the main-only "+"
+  ghost are unchanged. No config change.
+
 - Workspace numbers are now slot addresses in the one ordered list
   (ADR-021): every workspace consumes a slot — labeled, lettered,
   explicit, and persistent ones included — so `workspace 2` / `alt-2`

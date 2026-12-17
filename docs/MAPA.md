@@ -64,11 +64,23 @@ creates a new workspace holding the Tab-selected window, like dropping it
 on the "+" ghost card (not while filtering, when the ghost card is
 hidden).
 
-Card width follows each display's aspect ratio at a fixed row height
-(ultrawide cards wider, built-in squarer; the ghost matches its
-group), so tile geometry reads at the display's real proportions.
-Cards cap at the panel width and wrap into rows; the Mapa scrolls
-vertically.
+With several displays connected the Mapa draws two lines: every
+external display's group on the first line, the main display's group
+below it. Each group keeps its (short) display header directly above
+its own cards, and the blocks align to the left edge of the panel.
+Grouping is presentation only — card headers show the global slot
+number large, with the label beside it when the workspace has one,
+and alt-N follows the slot array even when the lines interleave
+slots. A filter leaving only externals or only main draws one line.
+
+Card width follows each display's aspect ratio at a fixed, short
+row height (the ghost matches its group), so cards read horizontal
+and tile geometry sits at the display's real proportions — external
+groups included: an ultrawide's cards stay wide beside an iPad's
+narrower ones on the first line. Cards cap at the panel width
+and wrap into rows; the Mapa scrolls vertically. A native-fullscreen
+window's tile carries a `fullscreen` badge and does not drag between
+workspaces.
 
 ## Dragging and reorganizing
 

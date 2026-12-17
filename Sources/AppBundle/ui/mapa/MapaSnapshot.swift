@@ -59,11 +59,13 @@ func buildMapaCards() async -> [MapaWorkspaceCard] {
         iconsByPid[pid] = icon
         return icon
     }
-    return zip(workspaces, entriesByWorkspace).map { workspace, entries in
+    return zip(workspaces, entriesByWorkspace).enumerated().map { index, pair in
+        let (workspace, entries) = pair
         let monitor = workspace.workspaceMonitor
         return MapaWorkspaceCard(
             id: workspace.name,
             displayName: workspaceDisplayName(workspace.name),
+            slot: index + 1,
             monitorName: monitors.count > 1 ? monitor.name : "",
             monitorKey: mapaMonitorKey(monitor),
             isFocused: workspace === focusedWorkspace,
@@ -101,6 +103,7 @@ private func mapaTiles(for entries: [(window: Window, minimized: Bool)],
                 representative, title: titles[representative.windowId],
                 icon: icon(representative), focusedWindowId: focusedWindowId,
                 minimized: false,
+                nativeFullscreen: representative.lastKnownNativeFullscreen == true,
                 unitFrame: mapaUnitFrame(for: representative, container: container,
                                          workspace: workspace, monitor: monitor),
                 tabCount: members.count,
@@ -113,6 +116,7 @@ private func mapaTiles(for entries: [(window: Window, minimized: Bool)],
             tiles.append(makeMapaTile(
                 window, title: titles[window.windowId], icon: icon(window),
                 focusedWindowId: focusedWindowId, minimized: entry.minimized,
+                nativeFullscreen: window.lastKnownNativeFullscreen == true,
                 unitFrame: entry.minimized
                     ? window.workspacePreviewFrame
                     : mapaUnitFrame(for: window, container: nil,
@@ -154,6 +158,7 @@ private func mapaUnitFrame(for window: Window, container: TilingContainer?,
 @MainActor
 private func makeMapaTile(_ window: Window, title: String?, icon: NSImage?,
                           focusedWindowId: UInt32?, minimized: Bool,
+                          nativeFullscreen: Bool = false,
                           unitFrame: CGRect?, tabCount: Int,
                           memberIds: [UInt32], memberTitles: [String],
                           memberAppNames: [String] = [], memberIcons: [NSImage?] = [],
@@ -168,6 +173,7 @@ private func makeMapaTile(_ window: Window, title: String?, icon: NSImage?,
         isFocused: window.windowId == focusedWindowId,
         isFloating: window.isFloating,
         isMinimized: minimized,
+        isNativeFullscreen: nativeFullscreen,
         tabCount: tabCount,
         memberIds: memberIds,
         memberTitles: memberTitles,

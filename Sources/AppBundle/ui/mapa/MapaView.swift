@@ -125,33 +125,14 @@ struct MapaView: View {
                 } else {
                     ScrollViewReader { scrollProxy in
                         ScrollView {
+                            // Two lines: every external display's
+                            // group first, the main display below.
+                            // Each group block keeps its header
+                            // directly above its own cards, aligned
+                            // to the left edge like the grouped Mapa.
                             VStack(alignment: .leading, spacing: SpacingToken.l) {
-                                ForEach(mapaCardsByMonitor(filtered), id: \.monitorKey) { group in
-                                    VStack(alignment: .leading, spacing: SpacingToken.s) {
-                                        if !group.monitorName.isEmpty {
-                                            monitorGroupHeader(group)
-                                        }
-                                        // Card width follows this display's
-                                        // aspect ratio at the fixed row
-                                        // height; the ghost matches its group.
-                                        let cardWidth = model.cardWidth(monitorKey: group.monitorKey)
-                                        LazyVGrid(columns: [GridItem(.adaptive(minimum: cardWidth, maximum: cardWidth), spacing: SpacingToken.m)],
-                                                  alignment: .leading, spacing: SpacingToken.m) {
-                                            ForEach(group.cards) { card in
-                                                cardView(card, selected: model.selectedCard?.id == card.id,
-                                                         width: cardWidth)
-                                                    .id(card.id)
-                                            }
-                                            // One ghost, in the main display's
-                                            // group only — never under a non-main
-                                            // group, where it read as creating
-                                            // there while creating on the focused
-                                            // display. Hidden while filtering.
-                                            if model.query.isEmpty, group.monitorKey == ghostMonitorKey {
-                                                ghostCard(monitorKey: group.monitorKey, width: cardWidth)
-                                            }
-                                        }
-                                    }
+                                ForEach(mapaDisplayLines(filtered, monitors: model.monitors)) { line in
+                                    displayLineView(line)
                                 }
                             }
                             .padding(.bottom, SpacingToken.m)
@@ -259,10 +240,89 @@ struct MapaView: View {
     private func selectionSummary(_ card: MapaWorkspaceCard) -> String {
         let count = card.tiles.reduce(0) { $0 + $1.allMemberIds.count }
         let windows = pluralizedCount(count, "window")
+        let slot = model.slot(of: card)
+        let title = mapaCardHeaderLabel(slot: slot, displayName: card.displayName)
+            .map { "\(slot) \($0)" } ?? "\(slot)"
         guard model.monitors.count > 1, !card.monitorName.isEmpty else {
-            return "\(card.displayName) · \(windows)"
+            return "\(title) · \(windows)"
         }
-        return "\(card.displayName) · \(card.monitorName) · \(windows)"
+        return "\(title) · \(mapaShortMonitorName(card.monitorName)) · \(windows)"
+    }
+
+    /// One display line: external groups side by side (wrapping
+    /// whole blocks when they cannot fit), or the single main group.
+    /// Blocks align to the left edge of the panel.
+    @ViewBuilder
+    private func displayLineView(_ line: MapaDisplayLine) -> some View {
+        if line.isExternal {
+            // Each external group keeps its display's aspect width:
+            // ultrawide cards wide, iPad cards narrower, same line.
+            let cardWidths = line.groups.map { model.cardWidth(monitorKey: $0.monitorKey) }
+            let columns = mapaGroupBlockColumns(
+                cardCounts: line.groups.map { $0.cards.count },
+                cardWidths: cardWidths, contentWidth: model.contentWidth,
+                spacing: SpacingToken.m, groupSpacing: SpacingToken.l)
+            let blockWidths = zip(columns, cardWidths).map { cols, cardWidth in
+                CGFloat(cols) * cardWidth + CGFloat(max(0, cols - 1)) * SpacingToken.m
+            }
+            let rows = mapaGroupBlockRows(blockWidths: blockWidths,
+                                          contentWidth: model.contentWidth,
+                                          spacing: SpacingToken.l)
+            VStack(alignment: .leading, spacing: SpacingToken.l) {
+                ForEach(rows.indices, id: \.self) { rowIndex in
+                    HStack(alignment: .top, spacing: SpacingToken.l) {
+                        ForEach(rows[rowIndex], id: \.self) { groupIndex in
+                            displayGroupBlock(line.groups[groupIndex],
+                                              cardWidth: cardWidths[groupIndex],
+                                              columns: columns[groupIndex])
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        } else if let group = line.groups.first {
+            let cardWidth = model.cardWidth(monitorKey: group.monitorKey)
+            let itemCount = group.cards.count
+                + (model.query.isEmpty && group.monitorKey == ghostMonitorKey ? 1 : 0)
+            let columns = min(max(1, itemCount),
+                              mapaCardColumns(contentWidth: model.contentWidth,
+                                              cardWidth: cardWidth,
+                                              spacing: SpacingToken.m))
+            displayGroupBlock(group, cardWidth: cardWidth, columns: columns)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// One display's block: header directly above its cards, exactly
+    /// as wide as its card columns, so the header can never orphan
+    /// itself across the panel from the cards it names. The ghost
+    /// sits in the main display's block only.
+    private func displayGroupBlock(
+        _ group: (monitorKey: String, monitorName: String, cards: [MapaWorkspaceCard]),
+        cardWidth: CGFloat, columns: Int
+    ) -> some View {
+        let blockWidth = CGFloat(columns) * cardWidth
+            + CGFloat(max(0, columns - 1)) * SpacingToken.m
+        return VStack(alignment: .leading, spacing: SpacingToken.s) {
+            if !group.monitorName.isEmpty {
+                monitorGroupHeader(group)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(cardWidth),
+                                                          spacing: SpacingToken.m),
+                                     count: columns),
+                      alignment: .leading, spacing: SpacingToken.m) {
+                ForEach(group.cards) { card in
+                    cardView(card, selected: model.selectedCard?.id == card.id,
+                             width: cardWidth)
+                        .id(card.id)
+                }
+                if model.query.isEmpty, group.monitorKey == ghostMonitorKey {
+                    ghostCard(monitorKey: group.monitorKey, width: cardWidth)
+                }
+            }
+            .frame(width: blockWidth, alignment: .leading)
+        }
+        .frame(width: blockWidth, alignment: .leading)
     }
 
     /// Display group header; while a card drags, other displays' headers
@@ -275,9 +335,10 @@ struct MapaView: View {
             && model.cards.first(where: { $0.id == draggingCard?.cardId })?.monitorKey != group.monitorKey
         return HStack(spacing: SpacingToken.s) {
             Image(systemName: "display").font(.caption)
-            Text(group.monitorName)
+            Text(mapaShortMonitorName(group.monitorName))
                 .font(.caption.weight(.semibold))
                 .textCase(.uppercase)
+                .help(group.monitorName)
             if isTarget || draggingOtherCard {
                 Text(isTarget ? "Release to show here" : "Drop a card here to show it on this display")
                     .font(.caption)
@@ -412,7 +473,7 @@ struct MapaView: View {
             model.select(cardId: card.id)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(workspaceTitle(card.displayName)), \(pluralizedCount(card.tiles.count, "window"))\(card.isFocused ? ", current" : "")")
+        .accessibilityLabel("Workspace \(model.slot(of: card))\(mapaCardHeaderLabel(slot: model.slot(of: card), displayName: card.displayName).map { ", \($0)" } ?? ""), \(pluralizedCount(card.tiles.count, "window"))\(card.isFocused ? ", current" : "")")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: "Rename") { beginRename(card) }
         .accessibilityAction(named: "Move earlier") { actions.reorder(card.id, previousCardId(of: card.id)) }
@@ -439,11 +500,23 @@ struct MapaView: View {
                     .onExitCommand { model.renamingCardId = nil }
                     .onAppear { renameFocused = true }
             } else {
-                Text(card.displayName)
-                    .font(.system(size: TypographyToken.title, weight: .semibold))
-                    .lineLimit(1)
-                    .help("Double-click to rename · drag to reorder")
+                // Slot first, big and never truncated; the label
+                // beside it only when the workspace has one beyond
+                // its number (no "Workspa…" automatic name).
+                Text("\(model.slot(of: card))")
+                    .font(.system(size: TypographyToken.title, weight: .bold))
+                    .foregroundStyle(card.isFocused ? mapaAccentColor : .primary)
+                    .help("Slot \(model.slot(of: card)) · double-click to rename · drag to reorder")
                     .onTapGesture(count: 2) { beginRename(card) }
+                if let label = mapaCardHeaderLabel(slot: model.slot(of: card),
+                                                   displayName: card.displayName) {
+                    Text(label)
+                        .font(.system(size: TypographyToken.title, weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help("\(label) · double-click to rename · drag to reorder")
+                        .onTapGesture(count: 2) { beginRename(card) }
+                }
                 Button {
                     beginRename(card)
                 } label: {
@@ -575,7 +648,7 @@ struct MapaView: View {
         let activeMember = tile.tabMembers.first(where: \.isActive)
         let baseLayout = mapaTileTextLayout(
             frameSize: frame.size,
-            hasBadges: tile.isFloating || tile.isMinimized
+            hasBadges: tile.isFloating || tile.isMinimized || tile.isNativeFullscreen
                 || (tile.tabCount > 1 && stripLayout.mode != .titled))
         // The strip takes the top ~22pt, so the body title yields a line
         // on shorter tiles instead of crowding the segments.
@@ -612,6 +685,7 @@ struct MapaView: View {
                 HStack(spacing: SpacingToken.xs) {
                     if tile.isFloating { MapaTileBadgeView(text: "floating") }
                     if tile.isMinimized { MapaTileBadgeView(text: "minimized") }
+                    if tile.isNativeFullscreen { MapaTileBadgeView(text: "fullscreen") }
                     // Secondary once the strip shows the tabs themselves.
                     if tile.tabCount > 1, stripLayout.mode != .titled {
                         MapaTileBadgeView(text: pluralizedCount(tile.tabCount, "tab"))
@@ -653,7 +727,7 @@ struct MapaView: View {
         .gesture(
             DragGesture(minimumDistance: 6, coordinateSpace: .named("mapa"))
                 .onChanged { value in
-                    guard !tile.isMinimized else { return }
+                    guard !tile.isMinimized, !tile.isNativeFullscreen else { return }
                     draggingWindow = (tile, card.id, value.location)
                     if let target = dropTarget, let tileId = target.tileId, let zone = target.zone {
                         previousDropZone = (tileId, zone)
@@ -669,7 +743,7 @@ struct MapaView: View {
                     // not a raw re-resolve at the release point.
                     let shownTarget = dropTarget
                     let shownDestination = dropDestination
-                    guard !tile.isMinimized,
+                    guard !tile.isMinimized, !tile.isNativeFullscreen,
                           let destination = shownTarget.map(MapaWindowDropDestination.workspace) ?? shownDestination
                     else { return }
                     switch destination {
@@ -681,7 +755,7 @@ struct MapaView: View {
                             actions.moveWindow(tile.id, tile.tabCount, target)
                     }
                 })
-        .help(mapaTileAccessibilityLabel(tile) + (tile.isMinimized ? " (minimized)" : "")
+        .help(mapaTileAccessibilityLabel(tile) + (tile.isMinimized ? " (minimized)" : "") + (tile.isNativeFullscreen ? " (native fullscreen)" : "")
             + "\nDrag to another workspace, or onto + for a new one \u{00b7} Tab selects, \u{2325}arrows move")
         .accessibilityLabel(mapaTileAccessibilityLabel(tile))
     }

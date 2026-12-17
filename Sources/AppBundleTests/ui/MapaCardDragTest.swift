@@ -121,8 +121,8 @@ final class MapaCardDragTest: XCTestCase {
         let rowFrames: [(id: String, frame: CGRect)] = [
             (id: "1", frame: CGRect(x: 0, y: 0, width: 300, height: 210)),
             (id: "2", frame: CGRect(x: 312, y: 0, width: 300, height: 210)),
-            (id: "3", frame: CGRect(x: 0, y: 222, width: 300, height: 210)),
-            (id: "4", frame: CGRect(x: 312, y: 222, width: 300, height: 210)),
+            (id: "3", frame: CGRect(x: 0, y: mapaCardHeight + 12, width: 300, height: mapaCardHeight)),
+            (id: "4", frame: CGRect(x: 312, y: mapaCardHeight + 12, width: 300, height: mapaCardHeight)),
         ]
         let wrapped = mapaCardDragPreview(intent: .reorder(targetId: "3", placeAfter: true),
                                           draggingId: "1", cards: rowCards,
@@ -153,11 +153,11 @@ final class MapaCardDragTest: XCTestCase {
         // after 3 — next grid cell, wrapping when the row is full.
         let append = preview(.showOnDisplay(monitorKey: "main"), dragging: "5",
                              contentWidth: 1400)!
-        XCTAssertEqual(append.ghostFrame, CGRect(x: 936, y: 0, width: 300, height: 210))
+        XCTAssertEqual(append.ghostFrame, CGRect(x: 936, y: 0, width: 300, height: mapaCardHeight))
         XCTAssertEqual(append.insertionBar?.midX, 930)
         let wrappedAppend = preview(.showOnDisplay(monitorKey: "main"), dragging: "5",
                                     contentWidth: 924)!
-        XCTAssertEqual(wrappedAppend.ghostFrame, CGRect(x: 0, y: 222, width: 300, height: 210))
+        XCTAssertEqual(wrappedAppend.ghostFrame, CGRect(x: 0, y: mapaCardHeight + 12, width: 300, height: mapaCardHeight))
         XCTAssertEqual(wrappedAppend.label, "Show on Built-in")
     }
 }

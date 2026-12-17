@@ -16,6 +16,9 @@ struct MapaWindowTile: Identifiable {
     let isFocused: Bool
     let isFloating: Bool
     let isMinimized: Bool
+    /// Native macOS fullscreen: the window lives in its own Space, so
+    /// the tile is badged and never dragged between workspaces.
+    var isNativeFullscreen: Bool = false
     /// >1 when the window sits in a tab group of that many tabs.
     let tabCount: Int
     /// Every window this tile stands for: a tab group is ONE tile (its
@@ -62,7 +65,8 @@ struct MapaWindowTile: Identifiable {
                               icon: memberIcons.indices.contains(index) ? memberIcons[index] : icon,
                               unitFrame: unitFrame,
                               isFocused: isFocused, isFloating: isFloating,
-                              isMinimized: isMinimized, tabCount: tabCount,
+                              isMinimized: isMinimized, isNativeFullscreen: isNativeFullscreen,
+                              tabCount: tabCount,
                               memberIds: memberIds, memberTitles: memberTitles,
                               memberAppNames: memberAppNames, memberIcons: memberIcons,
                               activeMemberId: activeMemberId)
@@ -150,6 +154,7 @@ func mapaTileAccessibilityLabel(_ tile: MapaWindowTile) -> String {
     }
     if tile.isFocused { label += ", focused" }
     if tile.isMinimized { label += ", minimized" }
+    if tile.isNativeFullscreen { label += ", native fullscreen" }
     return label
 }
 
@@ -212,6 +217,10 @@ struct MapaWorkspaceCard: Identifiable {
     /// Internal workspace name (identity; labels live in config).
     let id: String
     var displayName: String
+    /// Global slot address (ADR-021): 1-based place in the ordered
+    /// user-facing array. 0 when a test/preview card has no slot yet;
+    /// the model then derives it from the card's place in `cards`.
+    var slot: Int = 0
     let monitorName: String
     let monitorKey: String
     let isFocused: Bool
@@ -356,8 +365,10 @@ func mapaBestMatchingTile(in card: MapaWorkspaceCard, query: String) -> MapaWind
 /// Fixed card row height: every card — and the ghost — is this tall,
 /// whatever display it belongs to. The schematic inside keeps a fixed
 /// height too, so rows never change height between display groups.
-let mapaCardSchematicHeight: CGFloat = 158
-let mapaCardHeight: CGFloat = 210
+/// Kept short so cards read horizontal, like the displays they show:
+/// width carries each display's aspect, height stays moderate.
+let mapaCardSchematicHeight: CGFloat = 140
+let mapaCardHeight: CGFloat = 192
 
 /// Card width for a display: the schematic keeps the display's real
 /// aspect ratio at the fixed schematic height (an ultrawide's cards
@@ -369,7 +380,7 @@ func mapaCardWidth(displayFrame: CGRect, contentWidth: CGFloat = 0) -> CGFloat {
     guard displayFrame.width > 0, displayFrame.height > 0,
           displayFrame.width.isFinite, displayFrame.height.isFinite
     else { return 300 }
-    let schematicWidth = min(440, max(190, mapaCardSchematicHeight * displayFrame.width / displayFrame.height))
+    let schematicWidth = min(400, max(190, mapaCardSchematicHeight * displayFrame.width / displayFrame.height))
     let width = schematicWidth + 20 // card padding, both sides
     guard contentWidth > 0 else { return width }
     return min(width, max(210, contentWidth))
@@ -436,6 +447,128 @@ func mapaCardsByMonitor(_ cards: [MapaWorkspaceCard]) -> [(monitorKey: String, m
     }
 }
 
+/// One visual line of the Mapa: every external display's group on the
+/// first line, the main display's group on the line below. Grouping
+/// is presentation only — slot order inside each group and the global
+/// slot numbers are untouched, so alt-N still follows the slot array
+/// even when the lines interleave slots (external 1 and 4 above main
+/// 2, 3, 5). A filter that leaves only externals or only main yields
+/// a single line, as does a single connected display.
+struct MapaDisplayLine: Identifiable {
+    let isExternal: Bool
+    let groups: [(monitorKey: String, monitorName: String, cards: [MapaWorkspaceCard])]
+    var id: Bool { isExternal }
+}
+
+func mapaDisplayLines(
+    _ cards: [MapaWorkspaceCard], monitors: [MapaMonitorInfo]
+) -> [MapaDisplayLine] {
+    let groups = mapaCardsByMonitor(cards)
+    guard monitors.count > 1, let mainKey = mapaGhostMonitorKey(monitors: monitors) else {
+        return groups.isEmpty ? [] : [MapaDisplayLine(isExternal: false, groups: groups)]
+    }
+    // External groups in connected-display order, so the line reads
+    // left-to-right the way the displays were sorted, not in slot
+    // first-appearance order. Groups with no known monitor (stale
+    // snapshot) keep their relative order after the known externals.
+    let monitorOrder = Dictionary(monitors.enumerated().map { ($0.element.key, $0.offset) },
+                                  uniquingKeysWith: { first, _ in first })
+    let external = groups.filter { $0.monitorKey != mainKey }
+        .sorted { (monitorOrder[$0.monitorKey] ?? .max) < (monitorOrder[$1.monitorKey] ?? .max) }
+    let main = groups.filter { $0.monitorKey == mainKey }
+    var lines: [MapaDisplayLine] = []
+    if !external.isEmpty { lines.append(MapaDisplayLine(isExternal: true, groups: external)) }
+    if !main.isEmpty { lines.append(MapaDisplayLine(isExternal: false, groups: main)) }
+    return lines
+}
+
+/// Short display name for group headers and card badges: the full
+/// macOS name stays in tooltips, menus and VoiceOver, but a header
+/// next to its cards reads "Built-in" / "iPad" / "S34CG50", never a
+/// truncated "Built-in Retina Display" or "OpenDisplay — iPad".
+func mapaShortMonitorName(_ name: String) -> String {
+    let trimmed = name.trimmingCharacters(in: .whitespaces)
+    if trimmed.hasPrefix("Built-in") { return "Built-in" }
+    if let separator = trimmed.range(of: " \u{2014} ") {
+        return String(trimmed[separator.upperBound...])
+    }
+    return trimmed
+}
+
+/// Label shown beside the big slot number in a card header, or nil
+/// when the workspace has no label beyond its slot: an automatic
+/// "Workspace 4" never draws next to the 4 (that pair truncated to
+/// "Workspa…" in the old header), a real label or explicit name does.
+func mapaCardHeaderLabel(slot: Int, displayName: String) -> String? {
+    let trimmed = displayName.trimmingCharacters(in: .whitespaces)
+    guard !trimmed.isEmpty, trimmed != "Workspace \(slot)", trimmed != "\(slot)" else {
+        return nil
+    }
+    return trimmed
+}
+
+/// Columns each external group block wraps into on the first line.
+/// Each group keeps its own display's aspect card width — an
+/// ultrawide's cards stay wide beside an iPad's narrower ones, the
+/// horizontal proportion is the point — while the line's width is
+/// shared in proportion to card count, then the widest block gives
+/// up a column at a time until the blocks plus their gutters fit
+/// the content width (or every block is one column and the line
+/// wraps into rows instead of clipping).
+func mapaGroupBlockColumns(
+    cardCounts: [Int], cardWidths: [CGFloat], contentWidth: CGFloat,
+    spacing: CGFloat = 12, groupSpacing: CGFloat = 24
+) -> [Int] {
+    guard !cardCounts.isEmpty, cardCounts.count == cardWidths.count else {
+        return cardCounts.map { max(1, $0) }
+    }
+    guard contentWidth > 0, cardWidths.allSatisfy({ $0 > 0 }) else {
+        return cardCounts.map { max(1, $0) }
+    }
+    let totalCards = max(1, cardCounts.reduce(0, +))
+    var columns = zip(cardCounts, cardWidths).map { count, cardWidth -> Int in
+        let share = contentWidth * CGFloat(max(1, count)) / CGFloat(totalCards)
+        let fit = Int((share + spacing) / (cardWidth + spacing))
+        return min(max(1, count), max(1, fit))
+    }
+    func totalWidth() -> CGFloat {
+        zip(columns, cardWidths).reduce(0) {
+            $0 + CGFloat($1.0) * $1.1 + CGFloat(max(0, $1.0 - 1)) * spacing
+        } + CGFloat(max(0, columns.count - 1)) * groupSpacing
+    }
+    while totalWidth() > contentWidth,
+          let widest = columns.indices.max(by: { columns[$0] < columns[$1] }),
+          columns[widest] > 1 {
+        columns[widest] -= 1
+    }
+    return columns
+}
+
+/// Greedy rows of group blocks for a line that cannot fit side by
+/// side: blocks keep their order and wrap whole, header with cards,
+/// never splitting a display group across rows.
+func mapaGroupBlockRows(
+    blockWidths: [CGFloat], contentWidth: CGFloat, spacing: CGFloat = 24
+) -> [[Int]] {
+    guard contentWidth > 0 else { return blockWidths.indices.map { [$0] } }
+    var rows: [[Int]] = []
+    var row: [Int] = []
+    var rowWidth: CGFloat = 0
+    for (index, width) in blockWidths.enumerated() {
+        let needed = row.isEmpty ? width : rowWidth + spacing + width
+        if !row.isEmpty, needed > contentWidth {
+            rows.append(row)
+            row = [index]
+            rowWidth = width
+        } else {
+            row.append(index)
+            rowWidth = needed
+        }
+    }
+    if !row.isEmpty { rows.append(row) }
+    return rows
+}
+
 @MainActor
 @Observable
 final class MapaModel {
@@ -484,17 +617,44 @@ final class MapaModel {
         return mapaBestMatchingTile(in: card, query: query)
     }
 
-    /// Card width for one display group (aspect-proportional).
+    /// Global slot of a card: the snapshot's slot when it has one,
+    /// else its place in the ordered card array.
+    func slot(of card: MapaWorkspaceCard) -> Int {
+        if card.slot > 0 { return card.slot }
+        return (cards.firstIndex { $0.id == card.id } ?? 0) + 1
+    }
+
+    /// Card width for one display group: the display's own aspect
+    /// width, external line included. Sharing one width across the
+    /// external line squashed the ultrawide and stretched the iPad;
+    /// each group keeps its display's horizontal proportion.
     func cardWidth(monitorKey: String) -> CGFloat {
         let frame = monitors.first { $0.key == monitorKey }?.frame ?? .zero
         return mapaCardWidth(displayFrame: frame, contentWidth: contentWidth)
     }
 
-    /// Columns in the selected card's display group: vertical moves
-    /// stride by the row the selection actually sits in, which now
-    /// differs between an ultrawide group and a built-in group.
+    /// Columns in the selected card's display group block: vertical
+    /// moves stride by the row the selection actually sits in, which
+    /// differs between the external line's shared blocks and the
+    /// main line's full-width grid.
     var selectedCardColumns: Int {
         guard let selectedCard else { return 3 }
+        let lines = mapaDisplayLines(filteredCards, monitors: monitors)
+        guard let line = lines.first(where: { line in
+            line.groups.contains { $0.monitorKey == selectedCard.monitorKey }
+        }), let groupIndex = line.groups.firstIndex(where: {
+            $0.monitorKey == selectedCard.monitorKey
+        }) else {
+            return mapaCardColumns(contentWidth: contentWidth,
+                                   cardWidth: cardWidth(monitorKey: selectedCard.monitorKey))
+        }
+        if line.isExternal {
+            let columns = mapaGroupBlockColumns(
+                cardCounts: line.groups.map { $0.cards.count },
+                cardWidths: line.groups.map { cardWidth(monitorKey: $0.monitorKey) },
+                contentWidth: contentWidth)
+            return columns.indices.contains(groupIndex) ? columns[groupIndex] : 1
+        }
         return mapaCardColumns(contentWidth: contentWidth,
                                cardWidth: cardWidth(monitorKey: selectedCard.monitorKey))
     }

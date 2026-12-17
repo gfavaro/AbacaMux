@@ -24,14 +24,13 @@ final class MapaCardLayoutTest: XCTestCase {
                        ultrawide.width / ultrawide.height, accuracy: 0.001)
         XCTAssertGreaterThan(ultrawideWidth, builtInWidth + 100,
                              "S34CG50 ultrawide cards are visibly wider")
-        XCTAssertEqual(builtInWidth, 263.2, accuracy: 0.5)
-        XCTAssertEqual(ultrawideWidth, 397.4, accuracy: 0.5)
+        XCTAssertEqual(builtInWidth, 235.6, accuracy: 0.5)
+        XCTAssertEqual(ultrawideWidth, 354.4, accuracy: 0.5)
     }
 
     func testSingleDisplayWidthUnchangedIsh() {
-        // A lone 16:9 display lands where the old adaptive grid did
-        // (~300pt cards), so single-display Mapa looks the same.
-        XCTAssertEqual(mapaCardWidth(displayFrame: sixteenNine), 300.9, accuracy: 0.5)
+        // A lone 16:9 display gets a moderate horizontal card.
+        XCTAssertEqual(mapaCardWidth(displayFrame: sixteenNine), 268.9, accuracy: 0.5)
         // Unknown/degenerate display geometry falls back to the old size.
         XCTAssertEqual(mapaCardWidth(displayFrame: .zero), 300)
     }
@@ -41,7 +40,7 @@ final class MapaCardLayoutTest: XCTestCase {
         XCTAssertEqual(mapaCardWidth(displayFrame: portrait), 210,
                        "portrait cards stay usable, not slivers")
         let superUltrawide = CGRect(x: 0, y: 0, width: 5120, height: 1440)
-        XCTAssertEqual(mapaCardWidth(displayFrame: superUltrawide), 460,
+        XCTAssertEqual(mapaCardWidth(displayFrame: superUltrawide), 420,
                        "32:9 cards do not eat the whole row")
     }
 
@@ -61,10 +60,10 @@ final class MapaCardLayoutTest: XCTestCase {
         let ultrawideColumns = mapaCardColumns(
             contentWidth: content,
             cardWidth: mapaCardWidth(displayFrame: ultrawide, contentWidth: content))
-        XCTAssertEqual(builtInColumns, 5)
-        XCTAssertEqual(ultrawideColumns, 3)
+        XCTAssertEqual(builtInColumns, 6)
+        XCTAssertEqual(ultrawideColumns, 4)
         XCTAssertEqual(mapaCardRows(count: 7, columns: builtInColumns), 2)
-        XCTAssertEqual(mapaCardRows(count: 7, columns: ultrawideColumns), 3)
+        XCTAssertEqual(mapaCardRows(count: 7, columns: ultrawideColumns), 2)
         XCTAssertEqual(mapaCardRows(count: 0, columns: 3), 0)
     }
 
@@ -83,13 +82,19 @@ final class MapaCardLayoutTest: XCTestCase {
         ]
         XCTAssertEqual(model.cardWidth(monitorKey: "0,0"),
                        mapaCardWidth(displayFrame: builtIn, contentWidth: model.contentWidth))
+        // External groups keep their own display's aspect width:
+        // the ultrawide is not squashed to a shared line width.
+        XCTAssertEqual(model.cardWidth(monitorKey: "1512,0"),
+                       mapaCardWidth(displayFrame: ultrawide, contentWidth: model.contentWidth))
         XCTAssertGreaterThan(model.cardWidth(monitorKey: "1512,0"),
                              model.cardWidth(monitorKey: "0,0"))
-        // Keyboard stride follows the selected card's group.
+        // Keyboard stride follows the selected card's group block:
+        // the main grid fits six, the lone external block is one
+        // column wide on the external line.
         model.selection = 0
-        XCTAssertEqual(model.selectedCardColumns, 5)
+        XCTAssertEqual(model.selectedCardColumns, 6)
         model.selection = 1
-        XCTAssertEqual(model.selectedCardColumns, 3)
+        XCTAssertEqual(model.selectedCardColumns, 1)
         // Ghost sizing uses the same group width (its display group).
         XCTAssertEqual(model.cardWidth(monitorKey: "0,0"),
                        mapaCardWidth(displayFrame: builtIn, contentWidth: model.contentWidth))
@@ -98,5 +103,22 @@ final class MapaCardLayoutTest: XCTestCase {
     func testFixedRowHeight() {
         // Header 24 + spacing 8 + schematic + padding 20.
         XCTAssertEqual(mapaCardHeight, 24 + 8 + mapaCardSchematicHeight + 20)
+        // Shorter than the old 210: cards read horizontal.
+        XCTAssertEqual(mapaCardHeight, 192)
+    }
+
+    func testExternalDisplaysKeepOwnAspectWidths() {
+        // Gabriel's desk: Samsung ultrawide, iPad, built-in. Each
+        // schematic keeps its display's exact aspect; no shared
+        // external width squashes one or stretches the other.
+        let iPad = CGRect(x: 3440, y: -400, width: 1180, height: 820)
+        for frame in [ultrawide, iPad, builtIn] {
+            let width = mapaCardWidth(displayFrame: frame)
+            XCTAssertEqual((width - 20) / mapaCardSchematicHeight,
+                           frame.width / frame.height, accuracy: 0.001)
+        }
+        XCTAssertGreaterThan(mapaCardWidth(displayFrame: ultrawide),
+                             mapaCardWidth(displayFrame: iPad) + 100)
+        XCTAssertEqual(mapaCardWidth(displayFrame: iPad), 221.5, accuracy: 0.5)
     }
 }
