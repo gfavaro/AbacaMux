@@ -70,6 +70,7 @@ final class ScriptedWindowApplication: WindowApplication {
     func getAxUiElementWindowType(_ windowId: UInt32, _ level: MacOsWindowLevel?) async throws -> AxUiElementWindowType { .window }
     func isDialogHeuristic(_ windowId: UInt32, _ level: MacOsWindowLevel?) async throws -> Bool { false }
     func setNativeFullscreen(_ windowId: UInt32, _ value: Bool) {}
+    func pressFullscreenButton(_ windowId: UInt32) async throws -> Bool { false }
     func setNativeMinimized(_ windowId: UInt32, _ value: Bool) {}
     func restoreNativeMinimizedWindow(_ windowId: UInt32) async throws -> Bool {
         beforeMinimizedRestoreResponse?()

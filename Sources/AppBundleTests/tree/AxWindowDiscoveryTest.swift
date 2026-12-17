@@ -82,4 +82,29 @@ final class AxWindowDiscoveryTest: XCTestCase {
         XCTAssertEqual(empty.discoverAxWindows()?.count, 0)
         XCTAssertNil(empty.findAxWindow(windowId: 101))
     }
+
+    func testFreshWindowPrefersFocusedElementOverListedAndMain() {
+        let app = Element()
+        let focused = Element(101)
+        app.listed = [Element(101).window]
+        app.main = Element(101).window
+        app.focused = focused.window
+        let fresh = app.freshAxWindow(windowId: 101)
+        XCTAssertTrue(fresh?.ax as? Element === focused)
+        XCTAssertEqual(fresh?.source, "focused")
+        XCTAssertEqual(app.reads, [kAXFocusedWindowAttribute])
+    }
+
+    func testFreshWindowFallsBackAndNeverTargetsAnotherWindow() {
+        let app = Element()
+        let listed = Element(101)
+        app.focused = Element(102).window
+        app.main = Element(103).window
+        app.listed = [listed.window]
+        let fresh = app.freshAxWindow(windowId: 101)
+        XCTAssertTrue(fresh?.ax as? Element === listed)
+        XCTAssertEqual(fresh?.source, "listed")
+        XCTAssertNil(app.freshAxWindow(windowId: 999))
+        XCTAssertNil(app.freshAxWindow(windowId: 0))
+    }
 }

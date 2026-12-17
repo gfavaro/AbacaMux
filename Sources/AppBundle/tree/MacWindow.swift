@@ -208,6 +208,10 @@ final class MacWindow: Window {
         macApp.setNativeFullscreen(windowId, value)
     }
 
+    func pressFullscreenButton() async throws -> Bool {
+        try await macApp.pressFullscreenButton(windowId)
+    }
+
     func setNativeMinimized(_ value: Bool) {
         macApp.setNativeMinimized(windowId, value)
     }

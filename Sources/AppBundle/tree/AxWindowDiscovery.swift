@@ -27,4 +27,23 @@ extension AxUiElementMock {
         }
         return nil
     }
+
+    /// A just-read element for `windowId`, preferring the app's focused
+    /// window. The cached element can be refused AXFullScreen writes and
+    /// fullscreen-button presses once the window lives in its own Space,
+    /// while a fresh focused element (what System Events would read) is
+    /// accepted. Never targets another window id.
+    func freshAxWindow(windowId: UInt32) -> (ax: AxUiElementMock, source: String)? {
+        guard windowId != 0 else { return nil }
+        if let window = get(Ax.focusedWindowAttr), window.windowId == windowId {
+            return (window.ax, "focused")
+        }
+        if let window = get(Ax.mainWindowAttr), window.windowId == windowId {
+            return (window.ax, "main")
+        }
+        if let window = get(Ax.windowsAttr)?.first(where: { $0.windowId == windowId }) {
+            return (window.ax, "listed")
+        }
+        return nil
+    }
 }

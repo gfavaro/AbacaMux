@@ -78,9 +78,15 @@ row height (the ghost matches its group), so cards read horizontal
 and tile geometry sits at the display's real proportions — external
 groups included: an ultrawide's cards stay wide beside an iPad's
 narrower ones on the first line. Cards cap at the panel width
-and wrap into rows; the Mapa scrolls vertically. A native-fullscreen
-window's tile carries a `fullscreen` badge and does not drag between
-workspaces.
+and wrap into rows; the Mapa scrolls vertically. A native-fullscreen window gets its own exceptional card in its
+monitor's group, immediately after its origin workspace (no invented
+slot; alt-N still addresses the origin). It does not drag between
+workspaces. Clicking the card (or Enter/double-click, or searching
+"fullscreen", the app, or the title) goes to its Space. The card's
+**Exit fullscreen** button (or Ctrl+Cmd+F with it selected) undoes
+fullscreen explicitly: the window returns as a tile in its origin
+workspace and the exceptional card disappears. AbacaMux never
+intercepts or prevents native fullscreen.
 
 ## Dragging and reorganizing
 

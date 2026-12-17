@@ -57,6 +57,12 @@ struct LabsConfig: ConvenienceCopyable, Equatable {
     /// explicitly opted in keeps working and an explicit Labs value wins
     /// both ways. Absent both, it is off.
     var shakeToToggleTiling: Bool?
+    /// Legacy `[labs] disable-native-fullscreen` /
+    /// `native-fullscreen-allow-apps`: the Labs feature was removed
+    /// (native fullscreen is discoverable in the Mapa instead).
+    /// Keys still parse so an old config loads; doctor warns.
+    var legacyDisableNativeFullscreen: Bool?
+    var legacyNativeFullscreenAllowApps: [String]?
 }
 
 func parseLabs(_ raw: TOMLValueConvertible, _ trace: TomlBacktrace, _ errors: inout [TomlParseError]) -> LabsConfig {
@@ -72,6 +78,12 @@ func parseLabs(_ raw: TOMLValueConvertible, _ trace: TomlBacktrace, _ errors: in
         },
         "shake-to-toggle-tiling": Parser(\.shakeToToggleTiling) { raw, trace in
             parseBool(raw, trace).map { Optional($0) }
+        },
+        "disable-native-fullscreen": Parser(\.legacyDisableNativeFullscreen) { raw, trace in
+            parseBool(raw, trace).map { Optional($0) }
+        },
+        "native-fullscreen-allow-apps": Parser(\.legacyNativeFullscreenAllowApps) { raw, trace in
+            parseArrayOfStrings(raw, trace).map { Optional($0) }
         },
     ], trace, &errors)
 }

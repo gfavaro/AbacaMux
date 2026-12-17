@@ -27,6 +27,7 @@ final class MacApp: AbstractApp {
     var lastNativeFocusedWindowId: UInt32? = nil
     private var thread: Thread?
     private var setFrameJobs: [UInt32: RunLoopJob] = [:]
+    private var nativeStateJobs: [UInt32: RunLoopJob] = [:] // not frame-cancelled
     @MainActor private static var focusJob: RunLoopJob? = nil
 
     /// Read once: after every app activation AppKit drops its cached answer and asks
@@ -449,17 +450,17 @@ final class MacApp: AbstractApp {
     }
 
     func setNativeFullscreen(_ windowId: UInt32, _ value: Bool) {
-        setFrameJobs.removeValue(forKey: windowId)?.cancel()
-        setFrameJobs[windowId] = withWindowAsync(windowId) { window, job in
-            window.set(Ax.isFullscreenAttr, value)
+        nativeStateJobs.removeValue(forKey: windowId)?.cancel()
+        nativeStateJobs[windowId] = withWindowAsync(windowId) { [axApp] window, job in
+            // Fresh focused element: the cached one is refused in its Space.
+            let fresh = axApp.threadGuarded.freshAxWindow(windowId: windowId)
+            let accepted = (fresh?.ax ?? window).set(Ax.isFullscreenAttr, value)
+            Logger(subsystem: winMuxAppId, category: "focus").error("setNativeFullscreen windowId=\(windowId) value=\(value) source=\(fresh?.source ?? "cached", privacy: .public) accepted=\(accepted)")
         }
     }
-
     func setNativeMinimized(_ windowId: UInt32, _ value: Bool) {
-        setFrameJobs.removeValue(forKey: windowId)?.cancel()
-        setFrameJobs[windowId] = withWindowAsync(windowId) { window, job in
-            window.set(Ax.minimizedAttr, value)
-        }
+        nativeStateJobs.removeValue(forKey: windowId)?.cancel()
+        nativeStateJobs[windowId] = withWindowAsync(windowId) { window, job in window.set(Ax.minimizedAttr, value) }
     }
 
     func dumpWindowAxInfo(windowId: UInt32) async throws -> [String: Json] {
@@ -671,10 +672,10 @@ final class MacApp: AbstractApp {
         let retiring = thread
         thread = nil // Disallow all future job submissions
         if MacApp.allAppsMap[pid] === self { MacApp.allAppsMap.removeValue(forKey: pid) }
-        for (_, job) in setFrameJobs {
-            job.cancel()
-        }
+        for (_, job) in setFrameJobs { job.cancel() }
         setFrameJobs = [:]
+        for (_, job) in nativeStateJobs { job.cancel() }
+        nativeStateJobs = [:]
         // Final job: closes the run loop to new work first, so a caller that
         // captured the thread before retirement fails fast instead of being
         // dropped silently when the loop stops below.

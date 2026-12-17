@@ -22,6 +22,9 @@ struct MapaActions {
     var create: @MainActor (MapaCreateEntry) -> Void = { _ in }
     var close: @MainActor (String) -> Void = { _ in }
     var undo: @MainActor () -> Void = {}
+    /// Explicit undo of native fullscreen from its exceptional card:
+    /// exit the Space, window returns as a tile in its origin workspace.
+    var exitNativeFullscreen: @MainActor (UInt32) -> Void = { _ in }
 }
 
 struct MapaCardFramesKey: PreferenceKey {

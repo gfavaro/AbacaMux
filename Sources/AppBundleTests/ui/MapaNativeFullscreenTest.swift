@@ -52,6 +52,8 @@ final class MapaNativeFullscreenTest: XCTestCase {
         XCTAssertTrue(fullscreen.searchText.contains("fullscreen"))
         let cards = [makeCard(tiles: [tile(1), fullscreen])]
         XCTAssertEqual(mapaFilterCards(cards, query: "fullscreen").count, 1)
+        XCTAssertEqual(mapaFilterCards(cards, query: "windows app").count, 1)
+        XCTAssertEqual(mapaFilterCards(cards, query: "vcme").count, 1)
         XCTAssertEqual(mapaBestMatchingTile(in: cards[0], query: "fullscreen")?.id, 2)
         XCTAssertTrue(mapaTileAccessibilityLabel(fullscreen).contains("native fullscreen"))
         XCTAssertTrue(mapaCardAccessibilityLabel(slot: 1, card: cards[0])

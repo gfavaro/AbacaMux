@@ -199,6 +199,7 @@ final class MapaPanel: NSPanelHud {
                 create: { [weak self] entry in self?.createMapaWorkspace(entry: entry) },
                 close: { [weak self] cardId in self?.closeMapaWorkspace(cardId: cardId) },
                 undo: { [weak self] in self?.undoLastMapaAction() },
+                exitNativeFullscreen: { [weak self] windowId in self?.exitNativeFullscreen(windowId) },
             ),
         ))
         // Glide in on WindowMotion's spring (see mapaGlideBaseline):
@@ -263,6 +264,34 @@ final class MapaPanel: NSPanelHud {
                     guard let workspace = Workspace.existing(byName: cardId) else { return }
                     _ = activateWorkspaceForUser(workspace, on: focus.workspace.workspaceMonitor)
                 }
+        }
+    }
+
+    /// Explicit "Exit fullscreen" on the exceptional card (or
+    /// Ctrl+Cmd+F with it selected): leave the native Space; the
+    /// window returns as a tile in its origin workspace and the
+    /// exceptional card disappears on reload. No intercept/retry:
+    /// this only runs when the user asks to undo fullscreen.
+    func exitNativeFullscreen(_ windowId: UInt32) {
+        // AXFullScreen=false is silently refused from another Space:
+        // go to the window first (closing the Mapa), then exit, and
+        // land on the window as a tile in its origin workspace.
+        dismiss(restoreFocus: false)
+        runMapaSession {
+            guard let window = Window.get(byId: windowId) as? MacWindow else { return }
+            bringWindowForward(windowId)
+            try? await Task.sleep(for: .milliseconds(1200))
+            _ = try? await window.pressFullscreenButton()
+            window.invalidateLastKnownNativeState()
+            try? await Task.sleep(for: .milliseconds(1200))
+            if window.needsNativeFullscreenRaise {
+                window.setNativeFullscreen(false)
+                window.invalidateLastKnownNativeState()
+                try? await Task.sleep(for: .milliseconds(1200))
+            }
+            scheduleRefreshSession(.globalObserver("mapaExitNativeFullscreen"))
+            try? await Task.sleep(for: .milliseconds(500))
+            bringWindowForward(windowId)
         }
     }
 
@@ -337,6 +366,14 @@ final class MapaPanel: NSPanelHud {
             if mapaSystemExitKey(keyCode: event.keyCode, modifierFlags: event.modifierFlags,
                                  character: event.charactersIgnoringModifiers) {
                 dismiss(restoreFocus: false)
+            }
+            if isMapaActive, event.keyCode == 3,
+               event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .control],
+               let card = model.selectedCard,
+               let tile = model.enterTile?.isNativeFullscreen == true ? model.enterTile : card.nativeFullscreenTile {
+                model.selectedTileId = tile.id
+                exitNativeFullscreen(tile.id)
+                return
             }
             if isMapaActive, handleReorganizeKey(event) { return }
         }

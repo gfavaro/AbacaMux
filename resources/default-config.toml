@@ -268,6 +268,9 @@ focus-follows-mouse = false
 # title bar to toggle floating/tiling. (The legacy root
 # enable-shake-to-toggle-tiling = true is still read when this is absent.)
 shake-to-toggle-tiling = false
+# Disable native fullscreen: Ctrl+Cmd+F becomes tiled fullscreen;
+# green-button/app-forced native fullscreen is exited immediately
+# into tiled fullscreen. Listed apps keep native fullscreen.
 
 # Three-finger swipes left/right switch workspaces, like macOS Spaces;
 # bottom-to-top opens the Mapa (see [mapa] gesture above). Part of Labs

@@ -165,7 +165,12 @@ private func numericWorkspaceLabelWarnings(_ config: Config) -> [String] {
 /// Explicitly disabling Labs while the config still reaches for Scrolling:
 /// those bindings/layouts will fail or be ignored, so name it up front.
 private func labsWarnings(_ config: Config) -> [String] {
-    guard config.labs.scrollingMinimap == false else { return [] }
+    var warnings: [String] = []
+    if config.labs.legacyDisableNativeFullscreen != nil
+        || config.labs.legacyNativeFullscreenAllowApps != nil {
+        warnings.append("[labs] disable-native-fullscreen / native-fullscreen-allow-apps were removed and are ignored; native fullscreen is shown as its own card in the Mapa (click/Enter goes to its Space, Exit fullscreen on the card undoes it) — remove the keys to silence this")
+    }
+    guard config.labs.scrollingMinimap == false else { return warnings }
     var uses: [String] = []
     if config.defaultWorkspaceScrolling { uses.append("default-root-container-layout = 'scrolling'") }
     if config.workspaceLayouts.values.contains(where: { $0.defaults.layout == .scrolling }) {
@@ -174,8 +179,8 @@ private func labsWarnings(_ config: Config) -> [String] {
     for (context, commands) in allCommandLists(config) where commands.contains(where: isScrollingLabsCommand) {
         uses.append(context)
     }
-    guard !uses.isEmpty else { return [] }
-    return ["[labs] scrolling-minimap is off but the config uses Scrolling (\(uses.joined(separator: ", "))); those bindings and layouts are inactive until Labs is enabled"]
+    guard !uses.isEmpty else { return warnings }
+    return warnings + ["[labs] scrolling-minimap is off but the config uses Scrolling (\(uses.joined(separator: ", "))); those bindings and layouts are inactive until Labs is enabled"]
 }
 
 /// Scratchpad wiring: enabled with no binding normally gets the default

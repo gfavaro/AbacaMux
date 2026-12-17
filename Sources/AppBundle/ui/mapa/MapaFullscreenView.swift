@@ -22,8 +22,10 @@ extension MapaView {
     /// group, linked to its origin workspace: the header says the
     /// origin slot, no slot of its own is invented, and there is
     /// no rename/close/display menu. Click selects the origin
-    /// workspace and this tile (Tab/search reach it the same way),
-    /// double-click/Enter goes to its Space; it never drags.
+    /// workspace and this tile (Tab/search reach it the same way);
+    /// click/double-click/Enter goes to its Space, the explicit
+    /// Exit fullscreen button (or Ctrl+Cmd+F) undoes fullscreen and
+    /// returns it as a tile; it never drags.
     func fullscreenCardView(_ entry: MapaFullscreenCardEntry, width: CGFloat) -> some View {
         let tile = entry.tile
         let origin = entry.originCard
@@ -56,14 +58,14 @@ extension MapaView {
                     Text("own Space \u{00b7} from slot \(slot)")
                         .font(.caption).foregroundStyle(.secondary)
                         .lineLimit(1).fixedSize()
-                    Text("Enter goes there")
+                    Text("Click goes there \u{00b7} \u{2303}\u{2318}F exits")
                         .font(.caption).foregroundStyle(.secondary)
                         .lineLimit(1).fixedSize()
                 }
                 Spacer(minLength: 0)
             }
             .padding(SpacingToken.m)
-            .frame(maxWidth: .infinity, minHeight: mapaCardSchematicHeight)
+            .frame(maxWidth: .infinity, minHeight: mapaCardSchematicHeight - 34)
             .background {
                 RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
                     .fill(mapaAccentColor.opacity(0.10))
@@ -72,6 +74,17 @@ extension MapaView {
                 RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
                     .strokeBorder(mapaAccentColor.opacity(0.55), lineWidth: 1)
             }
+            Button {
+                model.select(cardId: origin.id)
+                model.selectedTileId = tile.id
+                actions.exitNativeFullscreen(tile.id)
+            } label: {
+                Label("Exit fullscreen", systemImage: "arrow.down.right.and.arrow.up.left")
+                    .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+            .help("Exit native fullscreen: the window returns as a tile in workspace slot \(slot) (Ctrl+Cmd+F)")
+            .accessibilityLabel("Exit fullscreen for \(tile.appName) \(tile.title), return to workspace slot \(slot)")
         }
         .padding(10)
         .frame(width: width, height: mapaCardHeight)
@@ -93,6 +106,7 @@ extension MapaView {
         .onTapGesture {
             model.select(cardId: origin.id)
             model.selectedTileId = tile.id
+            onActivate()
         }
         .background {
             GeometryReader { proxy in
@@ -102,7 +116,7 @@ extension MapaView {
                         cardId: origin.id, frame: proxy.frame(in: .named("mapa")))])
             }
         }
-        .help("\(mapaFullscreenSummary(tile, monitorName: origin.monitorName)), in its own Space, from workspace slot \(slot) \u{00b7} double-click or Enter goes there \u{00b7} cannot be dragged between workspaces")
+        .help("\(mapaFullscreenSummary(tile, monitorName: origin.monitorName)), in its own Space, from workspace slot \(slot) \u{00b7} click or Enter goes there \u{00b7} Exit fullscreen undoes it \u{00b7} cannot be dragged between workspaces")
         .accessibilityLabel("\(mapaTileAccessibilityLabel(tile)), fullscreen card from workspace slot \(slot)")
     }
 
