@@ -27,15 +27,27 @@ func holdFocusAfterLastWindowClosure(on workspace: Workspace, appPid: Int32, now
 
 @MainActor
 private func shouldIgnoreNativeFocusAfterWindowClosure(_ nativeFocused: Window?, now: Date) -> Bool {
+    guard let nativeFocused, let workspace = nativeFocused.visualWorkspace,
+          workspace.id != focus.workspace.id, !workspace.isVisible
+    else { return false }
+    // A deliberate activation (Cmd-Tab, Dock) records its pid first and
+    // always wins; a promotion macOS makes on its own records nothing.
+    if runtime.refresh.pendingActivation?.pid == nativeFocused.app.pid { return false }
+    // While the emptied workspace stays focused and empty, macOS keeps
+    // promoting some hidden window; none of that may steal the place
+    // the user is standing in. Leaving the workspace ends the hold.
+    if focus.workspace.isEmptiedByClosure, focus.windowOrNil == nil,
+       !workspaceHasLifecycleWindows(focus.workspace) {
+        return true
+    }
     guard let hold = runtime.nativeFocus.windowClosureHold else { return false }
     guard now < hold.expiresAt, focus.workspace.id == hold.workspaceId else {
         runtime.nativeFocus.windowClosureHold = nil
         return false
     }
-    guard let nativeFocused, let workspace = nativeFocused.visualWorkspace else { return false }
     // Closing the final document can make macOS promote another document of
     // the same app, even when it is parked in an inactive workspace.
-    return nativeFocused.app.pid == hold.appPid && workspace.id != hold.workspaceId && !workspace.isVisible
+    return nativeFocused.app.pid == hold.appPid
 }
 
 /// The data should flow (from nativeFocused to focused) and

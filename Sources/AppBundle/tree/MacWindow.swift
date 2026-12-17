@@ -275,6 +275,7 @@ final class MacWindow: Window {
                     debugLog(.focus, "MacWindow.garbageCollect replacement closing=\(windowId) replacement=\(debugDescribe(replacementFocus))")
                     _ = setFocus(to: replacementFocus)
                     if replacementFocus.windowOrNil == nil, replacementFocus.workspace === deadWindowWorkspace {
+                        replacementFocus.workspace.markAsEmptiedByClosure()
                         holdFocusAfterLastWindowClosure(on: replacementFocus.workspace, appPid: macApp.pid)
                     }
                     if replacementFocus.windowOrNil != currentFocus.windowOrNil {

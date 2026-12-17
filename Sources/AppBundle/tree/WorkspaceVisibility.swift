@@ -60,7 +60,7 @@ func isUserFacingWorkspace(_ workspace: Workspace, minimizedOwnerNames: Set<Stri
             workspaceHasVisibleWindows(workspace) ||
                 workspace.isVisible ||
                 workspace.isConfiguredPersistent ||
-                workspace.isUserCreatedEmpty ||
+                workspace.isUserCreatedEmpty || workspace.isEmptiedByClosure ||
                 workspaceIsAwaitingRestoredWindows(workspace.name) ||
                 (minimizedOwnerNames?.contains(workspace.name) ?? !workspaceOwnedMinimizedWindows(workspace).isEmpty) ||
                 workspaceIsRetainedEmptySlot(workspace)

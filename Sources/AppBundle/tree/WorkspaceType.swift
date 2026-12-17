@@ -13,6 +13,9 @@ final class Workspace: TreeNode, NonLeafTreeNodeObject, Hashable, Comparable {
         didSet { if oldValue != preferredMonitorPoint { scrollingState.sessionEpoch &+= 1 } }
     }
     var lifecycle: WorkspaceLifecycle = .durable
+    /// When an emptied-by-closure workspace may be pruned; nil while it
+    /// is still focused/visible (the grace starts on leaving).
+    var emptyGraceExpiresAt: Date?
     var lastConfiguredLayout: WorkspaceLayoutSettings?
     // Once workspace arrangements are used, returning to Dwindle must retain
     // the same group boundaries rather than turn their Tiles splits into Dwindle ones.
@@ -169,6 +172,19 @@ extension Workspace {
         lifecycle == .userCreated
     }
 
+    var isEmptiedByClosure: Bool {
+        lifecycle == .emptiedByClosure
+    }
+
+    @MainActor
+    func markAsEmptiedByClosure() {
+        // Persistent and user-created empties already survive on their
+        // own terms; only an ordinary workspace needs the grace.
+        guard !isConfiguredPersistent, lifecycle != .userCreated else { return }
+        lifecycle = .emptiedByClosure
+        emptyGraceExpiresAt = nil
+    }
+
     @MainActor
     func markAsAutomaticallyNamed() {
         namingStyle = .automatic
@@ -184,8 +200,10 @@ extension Workspace {
         // Once a window joins, a blank slot — transient or explicitly
         // created — is an ordinary workspace; emptying and hiding it
         // later collects it like any other.
-        if workspaceHasLifecycleWindows(self), lifecycle == .transient || lifecycle == .userCreated {
+        if workspaceHasLifecycleWindows(self),
+           lifecycle == .transient || lifecycle == .userCreated || lifecycle == .emptiedByClosure {
             lifecycle = .durable
+            emptyGraceExpiresAt = nil
         }
     }
 
@@ -198,7 +216,7 @@ extension Workspace {
     var isOrdinaryEmptySlot: Bool {
         // A user-created empty workspace is not the retained navigation
         // slot: it must never be reused as a fallback/adjacent blank.
-        !workspaceHasLifecycleWindows(self) && !isConfiguredPersistent && !isUserCreatedEmpty
+        !workspaceHasLifecycleWindows(self) && !isConfiguredPersistent && !isUserCreatedEmpty && !isEmptiedByClosure
     }
 
     var usesAutomaticDisplayName: Bool {

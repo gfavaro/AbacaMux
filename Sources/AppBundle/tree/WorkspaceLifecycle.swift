@@ -219,12 +219,17 @@ func moveWorkspaceInOrder(_ workspace: Workspace, by offset: Int) -> Bool {
     return moveWorkspaceInOrder(workspace, before: shown.indices.contains(beforeIndex) ? shown[beforeIndex] : nil)
 }
 
+/// Grace for an emptied-by-closure workspace after the user leaves it:
+/// long enough to come back or open the next window there, short enough
+/// that abandoned empties do not accumulate.
+let emptiedWorkspaceGrace: TimeInterval = 30
+
 @MainActor
-func pruneEmptyWorkspaces() {
+func pruneEmptyWorkspaces(now: Date = .now) {
     let retainedEmptyWorkspaceIds = retainedEmptyWorkspaceIdsByScope()
     let focusedWorkspaceBeforePrune = focus.workspace
     let workspacesToRemove = Workspace.all.filter {
-        !workspaceShouldSurviveReconciliation($0, retainedEmptyWorkspaceIds: retainedEmptyWorkspaceIds)
+        !workspaceShouldSurviveReconciliation($0, retainedEmptyWorkspaceIds: retainedEmptyWorkspaceIds, now: now)
     }
     var focusedReplacement: Workspace?
 
@@ -263,8 +268,12 @@ func focusReplacementForPrunedWorkspace(_ workspace: Workspace) -> Workspace? {
 func workspaceShouldSurviveReconciliation(
     _ workspace: Workspace,
     retainedEmptyWorkspaceIds: [WorkspaceScope: WorkspaceId],
+    now: Date = .now,
 ) -> Bool {
     guard !workspace.isArchived else { return false }
+    if workspace.isEmptiedByClosure, !workspaceHasLifecycleWindows(workspace) {
+        return emptiedWorkspaceShouldSurvive(workspace, now: now)
+    }
     return workspace.isVisible || workspaceHasLifecycleWindows(workspace) || workspace.isConfiguredPersistent ||
         workspace.isUserCreatedEmpty ||
         workspaceIsAwaitingRestoredWindows(workspace.name) || isPendingNewWindowReturnWorkspace(workspace) ||
@@ -298,6 +307,39 @@ func replacementWorkspaceForPrunedWorkspace(
         return createBlankWorkspace(projectId: workspace.projectId, monitor: workspace.workspaceMonitor)
     }
     return nil
+}
+
+/// An emptied workspace survives while focused or visible on a display;
+/// leaving starts the grace, returning cancels it, expiry prunes it.
+@MainActor
+func emptiedWorkspaceShouldSurvive(_ workspace: Workspace, now: Date) -> Bool {
+    if workspace.isVisible || focus.workspace === workspace {
+        workspace.emptyGraceExpiresAt = nil
+        return true
+    }
+    if let expiresAt = workspace.emptyGraceExpiresAt {
+        return now < expiresAt
+    }
+    let expiresAt = now.addingTimeInterval(emptiedWorkspaceGrace)
+    workspace.emptyGraceExpiresAt = expiresAt
+    scheduleEmptiedWorkspaceGraceExpiry(workspaceId: workspace.id, expiresAt: expiresAt)
+    return true
+}
+
+@MainActor
+private func scheduleEmptiedWorkspaceGraceExpiry(workspaceId: WorkspaceId, expiresAt: Date) {
+    let delay = max(expiresAt.timeIntervalSinceNow, 0)
+    _ = runtime.task {
+        do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+        await MainActor.run {
+            guard let workspace = runtime.workspaces.workspaceById[workspaceId],
+                  workspace.isEmptiedByClosure,
+                  !workspace.isVisible, focus.workspace !== workspace,
+                  let deadline = workspace.emptyGraceExpiresAt, Date.now >= deadline
+            else { return }
+            scheduleRefreshSession(.onFocusChanged, recordsActivation: false)
+        }
+    }
 }
 
 @MainActor

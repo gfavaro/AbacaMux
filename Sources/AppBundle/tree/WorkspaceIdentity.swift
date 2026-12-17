@@ -93,5 +93,10 @@ enum WorkspaceLifecycle: String, Codable, Sendable {
     /// ordinary durable workspace). Not a configured persistent
     /// workspace: no fixed slot, nothing written to the config.
     case userCreated
+    /// Emptied by closing its last window while focused. It stays alive
+    /// and focused so the next window is born there; once the user
+    /// leaves it, a short grace runs before reconciliation prunes it.
+    /// A window joining makes it ordinary durable again.
+    case emptiedByClosure
     case archived
 }
