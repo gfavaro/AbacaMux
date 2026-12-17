@@ -295,7 +295,7 @@ final class MacWindow: Window {
     override func nativeFocus() {
         guard !isHiddenInCorner else { return }
         WorkspaceTransitionDiagnostics.record("focus", window: self, generation: workspaceReveal.generation)
-        macApp.nativeFocus(windowId, forceRaise: false)
+        macApp.nativeFocus(windowId, forceRaise: needsNativeFullscreenRaise)
     }
 
     override func closeAxWindow() {

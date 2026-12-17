@@ -86,7 +86,7 @@ final class MapaDisplayLinesTest: XCTestCase {
         // Samsung ultrawide wide, iPad narrower, same first line.
         let samsungWidth = mapaCardWidth(displayFrame: samsung.frame)
         let iPadWidth = mapaCardWidth(displayFrame: iPad.frame)
-        XCTAssertEqual(samsungWidth, 354.4, accuracy: 0.5)
+        XCTAssertEqual(samsungWidth, 354.7, accuracy: 0.5)
         XCTAssertEqual(iPadWidth, 221.5, accuracy: 0.5)
 
         // Screenshot case on the ultrawide panel: one Samsung card and

@@ -149,6 +149,7 @@ struct MapaView: View {
                         }
                     }
                 }
+                helpFooter
             }
             dragPreview
         }
@@ -189,7 +190,7 @@ struct MapaView: View {
                 case .cycleTile(let backwards): model.cycleTile(backwards: backwards)
                 }
             }
-            .frame(maxWidth: 520)
+            .frame(maxWidth: 360)
             Button {
                 actions.create(.headerButton)
             } label: {
@@ -205,9 +206,21 @@ struct MapaView: View {
                 .help("Undo \(undoDescription) (⌘Z)")
             }
             Spacer()
-            Text("←→↑↓ select · ↩ open · tab window · ⌘R rename · drag reorganizes (onto + = new, onto display name = show there, onto a card on another display = swap displays) · ⇧←→ reorder · ⌥←→ move window · ⌘⌥←→ show on display · ⌘N new · ⌘⌫ close · ⌘Z undo · esc")
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
+    }
+
+    /// Short help pinned to the bottom, never truncated by the
+    /// header: the keys and drags a first Mapa visit needs. The
+    /// full list lives in tooltips on the cards themselves.
+    private var helpFooter: some View {
+        HStack(spacing: SpacingToken.m) {
+            Text("←→↑↓ select · ↩ open · tab window · ⌘R rename")
+            Text("drag: onto + = new · onto display name = show there · onto other-display card = swap")
+            Spacer()
+            Text("⇧←→ reorder · ⌥←→ move window · ⌘N new · ⌘Z undo · esc")
+        }
+        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        .frame(height: 16)
     }
 
     /// Fixed-height line naming the current selection in full: the
@@ -218,9 +231,11 @@ struct MapaView: View {
         HStack(spacing: SpacingToken.s) {
             if let tile = model.enterTile {
                 Image(systemName: "macwindow").foregroundStyle(.secondary)
-                Text("\(tile.appName) — \(tile.title)")
+                Text(tile.isNativeFullscreen
+                     ? mapaFullscreenSummary(tile)
+                     : "\(tile.appName) — \(tile.title)")
                     .lineLimit(1).truncationMode(.tail)
-                    .help("\(tile.appName): \(tile.title)")
+                    .help(mapaTileAccessibilityLabel(tile))
             } else if let card = model.selectedCard {
                 Circle()
                     .fill(card.isFocused ? mapaAccentColor : Color.secondary.opacity(0.35))
@@ -237,18 +252,6 @@ struct MapaView: View {
         .accessibilityHidden(model.enterTile == nil)
     }
 
-    private func selectionSummary(_ card: MapaWorkspaceCard) -> String {
-        let count = card.tiles.reduce(0) { $0 + $1.allMemberIds.count }
-        let windows = pluralizedCount(count, "window")
-        let slot = model.slot(of: card)
-        let title = mapaCardHeaderLabel(slot: slot, displayName: card.displayName)
-            .map { "\(slot) \($0)" } ?? "\(slot)"
-        guard model.monitors.count > 1, !card.monitorName.isEmpty else {
-            return "\(title) · \(windows)"
-        }
-        return "\(title) · \(mapaShortMonitorName(card.monitorName)) · \(windows)"
-    }
-
     /// One display line: external groups side by side (wrapping
     /// whole blocks when they cannot fit), or the single main group.
     /// Blocks align to the left edge of the panel.
@@ -259,7 +262,7 @@ struct MapaView: View {
             // ultrawide cards wide, iPad cards narrower, same line.
             let cardWidths = line.groups.map { model.cardWidth(monitorKey: $0.monitorKey) }
             let columns = mapaGroupBlockColumns(
-                cardCounts: line.groups.map { $0.cards.count },
+                cardCounts: line.groups.map { $0.cards.count + mapaFullscreenCardEntries($0.cards).count },
                 cardWidths: cardWidths, contentWidth: model.contentWidth,
                 spacing: SpacingToken.m, groupSpacing: SpacingToken.l)
             let blockWidths = zip(columns, cardWidths).map { cols, cardWidth in
@@ -283,6 +286,7 @@ struct MapaView: View {
         } else if let group = line.groups.first {
             let cardWidth = model.cardWidth(monitorKey: group.monitorKey)
             let itemCount = group.cards.count
+                + mapaFullscreenCardEntries(group.cards).count
                 + (model.query.isEmpty && group.monitorKey == ghostMonitorKey ? 1 : 0)
             let columns = min(max(1, itemCount),
                               mapaCardColumns(contentWidth: model.contentWidth,
@@ -304,17 +308,24 @@ struct MapaView: View {
         let blockWidth = CGFloat(columns) * cardWidth
             + CGFloat(max(0, columns - 1)) * SpacingToken.m
         return VStack(alignment: .leading, spacing: SpacingToken.s) {
-            if !group.monitorName.isEmpty {
-                monitorGroupHeader(group)
-            }
+            monitorGroupHeader(group)
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(cardWidth),
                                                           spacing: SpacingToken.m),
                                      count: columns),
                       alignment: .leading, spacing: SpacingToken.m) {
-                ForEach(group.cards) { card in
-                    cardView(card, selected: model.selectedCard?.id == card.id,
-                             width: cardWidth)
-                        .id(card.id)
+                // Fullscreen windows: own exceptional card in this
+                // monitor's group, immediately after the origin
+                // workspace so it never reads as the next slot.
+                ForEach(mapaDisplayGroupItems(group.cards)) { item in
+                    switch item {
+                        case .workspace(let card):
+                            cardView(card, selected: model.selectedCard?.id == card.id,
+                                     width: cardWidth)
+                                .id(card.id)
+                        case .fullscreen(let entry):
+                            fullscreenCardView(entry, width: cardWidth)
+                                .id(entry.id)
+                    }
                 }
                 if model.query.isEmpty, group.monitorKey == ghostMonitorKey {
                     ghostCard(monitorKey: group.monitorKey, width: cardWidth)
@@ -335,7 +346,7 @@ struct MapaView: View {
             && model.cards.first(where: { $0.id == draggingCard?.cardId })?.monitorKey != group.monitorKey
         return HStack(spacing: SpacingToken.s) {
             Image(systemName: "display").font(.caption)
-            Text(mapaShortMonitorName(group.monitorName))
+            Text(group.monitorName.isEmpty ? "Display" : mapaShortMonitorName(group.monitorName))
                 .font(.caption.weight(.semibold))
                 .textCase(.uppercase)
                 .help(group.monitorName)
@@ -366,7 +377,7 @@ struct MapaView: View {
                                        value: [group.monitorKey: proxy.frame(in: .named("mapa"))])
             }
         }
-        .accessibilityLabel("Display \(group.monitorName)")
+        .accessibilityLabel("Display \(group.monitorName.isEmpty ? "Display" : group.monitorName)")
     }
 
     private func statusBar(_ status: String) -> some View {
@@ -473,7 +484,7 @@ struct MapaView: View {
             model.select(cardId: card.id)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Workspace \(model.slot(of: card))\(mapaCardHeaderLabel(slot: model.slot(of: card), displayName: card.displayName).map { ", \($0)" } ?? ""), \(pluralizedCount(card.tiles.count, "window"))\(card.isFocused ? ", current" : "")")
+        .accessibilityLabel(mapaCardAccessibilityLabel(slot: model.slot(of: card), card: card))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: "Rename") { beginRename(card) }
         .accessibilityAction(named: "Move earlier") { actions.reorder(card.id, previousCardId(of: card.id)) }
@@ -550,6 +561,7 @@ struct MapaView: View {
             }
             Text(pluralizedCount(card.tiles.reduce(0) { $0 + $1.allMemberIds.count }, "window"))
                 .font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).fixedSize()
             Button {
                 actions.close(card.id)
             } label: {
@@ -602,34 +614,7 @@ struct MapaView: View {
                 })
     }
 
-    /// The schematic: window rectangles at their real relative geometry,
-    /// icon + title inside, state as ring/opacity/badges. No thumbnails.
-    private func schematic(_ card: MapaWorkspaceCard, selected: Bool) -> some View {
-        GeometryReader { proxy in
-            // Resolved, never raw: stale/overlapping saved frames fall
-            // back to a grid instead of drawing titles over each other.
-            let resolved = mapaResolvedUnitFrames(card.tiles)
-            ZStack {
-                RoundedRectangle(cornerRadius: RadiusToken.row, style: .continuous)
-                    .fill(Color.primary.opacity(GlassToken.fillFaint))
-                if card.tiles.isEmpty {
-                    Text("Empty").font(.caption).foregroundStyle(.secondary)
-                }
-                ForEach(Array(card.tiles.enumerated()), id: \.element.id) { index, tile in
-                    let unit = resolved[index]
-                    let frame = CGRect(x: unit.minX * proxy.size.width + 2,
-                                       y: unit.minY * proxy.size.height + 2,
-                                       width: max(24, unit.width * proxy.size.width - 4),
-                                       height: max(20, unit.height * proxy.size.height - 4))
-                    tileView(tile, in: frame, card: card, cardSelected: selected)
-                        .frame(width: frame.width, height: frame.height)
-                        .position(x: frame.midX, y: frame.midY)
-                }
-            }
-        }
-    }
-
-    private func tileView(_ tile: MapaWindowTile, in frame: CGRect, card: MapaWorkspaceCard, cardSelected: Bool) -> some View {
+    func tileView(_ tile: MapaWindowTile, in frame: CGRect, card: MapaWorkspaceCard, cardSelected: Bool) -> some View {
         let isEnterTarget = cardSelected
             && model.enterTile.map { tile.allMemberIds.contains($0.id) } == true
         // Text budget from the rectangle itself: long titles truncate
@@ -685,7 +670,9 @@ struct MapaView: View {
                 HStack(spacing: SpacingToken.xs) {
                     if tile.isFloating { MapaTileBadgeView(text: "floating") }
                     if tile.isMinimized { MapaTileBadgeView(text: "minimized") }
-                    if tile.isNativeFullscreen { MapaTileBadgeView(text: "fullscreen") }
+                    if tile.isNativeFullscreen {
+                        MapaTileBadgeView(text: mapaFullscreenChipText(tile, monitorName: card.monitorName))
+                    }
                     // Secondary once the strip shows the tabs themselves.
                     if tile.tabCount > 1, stripLayout.mode != .titled {
                         MapaTileBadgeView(text: pluralizedCount(tile.tabCount, "tab"))
@@ -720,6 +707,14 @@ struct MapaView: View {
             }
         }
         .contentShape(Rectangle())
+        .onTapGesture(count: 2) {
+            // Double-click a tile goes to that window, exactly like
+            // Tab-selecting it and pressing Enter. For a native
+            // fullscreen tile that is the switch to its Space.
+            model.select(cardId: card.id)
+            model.selectedTileId = tile.id
+            onActivate()
+        }
         .onTapGesture {
             model.select(cardId: card.id)
             model.selectedTileId = tile.id
@@ -755,8 +750,10 @@ struct MapaView: View {
                             actions.moveWindow(tile.id, tile.tabCount, target)
                     }
                 })
-        .help(mapaTileAccessibilityLabel(tile) + (tile.isMinimized ? " (minimized)" : "") + (tile.isNativeFullscreen ? " (native fullscreen)" : "")
-            + "\nDrag to another workspace, or onto + for a new one \u{00b7} Tab selects, \u{2325}arrows move")
+        .help(mapaTileAccessibilityLabel(tile)
+            + (tile.isNativeFullscreen
+               ? "\n\(mapaFullscreenSummary(tile, monitorName: card.monitorName)), in its own Space \u{00b7} double-click or Enter goes there \u{00b7} cannot be dragged between workspaces"
+               : "\nDrag to another workspace, or onto + for a new one \u{00b7} Tab selects, \u{2325}arrows move"))
         .accessibilityLabel(mapaTileAccessibilityLabel(tile))
     }
 

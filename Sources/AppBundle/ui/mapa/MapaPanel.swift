@@ -245,19 +245,24 @@ final class MapaPanel: NSPanelHud {
         previousFocusedWindowId = nil
     }
 
-    /// Enter: focus the searched/Tab-selected window when there is one,
-    /// otherwise switch to the selected workspace.
+    /// Enter / double-click: focus the searched/Tab-selected window
+    /// when there is one, else a native-fullscreen window's Space
+    /// when the card holds one, otherwise switch to the workspace.
+    /// Focusing a fullscreen window raises it through the public AX
+    /// path (see MacWindow.nativeFocus), which is what asks macOS to
+    /// switch to its Space; no private Spaces API.
     func activateSelection() {
         guard let card = model.selectedCard else { return }
-        let tile = model.enterTile
+        let target = mapaActivateTarget(card: card, enterTile: model.enterTile)
         dismiss(restoreFocus: false)
-        if let tile {
-            selectWindow(tile.id)
-        } else {
-            runMapaSession {
-                guard let workspace = Workspace.existing(byName: card.id) else { return }
-                _ = activateWorkspaceForUser(workspace, on: focus.workspace.workspaceMonitor)
-            }
+        switch target {
+            case .window(let windowId):
+                selectWindow(windowId)
+            case .workspace(let cardId):
+                runMapaSession {
+                    guard let workspace = Workspace.existing(byName: cardId) else { return }
+                    _ = activateWorkspaceForUser(workspace, on: focus.workspace.workspaceMonitor)
+                }
         }
     }
 

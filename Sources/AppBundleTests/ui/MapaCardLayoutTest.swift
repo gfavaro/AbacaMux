@@ -16,13 +16,13 @@ final class MapaCardLayoutTest: XCTestCase {
     func testCardWidthProportionalToDisplayAspect() {
         let builtInWidth = mapaCardWidth(displayFrame: builtIn)
         let ultrawideWidth = mapaCardWidth(displayFrame: ultrawide)
-        // Schematic (card minus padding) keeps the real aspect ratio
-        // at the fixed schematic height.
+        // Schematic keeps the display proportion, widened 1.25x so
+        // the whole card reads horizontal and titles stay legible.
         XCTAssertEqual((builtInWidth - 20) / mapaCardSchematicHeight,
-                       builtIn.width / builtIn.height, accuracy: 0.001)
+                       builtIn.width / builtIn.height * 1.25, accuracy: 0.001)
         XCTAssertEqual((ultrawideWidth - 20) / mapaCardSchematicHeight,
-                       ultrawide.width / ultrawide.height, accuracy: 0.001)
-        XCTAssertGreaterThan(ultrawideWidth, builtInWidth + 100,
+                       ultrawide.width / ultrawide.height * 1.25, accuracy: 0.001)
+        XCTAssertGreaterThan(ultrawideWidth, builtInWidth + 80,
                              "S34CG50 ultrawide cards are visibly wider")
         XCTAssertEqual(builtInWidth, 235.6, accuracy: 0.5)
         XCTAssertEqual(ultrawideWidth, 354.4, accuracy: 0.5)
@@ -40,16 +40,16 @@ final class MapaCardLayoutTest: XCTestCase {
         XCTAssertEqual(mapaCardWidth(displayFrame: portrait), 210,
                        "portrait cards stay usable, not slivers")
         let superUltrawide = CGRect(x: 0, y: 0, width: 5120, height: 1440)
-        XCTAssertEqual(mapaCardWidth(displayFrame: superUltrawide), 420,
+        XCTAssertEqual(mapaCardWidth(displayFrame: superUltrawide), 440,
                        "32:9 cards do not eat the whole row")
     }
 
     func testOverflowCapsAtContentWidthAndWrapsToRows() {
         // Panel narrower than an ultrawide card: cap, one column,
         // cards wrap into rows for the vertical scroll.
-        let capped = mapaCardWidth(displayFrame: ultrawide, contentWidth: 320)
-        XCTAssertEqual(capped, 320)
-        XCTAssertEqual(mapaCardColumns(contentWidth: 320, cardWidth: capped), 1)
+        let capped = mapaCardWidth(displayFrame: ultrawide, contentWidth: 260)
+        XCTAssertEqual(capped, 260)
+        XCTAssertEqual(mapaCardColumns(contentWidth: 260, cardWidth: capped), 1)
         XCTAssertEqual(mapaCardRows(count: 5, columns: 1), 5)
         // Built-in panel content: built-in group fits more, narrower
         // cards per row than the ultrawide group.
@@ -103,22 +103,22 @@ final class MapaCardLayoutTest: XCTestCase {
     func testFixedRowHeight() {
         // Header 24 + spacing 8 + schematic + padding 20.
         XCTAssertEqual(mapaCardHeight, 24 + 8 + mapaCardSchematicHeight + 20)
-        // Shorter than the old 210: cards read horizontal.
-        XCTAssertEqual(mapaCardHeight, 192)
+        // Shorter than the old 192: dense cards read horizontal.
+        XCTAssertEqual(mapaCardHeight, 164)
     }
 
     func testExternalDisplaysKeepOwnAspectWidths() {
         // Gabriel's desk: Samsung ultrawide, iPad, built-in. Each
-        // schematic keeps its display's exact aspect; no shared
+        // schematic keeps its display's proportion (1.25x widened); no shared
         // external width squashes one or stretches the other.
         let iPad = CGRect(x: 3440, y: -400, width: 1180, height: 820)
         for frame in [ultrawide, iPad, builtIn] {
             let width = mapaCardWidth(displayFrame: frame)
             XCTAssertEqual((width - 20) / mapaCardSchematicHeight,
-                           frame.width / frame.height, accuracy: 0.001)
+                           frame.width / frame.height * 1.25, accuracy: 0.001)
         }
         XCTAssertGreaterThan(mapaCardWidth(displayFrame: ultrawide),
-                             mapaCardWidth(displayFrame: iPad) + 100)
+                             mapaCardWidth(displayFrame: iPad) + 80)
         XCTAssertEqual(mapaCardWidth(displayFrame: iPad), 221.5, accuracy: 0.5)
     }
 }

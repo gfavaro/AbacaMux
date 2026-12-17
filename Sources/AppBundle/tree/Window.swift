@@ -152,6 +152,17 @@ open class Window: TreeNode, Hashable {
     var isHiddenInCorner: Bool { die("Window.isHiddenInCorner: subclass must override") }
     @MainActor
     func nativeFocus() { die("Window.nativeFocus: subclass must override") }
+
+    /// Whether focusing this window must go through the AX raise
+    /// path instead of activation alone. A native-fullscreen window
+    /// lives in its own Space: activating its app can leave macOS on
+    /// the current Space, while focusing + raising the window itself
+    /// is the public request that switches to that Space. There is
+    /// no public Spaces API, so this raise is the whole mechanism —
+    /// when macOS does not honour it, the focus log says so.
+    @MainActor var needsNativeFullscreenRaise: Bool {
+        parent is MacosFullscreenWindowsContainer || lastKnownNativeFullscreen == true
+    }
     func getAxRect() async throws -> Rect? { die("Window.getAxRect: subclass must override") }
     func getCenter() async throws -> CGPoint? { try await getAxRect()?.center }
 

@@ -1,5 +1,6 @@
 import AppKit
 import Common
+import os
 import PrivateApi
 
 // Potential alternative implementation
@@ -295,6 +296,11 @@ final class MacApp: AbstractApp {
                 try job.checkCancellation()
                 let raiseError = measuredAXOperation(.axAction, { AXUIElementPerformAction(window, kAXRaiseAction as CFString) })
                 AXWindowOperation.current?.record(raiseError, from: ObjectIdentifier(window))
+                if raiseError != .success {
+                    // Honest limit in the log: the raise is the public request to switch to a
+                    // native fullscreen Space; refused, nothing forces it without private API.
+                    Logger(subsystem: winMuxAppId, category: "focus").error("nativeFocus raise refused target=\(windowId) error=\(raiseError.rawValue, privacy: .public); a native fullscreen Space switch cannot be forced without a private Spaces API")
+                }
                 try job.checkCancellation()
                 nsApp.activate()
             }

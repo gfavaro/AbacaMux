@@ -19,6 +19,10 @@ struct MapaWindowTile: Identifiable {
     /// Native macOS fullscreen: the window lives in its own Space, so
     /// the tile is badged and never dragged between workspaces.
     var isNativeFullscreen: Bool = false
+    /// Display the window lives on, full macOS name; the short form
+    /// ("S34CG50", "Built-in") is what chips and labels draw. Empty
+    /// in tests/previews that never named a display.
+    var monitorName: String = ""
     /// >1 when the window sits in a tab group of that many tabs.
     let tabCount: Int
     /// Every window this tile stands for: a tab group is ONE tile (its
@@ -66,6 +70,7 @@ struct MapaWindowTile: Identifiable {
                               unitFrame: unitFrame,
                               isFocused: isFocused, isFloating: isFloating,
                               isMinimized: isMinimized, isNativeFullscreen: isNativeFullscreen,
+                              monitorName: monitorName,
                               tabCount: tabCount,
                               memberIds: memberIds, memberTitles: memberTitles,
                               memberAppNames: memberAppNames, memberIcons: memberIcons,
@@ -73,7 +78,16 @@ struct MapaWindowTile: Identifiable {
     }
 
     var searchText: String {
-        ([appName, title] + memberTitles + memberAppNames).joined(separator: " ").lowercased()
+        // State words are searchable too: typing "fullscreen" finds
+        // the native-fullscreen window even when its title does not
+        // say so.
+        var parts = [appName, title] + memberTitles + memberAppNames
+        if isNativeFullscreen {
+            parts += ["fullscreen", "native fullscreen", "full screen", monitorName,
+                      mapaShortMonitorName(monitorName)]
+        }
+        if isMinimized { parts.append("minimized") }
+        return parts.joined(separator: " ").lowercased()
     }
 }
 
@@ -154,7 +168,10 @@ func mapaTileAccessibilityLabel(_ tile: MapaWindowTile) -> String {
     }
     if tile.isFocused { label += ", focused" }
     if tile.isMinimized { label += ", minimized" }
-    if tile.isNativeFullscreen { label += ", native fullscreen" }
+    if tile.isNativeFullscreen {
+        label += ", native fullscreen"
+        if let position = mapaTilePositionDescription(tile) { label += ", \(position)" }
+    }
     return label
 }
 
@@ -178,7 +195,15 @@ func mapaResolvedUnitFrames(_ tiles: [MapaWindowTile]) -> [CGRect] {
         return clamped.width > 0.01 && clamped.height > 0.01 ? clamped : nil
     }
     var resolved = [CGRect?](repeating: nil, count: tiles.count)
-    let tiled = tiles.indices.filter { !tiles[$0].isFloating }
+    // Native fullscreen occupies its own Space: whatever stale
+    // preview frame it kept from before it went fullscreen, the
+    // Mapa draws it as its own card in the monitor group, and
+    // it takes no part in the other tiles
+    // overlap/grid resolution.
+    for index in tiles.indices where tiles[index].isNativeFullscreen {
+        resolved[index] = CGRect(x: 0, y: 0, width: 1, height: 1)
+    }
+    let tiled = tiles.indices.filter { !tiles[$0].isFloating && !tiles[$0].isNativeFullscreen }
     let tiledFrames = tiled.map { valid(tiles[$0].unitFrame) }
     let tiledOverlap = tiledFrames.indices.contains { i in
             tiledFrames.indices.contains { j in
@@ -194,7 +219,7 @@ func mapaResolvedUnitFrames(_ tiles: [MapaWindowTile]) -> [CGRect] {
             resolved[index] = frame
         }
     }
-    let floating = tiles.indices.filter { tiles[$0].isFloating }
+    let floating = tiles.indices.filter { tiles[$0].isFloating && !tiles[$0].isNativeFullscreen }
     for (offset, index) in floating.enumerated() {
         var frame = valid(tiles[index].unitFrame)
             ?? CGRect(x: 0.62, y: 0.62, width: 0.34, height: 0.34)
@@ -226,6 +251,48 @@ struct MapaWorkspaceCard: Identifiable {
     let isFocused: Bool
     let isVisible: Bool
     var tiles: [MapaWindowTile]
+}
+
+extension MapaWorkspaceCard {
+    /// First native-fullscreen window in the card, if any. It lives
+    /// in its own macOS Space, so it is the card's visible content
+    /// whenever its Space is up.
+    var nativeFullscreenTile: MapaWindowTile? { tiles.first(where: \.isNativeFullscreen) }
+    var hasNativeFullscreen: Bool { nativeFullscreenTile != nil }
+}
+
+/// What Enter (or a double-click) on the Mapa selection does.
+/// A selected/searched window wins; a card holding a native
+/// fullscreen window goes to that window's Space (switching to the
+/// workspace behind it would show nothing new); any other card
+/// switches to its workspace.
+enum MapaActivateTarget: Equatable {
+    case window(UInt32)
+    case workspace(String)
+}
+
+func mapaActivateTarget(card: MapaWorkspaceCard, enterTile: MapaWindowTile?) -> MapaActivateTarget {
+    if let enterTile { return .window(enterTile.id) }
+    if let fullscreen = card.nativeFullscreenTile { return .window(fullscreen.id) }
+    return .workspace(card.id)
+}
+
+/// VoiceOver name for a workspace card, fullscreen included: the
+/// chip is visual, never the card's whole identity.
+func mapaCardAccessibilityLabel(slot: Int, card: MapaWorkspaceCard) -> String {
+    var label = "Workspace \(slot)"
+    if let name = mapaCardHeaderLabel(slot: slot, displayName: card.displayName) {
+        label += ", \(name)"
+    }
+    label += ", \(card.tiles.count) window\(card.tiles.count == 1 ? "" : "s")"
+    if let fullscreen = card.nativeFullscreenTile {
+        label += ", contains a native fullscreen window, \(fullscreen.appName): \(fullscreen.title)"
+        if let position = mapaTilePositionDescription(fullscreen, monitorName: card.monitorName) {
+            label += ", \(position)"
+        }
+    }
+    if card.isFocused { label += ", current" }
+    return label
 }
 
 /// One connected display the Mapa can show workspaces on. `key` matches
@@ -367,8 +434,8 @@ func mapaBestMatchingTile(in card: MapaWorkspaceCard, query: String) -> MapaWind
 /// height too, so rows never change height between display groups.
 /// Kept short so cards read horizontal, like the displays they show:
 /// width carries each display's aspect, height stays moderate.
-let mapaCardSchematicHeight: CGFloat = 140
-let mapaCardHeight: CGFloat = 192
+let mapaCardSchematicHeight: CGFloat = 112
+let mapaCardHeight: CGFloat = 164
 
 /// Card width for a display: the schematic keeps the display's real
 /// aspect ratio at the fixed schematic height (an ultrawide's cards
@@ -380,7 +447,8 @@ func mapaCardWidth(displayFrame: CGRect, contentWidth: CGFloat = 0) -> CGFloat {
     guard displayFrame.width > 0, displayFrame.height > 0,
           displayFrame.width.isFinite, displayFrame.height.isFinite
     else { return 300 }
-    let schematicWidth = min(400, max(190, mapaCardSchematicHeight * displayFrame.width / displayFrame.height))
+    // 1.25x aspect width so the whole card reads horizontal/legible.
+    let schematicWidth = min(420, max(190, mapaCardSchematicHeight * displayFrame.width / displayFrame.height * 1.25))
     let width = schematicWidth + 20 // card padding, both sides
     guard contentWidth > 0 else { return width }
     return min(width, max(210, contentWidth))
@@ -480,31 +548,6 @@ func mapaDisplayLines(
     if !external.isEmpty { lines.append(MapaDisplayLine(isExternal: true, groups: external)) }
     if !main.isEmpty { lines.append(MapaDisplayLine(isExternal: false, groups: main)) }
     return lines
-}
-
-/// Short display name for group headers and card badges: the full
-/// macOS name stays in tooltips, menus and VoiceOver, but a header
-/// next to its cards reads "Built-in" / "iPad" / "S34CG50", never a
-/// truncated "Built-in Retina Display" or "OpenDisplay — iPad".
-func mapaShortMonitorName(_ name: String) -> String {
-    let trimmed = name.trimmingCharacters(in: .whitespaces)
-    if trimmed.hasPrefix("Built-in") { return "Built-in" }
-    if let separator = trimmed.range(of: " \u{2014} ") {
-        return String(trimmed[separator.upperBound...])
-    }
-    return trimmed
-}
-
-/// Label shown beside the big slot number in a card header, or nil
-/// when the workspace has no label beyond its slot: an automatic
-/// "Workspace 4" never draws next to the 4 (that pair truncated to
-/// "Workspa…" in the old header), a real label or explicit name does.
-func mapaCardHeaderLabel(slot: Int, displayName: String) -> String? {
-    let trimmed = displayName.trimmingCharacters(in: .whitespaces)
-    guard !trimmed.isEmpty, trimmed != "Workspace \(slot)", trimmed != "\(slot)" else {
-        return nil
-    }
-    return trimmed
 }
 
 /// Columns each external group block wraps into on the first line.
