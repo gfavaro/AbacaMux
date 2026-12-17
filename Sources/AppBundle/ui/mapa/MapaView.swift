@@ -60,7 +60,7 @@ struct MapaView: View {
     /// Display group whose header the dragged card is over, when it is
     /// not the card's own display: dropping there shows it on that
     /// display instead of reordering.
-    private var monitorDropTarget: MapaMonitorInfo? {
+    var monitorDropTarget: MapaMonitorInfo? {
         guard let draggingCard,
               let card = model.cards.first(where: { $0.id == draggingCard.cardId })
         else { return nil }
@@ -72,7 +72,7 @@ struct MapaView: View {
 
     /// Card on another display under the dragged card: dropping swaps
     /// the two workspaces between displays instead of reordering.
-    private var cardSwapTarget: MapaWorkspaceCard? {
+    var cardSwapTarget: MapaWorkspaceCard? {
         guard let draggingCard,
               let targetId = mapaCardSwapTarget(at: draggingCard.location,
                                                 cardFrames: orderedCardFrames,
@@ -82,7 +82,7 @@ struct MapaView: View {
         return model.cards.first { $0.id == targetId }
     }
 
-    private var reorderTarget: (targetId: String, placeAfter: Bool)? {
+    var reorderTarget: (targetId: String, placeAfter: Bool)? {
         if cardSwapTarget != nil { return nil }
         guard let draggingCard else { return nil }
         return mapaReorderTarget(at: draggingCard.location,

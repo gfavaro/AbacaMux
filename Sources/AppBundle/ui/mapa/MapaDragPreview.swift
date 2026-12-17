@@ -23,35 +23,50 @@ extension MapaView {
             if let target = dropTarget, target.cardId != draggingWindow.cardId || target.tileId != draggingWindow.tile.id {
                 dropGhost(target: target, draggingWindow: draggingWindow)
             }
-            dragChip(
-                title: draggingWindow.tile.tabCount > 1
-                    ? "\(draggingWindow.tile.appName) · \(pluralizedCount(draggingWindow.tile.tabCount, "tab"))"
-                    : draggingWindow.tile.title,
-                subtitle: isNewWorkspaceDropTarget ? "New workspace · window moves into it"
-                    : dropTarget.map { target in
-                        let name = model.cards.first(where: { $0.id == target.cardId })?.displayName ?? target.cardId
-                        let targetTile = model.cards.first(where: { $0.id == target.cardId })?
-                            .tiles.first(where: { $0.allMemberIds.contains(target.tileId ?? 0) })
-                        let appendsOnly = draggingWindow.tile.isFloating
-                            || (draggingWindow.tile.tabCount > 1 && target.zone == .tab)
-                            || targetTile?.isMinimized == true
-                        return "\(appendsOnly ? "Move here" : target.label) · \(name)"
-                    },
-                location: draggingWindow.location)
+            dragChip(title: windowDragChipTitle(draggingWindow.tile),
+                     subtitle: windowDragChipSubtitle(draggingWindow),
+                     location: draggingWindow.location)
         } else if let draggingCard {
-            dragChip(
-                title: model.cards.first(where: { $0.id == draggingCard.cardId })?.displayName ?? draggingCard.cardId,
-                subtitle: monitorDropTarget.map { "Show on \($0.name)" }
-                    ?? cardSwapTarget.map { target in
-                        let mine = model.cards.first(where: { $0.id == draggingCard.cardId })
-                        return "Swap displays with \(target.displayName) · it moves to \(mine?.monitorName ?? "your display")"
-                    }
-                    ?? reorderTarget.map { target in
-                    let name = model.cards.first(where: { $0.id == target.targetId })?.displayName ?? target.targetId
-                    return target.placeAfter ? "After \(name)" : "Before \(name)"
-                },
-                location: draggingCard.location)
+            dragChip(title: cardDragChipTitle(draggingCard.cardId),
+                     subtitle: cardDragChipSubtitle(draggingCard.cardId),
+                     location: draggingCard.location)
         }
+    }
+
+    func windowDragChipTitle(_ tile: MapaWindowTile) -> String {
+        tile.tabCount > 1
+            ? "\(tile.appName) · \(pluralizedCount(tile.tabCount, "tab"))"
+            : tile.title
+    }
+
+    func windowDragChipSubtitle(_ dragging: (tile: MapaWindowTile, cardId: String, location: CGPoint)) -> String? {
+        if isNewWorkspaceDropTarget { return "New workspace · window moves into it" }
+        guard let target = dropTarget else { return nil }
+        let card: MapaWorkspaceCard? = model.cards.first(where: { $0.id == target.cardId })
+        let name: String = card?.displayName ?? target.cardId
+        let targetTile: MapaWindowTile? = card?.tiles.first(where: { $0.allMemberIds.contains(target.tileId ?? 0) })
+        let appendsOnly: Bool = dragging.tile.isFloating
+            || (dragging.tile.tabCount > 1 && target.zone == .tab)
+            || targetTile?.isMinimized == true
+        let action: String = appendsOnly ? "Move here" : target.label
+        return "\(action) · \(name)"
+    }
+
+    func cardDragChipTitle(_ cardId: String) -> String {
+        model.cards.first(where: { $0.id == cardId })?.displayName ?? cardId
+    }
+
+    func cardDragChipSubtitle(_ cardId: String) -> String? {
+        if let monitor = monitorDropTarget { return "Show on \(monitor.name)" }
+        if let target = cardSwapTarget {
+            let mine: MapaWorkspaceCard? = model.cards.first(where: { $0.id == cardId })
+            return "Swap displays with \(target.displayName) · it moves to \(mine?.monitorName ?? "your display")"
+        }
+        if let target = reorderTarget {
+            let name: String = model.cards.first(where: { $0.id == target.targetId })?.displayName ?? target.targetId
+            return target.placeAfter ? "After \(name)" : "Before \(name)"
+        }
+        return nil
     }
 
     /// Exact-geometry drop ghost: the translucent tile the window will
