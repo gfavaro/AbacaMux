@@ -16,6 +16,8 @@ struct MapaView: View {
     @State var draggingCard: (cardId: String, location: CGPoint)?
     /// Last intent zone shown, for hysteresis at zone boundaries.
     @State private var previousDropZone: (tileId: UInt32, zone: WindowDropZone)?
+    /// Last card-drag intent shown, for hysteresis at slot boundaries.
+    @State var previousCardIntent: MapaCardDragIntent?
     @State private var monitorFrames: [String: CGRect] = [:]
 
     private var orderedCardFrames: [(id: String, frame: CGRect)] {
@@ -57,37 +59,53 @@ struct MapaView: View {
         mapaGhostMonitorKey(monitors: model.monitors) ?? model.cards.first?.monitorKey
     }
 
+    /// The one shown card-drag intent (header = show there, card on
+    /// another display = swap, otherwise reorder), with hysteresis so
+    /// the ghost does not flicker on a slot boundary. The drop
+    /// applies exactly this intent.
+    var cardDragIntent: MapaCardDragIntent? {
+        guard let draggingCard else { return nil }
+        return mapaCardDragIntent(at: draggingCard.location,
+                                  cardFrames: orderedCardFrames,
+                                  cards: model.cards,
+                                  monitorFrames: monitorFrames,
+                                  draggingId: draggingCard.cardId,
+                                  previous: previousCardIntent)
+    }
+
+    /// Exact-slot ghost + insertion bar + label for the shown intent.
+    var cardDragPreview: MapaCardDragPreview? {
+        guard let draggingCard, let intent = cardDragIntent else { return nil }
+        let monitorNames: [String: String] = Dictionary(
+            model.monitors.map { ($0.key, $0.name) }, uniquingKeysWith: { _, new in new })
+        return mapaCardDragPreview(intent: intent,
+                                   draggingId: draggingCard.cardId,
+                                   cards: model.filteredCards,
+                                   cardFrames: orderedCardFrames,
+                                   monitorNames: monitorNames,
+                                   contentWidth: model.contentWidth,
+                                   cardWidth: { model.cardWidth(monitorKey: $0) },
+                                   spacing: SpacingToken.m)
+    }
+
     /// Display group whose header the dragged card is over, when it is
     /// not the card's own display: dropping there shows it on that
     /// display instead of reordering.
     var monitorDropTarget: MapaMonitorInfo? {
-        guard let draggingCard,
-              let card = model.cards.first(where: { $0.id == draggingCard.cardId })
-        else { return nil }
-        return model.monitors.first { monitor in
-            monitor.key != card.monitorKey
-                && monitorFrames[monitor.key]?.contains(draggingCard.location) == true
-        }
+        guard case .showOnDisplay(let monitorKey) = cardDragIntent else { return nil }
+        return model.monitors.first { $0.key == monitorKey }
     }
 
     /// Card on another display under the dragged card: dropping swaps
     /// the two workspaces between displays instead of reordering.
     var cardSwapTarget: MapaWorkspaceCard? {
-        guard let draggingCard,
-              let targetId = mapaCardSwapTarget(at: draggingCard.location,
-                                                cardFrames: orderedCardFrames,
-                                                cards: model.cards,
-                                                draggingId: draggingCard.cardId)
-        else { return nil }
+        guard case .swap(let targetId) = cardDragIntent else { return nil }
         return model.cards.first { $0.id == targetId }
     }
 
     var reorderTarget: (targetId: String, placeAfter: Bool)? {
-        if cardSwapTarget != nil { return nil }
-        guard let draggingCard else { return nil }
-        return mapaReorderTarget(at: draggingCard.location,
-                                 cardFrames: orderedCardFrames,
-                                 draggingId: draggingCard.cardId)
+        guard case .reorder(let targetId, let placeAfter) = cardDragIntent else { return nil }
+        return (targetId, placeAfter)
     }
 
     var body: some View {
@@ -350,8 +368,7 @@ struct MapaView: View {
     @ViewBuilder
     private func cardView(_ card: MapaWorkspaceCard, selected: Bool, width: CGFloat) -> some View {
         let isDropCard = draggingWindow != nil && dropTarget?.cardId == card.id
-        let isReorderTarget = reorderTarget?.targetId == card.id
-        let isSwapTarget = cardSwapTarget?.id == card.id
+        let isDragOrigin = draggingCard?.cardId == card.id
         VStack(alignment: .leading, spacing: SpacingToken.s) {
             cardHeader(card)
                 .frame(height: 24)
@@ -365,31 +382,21 @@ struct MapaView: View {
                 .fill(Color.primary.opacity(selected ? GlassToken.fillActive : GlassToken.fillResting))
         }
         .overlay {
-            RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
-                .strokeBorder(isDropCard || isReorderTarget || isSwapTarget ? mapaAccentColor
-                              : selected ? mapaAccentColor : Color.primary.opacity(GlassToken.cardStroke),
-                              lineWidth: isDropCard || isReorderTarget || isSwapTarget || selected ? 2 : StrokeToken.hairline)
-        }
-        .overlay(alignment: reorderTarget?.placeAfter == true ? .trailing : .leading) {
-            if isReorderTarget {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(mapaAccentColor)
-                    .frame(width: 4)
-                    .padding(.vertical, SpacingToken.s)
+            // Card-drag destination is the exact-slot ghost + seam
+            // bar in the drag preview, not a mark on the target card.
+            // The vacated origin stays faded under a dashed outline.
+            if isDragOrigin {
+                RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
+                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                    .foregroundStyle(mapaAccentColor.opacity(0.7))
+            } else {
+                RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
+                    .strokeBorder(isDropCard || selected ? mapaAccentColor
+                                  : Color.primary.opacity(GlassToken.cardStroke),
+                                  lineWidth: isDropCard || selected ? 2 : StrokeToken.hairline)
             }
         }
-        .overlay(alignment: .topTrailing) {
-            if isSwapTarget {
-                Label("Swap displays", systemImage: "arrow.left.arrow.right")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, SpacingToken.s)
-                    .padding(.vertical, SpacingToken.xxs)
-                    .background(Capsule().fill(mapaAccentColor.opacity(0.2)))
-                    .padding(SpacingToken.s)
-                    .allowsHitTesting(false)
-            }
-        }
-        .opacity(draggingCard?.cardId == card.id ? 0.55 : 1)
+        .opacity(isDragOrigin ? 0.45 : 1)
         .background {
             GeometryReader { proxy in
                 Color.clear.preference(key: MapaCardFramesKey.self,
@@ -486,41 +493,38 @@ struct MapaView: View {
                 .onChanged { value in
                     guard model.renamingCardId == nil else { return }
                     draggingCard = (card.id, value.location)
+                    previousCardIntent = cardDragIntent
                     model.select(cardId: card.id)
                 }
-                .onEnded { value in
-                    defer { draggingCard = nil }
-                    // Onto another display's header: show it there.
-                    // Anywhere else on cards: reorder, as before.
-                    if let monitor = model.monitors.first(where: { monitor in
-                        monitor.key != card.monitorKey
-                            && monitorFrames[monitor.key]?.contains(value.location) == true
-                    }) {
-                        actions.assignMonitor(card.id, monitor.key)
-                        return
-                    }
-                    // Onto a card on another display: swap displays.
-                    if let swapTargetId = mapaCardSwapTarget(at: value.location,
-                                                             cardFrames: orderedCardFrames,
-                                                             cards: model.cards,
-                                                             draggingId: card.id) {
-                        actions.swapMonitor(card.id, swapTargetId)
-                        return
-                    }
-                    guard let target = mapaReorderTarget(at: value.location,
-                                                         cardFrames: orderedCardFrames,
-                                                         draggingId: card.id)
-                    else { return }
-                    let ids = model.filteredCards.map(\.id)
-                    let beforeId: String? = if target.placeAfter {
-                        ids.firstIndex(of: target.targetId).flatMap {
-                            ids.indices.contains($0 + 1) ? ids[$0 + 1] : nil
-                        }
-                    } else {
-                        target.targetId
-                    }
-                    if beforeId != card.id {
-                        actions.reorder(card.id, beforeId)
+                .onEnded { _ in
+                    // Drop what the ghost showed (hysteresis
+                    // included), not a raw re-resolve at the
+                    // release point.
+                    let shownIntent = cardDragIntent
+                    let shownPreview = cardDragPreview
+                    defer { draggingCard = nil; previousCardIntent = nil }
+                    switch shownIntent {
+                        case .showOnDisplay(let monitorKey):
+                            // Onto another display's header: show there.
+                            actions.assignMonitor(card.id, monitorKey)
+                        case .swap(let targetId):
+                            // Onto a card on another display: swap.
+                            actions.swapMonitor(card.id, targetId)
+                        case .reorder(let targetId, let placeAfter):
+                            guard shownPreview?.isNoOp != true else { return }
+                            let ids = model.filteredCards.map(\.id)
+                            let beforeId: String? = if placeAfter {
+                                ids.firstIndex(of: targetId).flatMap {
+                                    ids.indices.contains($0 + 1) ? ids[$0 + 1] : nil
+                                }
+                            } else {
+                                targetId
+                            }
+                            if beforeId != card.id {
+                                actions.reorder(card.id, beforeId)
+                            }
+                        case nil:
+                            return
                     }
                 })
     }

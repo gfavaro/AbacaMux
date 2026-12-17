@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Dragging a workspace card in the Mapa now previews the exact
+  landing slot, like dragging a window already did: a translucent
+  whole-card ghost at the size and position of the slot the card
+  will occupy (the destination display's card width included), an
+  insertion bar on the seam it will land in, a short action label
+  (reorder before/after, show on a display, swap displays, or
+  stays here for a no-op), and the vacated origin faded under a
+  dashed outline. The shown intent has hysteresis at slot
+  boundaries so the ghost does not flicker, and releasing applies
+  exactly what the ghost showed. Drop semantics are unchanged:
+  same-display cards reorder, a card on another display swaps
+  displays, a display header shows the workspace there.
+
 - Hidden windows no longer stay stacked on screen after a display
   flaps (for example through an overnight update restart). Drift
   caused by the displays themselves was counted as the app fighting

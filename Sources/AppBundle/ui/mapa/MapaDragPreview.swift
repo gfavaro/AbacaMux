@@ -27,6 +27,9 @@ extension MapaView {
                      subtitle: windowDragChipSubtitle(draggingWindow),
                      location: draggingWindow.location)
         } else if let draggingCard {
+            if let preview = cardDragPreview {
+                cardDropGhost(preview: preview, draggingCardId: draggingCard.cardId)
+            }
             dragChip(title: cardDragChipTitle(draggingCard.cardId),
                      subtitle: cardDragChipSubtitle(draggingCard.cardId),
                      location: draggingCard.location)
@@ -57,16 +60,67 @@ extension MapaView {
     }
 
     func cardDragChipSubtitle(_ cardId: String) -> String? {
-        if let monitor = monitorDropTarget { return "Show on \(monitor.name)" }
         if let target = cardSwapTarget {
             let mine: MapaWorkspaceCard? = model.cards.first(where: { $0.id == cardId })
             return "Swap displays with \(target.displayName) · it moves to \(mine?.monitorName ?? "your display")"
         }
+        // Reorder / show-on-display / stays-here: the ghost label.
+        if let preview = cardDragPreview { return preview.label }
+        if let monitor = monitorDropTarget { return "Show on \(monitor.name)" }
         if let target = reorderTarget {
             let name: String = model.cards.first(where: { $0.id == target.targetId })?.displayName ?? target.targetId
-            return target.placeAfter ? "After \(name)" : "Before \(name)"
+            return target.placeAfter ? "Reorder · after \(name)" : "Reorder · before \(name)"
         }
         return nil
+    }
+
+    /// Exact-slot ghost for a dragged workspace card: the whole card,
+    /// translucent, at the size and position of the slot it will
+    /// occupy (destination display's card width included), its name
+    /// where the card header would be, the action label on the ghost,
+    /// and the insertion bar on the seam it will land in.
+    @ViewBuilder
+    func cardDropGhost(preview: MapaCardDragPreview, draggingCardId: String) -> some View {
+        let ghost = preview.ghostFrame
+        let card: MapaWorkspaceCard? = model.cards.first(where: { $0.id == draggingCardId })
+        let windowCount: Int = card?.tiles.reduce(0) { $0 + $1.allMemberIds.count } ?? 0
+        RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
+            .fill(mapaAccentColor.opacity(0.22))
+            .overlay {
+                RoundedRectangle(cornerRadius: RadiusToken.section, style: .continuous)
+                    .strokeBorder(mapaAccentColor, lineWidth: 2)
+            }
+            .overlay(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(card?.displayName ?? draggingCardId)
+                        .font(.callout.weight(.semibold))
+                        .lineLimit(1)
+                    Text(pluralizedCount(windowCount, "window"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(10)
+            }
+            .overlay(alignment: .bottom) {
+                Text(preview.label)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(mapaAccentColor)
+                    .lineLimit(1)
+                    .padding(.horizontal, SpacingToken.s)
+                    .padding(.vertical, SpacingToken.xxs)
+                    .background(Capsule().fill(Color.primary.opacity(GlassToken.fillActive)))
+                    .padding(.bottom, SpacingToken.s)
+            }
+            .frame(width: ghost.width, height: ghost.height)
+            .position(x: ghost.midX, y: ghost.midY)
+            .allowsHitTesting(false)
+        if let bar = preview.insertionBar {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(mapaAccentColor)
+                .frame(width: bar.width, height: bar.height)
+                .position(x: bar.midX, y: bar.midY)
+                .allowsHitTesting(false)
+        }
     }
 
     /// Exact-geometry drop ghost: the translucent tile the window will
